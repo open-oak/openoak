@@ -123,18 +123,21 @@
   <body id="top">
     <div class="site-bg" aria-hidden="true"></div>
 
-    <header class="homepage-header">
-      <nav class="homepage-nav" aria-label="Primary">
-        <a class="homepage-brand" href="#top" aria-label="OpenOak home">
-          <img src="/icon-192.png" alt="" width="25" height="25">
-          OpenOak
-        </a>
-        <div class="homepage-actions">
-          <a class="homepage-github" href="https://github.com/open-oak/openoak" aria-label="OpenOak on GitHub" title="OpenOak on GitHub">
-            <img src="/assets/github-mark.svg" alt="" width="20" height="20">
+    <header class="site-header homepage-header">
+      <nav class="nav at-top" id="nav" aria-label="Primary">
+        <div class="nav-inner homepage-nav">
+          <a class="homepage-brand" href="#top" aria-label="OpenOak home">
+            <img src="/icon-192.png" alt="" width="25" height="25">
+            OpenOak
           </a>
-          <a href="https://account.openoak.org/login">Sign in</a>
-          <a class="homepage-signup" href="https://account.openoak.org/signup"><span>Create account</span></a>
+          <div class="homepage-actions">
+            <a class="homepage-github" href="https://github.com/open-oak/openoak" target="_blank" rel="noopener noreferrer"
+               aria-label="OpenOak on GitHub (opens in a new tab)" title="OpenOak on GitHub (opens in a new tab)">
+              <img src="/assets/github-mark.svg" alt="" width="20" height="20">
+            </a>
+            <a href="https://account.openoak.org/login">Sign in</a>
+            <a class="homepage-signup" href="https://account.openoak.org/signup"><span>Create account</span></a>
+          </div>
         </div>
       </nav>
     </header>
@@ -213,5 +216,6 @@
         <a class="footer-action" href="legal/#terms">Terms of Service</a>
       </nav>
     </footer>
+    <script src="main.js"></script>
   </body>
 </html>
