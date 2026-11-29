@@ -22,7 +22,8 @@
 }
 
 .homepage-brand {
-  gap: 7px;
+  padding-inline-start: 8px;
+  gap: 10px;
   font-size: 1.4375rem;
   font-weight: 680;
   letter-spacing: -0.055em;
@@ -51,9 +52,9 @@
   text-decoration: underline;
 }
 
-.homepage-signup span {
-  padding: 7px 12px;
-  border-radius: 6px;
+.homepage-actions .homepage-signup {
+  padding-inline: 16px;
+  border-radius: 999px;
   background: var(--green);
   color: var(--bg);
   font-weight: 650;
@@ -65,7 +66,8 @@
   }
 
   .homepage-brand {
-    gap: 4px;
+    padding-inline-start: 4px;
+    gap: 6px;
     font-size: 1.3125rem;
   }
 
@@ -79,8 +81,33 @@
     font-size: 0.8125rem;
   }
 
-  .homepage-signup span {
-    padding-inline: 9px;
+  .homepage-actions .homepage-signup {
+    padding-inline: 12px;
+  }
+}
+
+@media (max-width: 375px) {
+  .homepage-header .nav {
+    padding-inline: 4px;
+  }
+
+  .homepage-nav,
+  .homepage-actions,
+  .homepage-brand {
+    column-gap: 4px;
+  }
+
+  .homepage-brand {
+    padding-inline-start: 2px;
+    font-size: 1rem;
+  }
+
+  .homepage-actions {
+    font-size: 0.75rem;
+  }
+
+  .homepage-actions .homepage-signup {
+    padding-inline: 8px;
   }
 }
 
