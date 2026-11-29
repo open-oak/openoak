@@ -1,0 +1,92 @@
+.homepage-header {
+  position: sticky;
+  top: 0;
+  z-index: 400;
+  background: #1b201a;
+  border-bottom: 1px solid #485044;
+}
+
+.homepage-nav {
+  width: min(calc(100% - 40px), var(--max));
+  margin-inline: auto;
+  padding-block: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+
+.homepage-nav a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  color: var(--text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.homepage-brand {
+  gap: 7px;
+  font-size: 1.4375rem;
+  font-weight: 680;
+  letter-spacing: -0.055em;
+  line-height: 1;
+}
+
+.homepage-actions {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 3vw, 25px);
+  margin-inline-start: auto;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.homepage-github {
+  width: 44px;
+  border-radius: 6px;
+}
+
+.homepage-github:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.homepage-actions a:hover {
+  text-decoration: underline;
+}
+
+.homepage-signup span {
+  padding: 7px 12px;
+  border-radius: 6px;
+  background: var(--green);
+  color: var(--bg);
+  font-weight: 650;
+}
+
+@media (max-width: 520px) {
+  .homepage-nav {
+    width: calc(100% - 28px);
+    column-gap: 6px;
+  }
+
+  .homepage-brand {
+    gap: 4px;
+    font-size: 1.3125rem;
+  }
+
+  .homepage-brand img {
+    width: 22px;
+    height: 22px;
+  }
+
+  .homepage-actions {
+    gap: 6px;
+    font-size: 0.8125rem;
+  }
+
+  .homepage-signup span {
+    padding-inline: 9px;
+  }
+}
