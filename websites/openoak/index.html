@@ -35,6 +35,7 @@
     <meta name="twitter:image:alt" content="OpenOak — thoughtful, open-source productivity tools">
 
     <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="/homepage-header.css">
 
     <script type="application/ld+json">
     {
@@ -119,20 +120,21 @@
     }
     </script>
   </head>
-  <body>
+  <body id="top">
     <div class="site-bg" aria-hidden="true"></div>
 
-    <header class="site-header" id="top">
-      <nav class="nav at-top" id="nav" aria-label="Primary">
-        <div class="nav-inner">
-          <a class="nav-brand" href="#top" aria-label="OpenOak home">OpenOak</a>
-
-          <div class="nav-actions">
-            <a class="nav-link" href="https://account.openoak.org/login" aria-label="Sign in">
-              <span class="nav-link-label">Sign in</span>
-            </a>
-            <a class="nav-cta" href="https://account.openoak.org/signup">Create account</a>
-          </div>
+    <header class="homepage-header">
+      <nav class="homepage-nav" aria-label="Primary">
+        <a class="homepage-brand" href="#top" aria-label="OpenOak home">
+          <img src="/icon-192.png" alt="" width="25" height="25">
+          OpenOak
+        </a>
+        <div class="homepage-actions">
+          <a class="homepage-github" href="https://github.com/open-oak/openoak" aria-label="OpenOak on GitHub" title="OpenOak on GitHub">
+            <img src="/assets/github-mark.svg" alt="" width="20" height="20">
+          </a>
+          <a href="https://account.openoak.org/login">Sign in</a>
+          <a class="homepage-signup" href="https://account.openoak.org/signup"><span>Create account</span></a>
         </div>
       </nav>
     </header>
@@ -211,6 +213,5 @@
         <a class="footer-action" href="legal/#terms">Terms of Service</a>
       </nav>
     </footer>
-    <script src="main.js"></script>
   </body>
 </html>
