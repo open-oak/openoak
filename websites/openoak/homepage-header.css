@@ -1,20 +1,14 @@
-.homepage-header {
-  position: sticky;
-  top: 0;
-  z-index: 400;
-  background: #1b201a;
-  border-bottom: 1px solid #485044;
+.homepage-nav {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 0;
 }
 
-.homepage-nav {
-  width: min(calc(100% - 40px), var(--max));
-  margin-inline: auto;
-  padding-block: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0 12px;
+@media (max-width: 820px) {
+  .homepage-header {
+    position: sticky;
+    top: 0;
+  }
 }
 
 .homepage-nav a {
@@ -67,7 +61,6 @@
 
 @media (max-width: 520px) {
   .homepage-nav {
-    width: calc(100% - 28px);
     column-gap: 6px;
   }
 
@@ -88,5 +81,11 @@
 
   .homepage-signup span {
     padding-inline: 9px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .homepage-nav {
+    transition: none;
   }
 }

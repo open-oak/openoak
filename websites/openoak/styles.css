@@ -720,7 +720,7 @@ h2 {
     padding: 0;
   }
 
-  .nav.scrolled .nav-inner {
+  .nav.scrolled .nav-inner:not(.homepage-nav) {
     border-color: transparent;
     background: transparent;
     padding: 0;

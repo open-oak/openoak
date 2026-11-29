@@ -168,7 +168,7 @@ assert.match(
   /value:\s*"notes\.openoak\.org"[\s\S]*?destination:\s*"https:\/\/outline\.openoak\.org\/:path\*"/,
   "The legacy Notes app domain must permanently redirect to Outline",
 );
-assert.match(legalHtml, /Last updated November 20, 2026/, "OpenOak legal copy must show its current revision date");
+assert.match(legalHtml, /Last updated November 30, 2026/, "OpenOak legal copy must show its current revision date");
 assert.match(legalHtml, /OpenOutline stores the outlines/, "Privacy Policy must cover live OpenOutline data");
 assert.match(legalHtml, /OpenKanban stores the boards/, "Privacy Policy must cover live OpenKanban data");
 assert.doesNotMatch(legalHtml, /Open(?:Outline|Kanban)[\s\S]{0,80}\bplanned\b/i, "Live apps must not be described as planned");
