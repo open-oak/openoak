@@ -81,8 +81,13 @@
     font-size: 0.8125rem;
   }
 
+  .homepage-github {
+    width: 32px;
+  }
+
   .homepage-actions .homepage-signup {
-    padding-inline: 12px;
+    margin-inline-start: 8px;
+    padding-inline: 11px;
   }
 }
 
@@ -107,6 +112,7 @@
   }
 
   .homepage-actions .homepage-signup {
+    margin-inline-start: 6px;
     padding-inline: 8px;
   }
 }
