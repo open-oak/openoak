@@ -94,13 +94,14 @@ function serializeNoteSummary(note: {
   };
 }
 
-async function getNoteExcerpts(noteIds: string[]) {
+async function getNoteExcerpts(noteIds: string[], ownerId?: string) {
   if (noteIds.length === 0) return new Map<string, string>();
 
   // Read only a bounded prefix for sidebar previews. Full bodies remain out of
   // both the metadata query and the browser list payload.
   const rows = await prisma.$queryRaw<Array<{ id: string; body: string }>>(
-    Prisma.sql`SELECT "id", LEFT("body", 2048) AS "body" FROM ${Prisma.raw(qualifiedPostgresTable("Note"))} WHERE "id" IN (${Prisma.join(noteIds)})`,
+    Prisma.sql`SELECT "id", LEFT("body", 2048) AS "body" FROM ${Prisma.raw(qualifiedPostgresTable("Note"))} WHERE "id" IN (${Prisma.join(noteIds)})
+      ${ownerId === undefined ? Prisma.empty : Prisma.sql`AND "ownerId" = ${ownerId}`}`,
   );
   return new Map(rows.map((row) => [row.id, excerptFromNoteBody(row.body)]));
 }

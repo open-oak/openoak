@@ -57,6 +57,7 @@ export function NotesApp({
   initialFolders,
   initialUnfiledCount,
   accountUrl,
+  publicUrl,
   initialSelectedId,
 }: {
   name: string | null;
@@ -70,6 +71,7 @@ export function NotesApp({
   initialFolders: FolderItem[];
   initialUnfiledCount: number;
   accountUrl: string;
+  publicUrl: string;
   initialSelectedId?: string;
 }) {
   useVisualViewport();
@@ -137,6 +139,7 @@ export function NotesApp({
   const deletingRef = useRef<string | null>(null);
   const [noteSaveStatuses, setNoteSaveStatuses] = useState(() => new Map<string, NoteSaveStatus>());
   const [editorLoad, setEditorLoad] = useState(0);
+  const [backlinksRefresh, setBacklinksRefresh] = useState(0);
 
   useEffect(() => {
     notesRef.current = notes;
@@ -903,6 +906,8 @@ export function NotesApp({
             folders={folders}
             onMoveToFolder={handleMoveNoteToFolder}
             desktopActionsInside={actionsInside}
+            publicUrl={publicUrl}
+            backlinksRefresh={backlinksRefresh}
           />
         </section>
 
@@ -984,7 +989,11 @@ export function NotesApp({
           accountUrl={accountUrl}
           folders={folders}
           selectedFolderId={selectedFolderId ?? null}
-          onRestore={() => { pageCache.invalidate(); void fetchNotesPage(pageCursors[pageIndex], pageIndex, query, selectedFolderId); }}
+          onRestore={() => {
+            pageCache.invalidate();
+            setBacklinksRefresh((current) => current + 1);
+            void fetchNotesPage(pageCursors[pageIndex], pageIndex, query, selectedFolderId);
+          }}
           onClose={() => { setSettingsOpen(false); restoreOverlayTrigger(); }}
         />
       )}

@@ -1,6 +1,7 @@
 "use server";
 
 import { unstable_rethrow } from "next/navigation";
+import { findNoteBacklinks, replaceNoteLinks } from "@/lib/note-links";
 import { prisma } from "@/lib/prisma";
 import { restoreTrashedNote } from "@/lib/note-recovery";
 import {
@@ -24,6 +25,7 @@ import type {
   ActionResult,
   ColorMode,
   FolderItem,
+  NoteBacklink,
   NoteItem,
   NotesPage,
   NotesSettings,
@@ -67,6 +69,40 @@ export async function getNote(noteId: string): Promise<ActionResult<NoteItem>> {
   }
 }
 
+export async function searchNoteTitles(query: string): Promise<ActionResult<{ id: string; title: string }[]>> {
+  try {
+    const { profile } = await ensureNotesProfile();
+    const search = query.trim().slice(0, 160).replace(/[\\%_]/g, "\\$&");
+    const notes = await prisma.note.findMany({
+      where: { ownerId: profile.id, title: { contains: search, mode: "insensitive" } },
+      select: { id: true, title: true },
+      orderBy: [{ title: "asc" }, { id: "asc" }],
+      take: 20,
+    });
+    return { ok: true, data: notes };
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("searchNoteTitles failed:", error);
+    return { ok: false, error: "Could not search notes." };
+  }
+}
+
+export async function loadNoteBacklinks(id: string): Promise<ActionResult<NoteBacklink[]>> {
+  try {
+    const { profile } = await ensureNotesProfile();
+    const target = await prisma.note.findFirst({ where: { id, ownerId: profile.id }, select: { id: true } });
+    if (!target) return { ok: false, error: "Note not found." };
+
+    const sources = await findNoteBacklinks(prisma, profile.id, target.id);
+    const excerpts = await getNoteExcerpts(sources.map((source) => source.id), profile.id);
+    return { ok: true, data: sources.map((source) => ({ ...source, excerpt: excerpts.get(source.id) ?? "" })) };
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("loadNoteBacklinks failed:", error);
+    return { ok: false, error: "Could not load backlinks." };
+  }
+}
+
 export async function createNote(input?: {
   title?: string;
   body?: string;
@@ -86,16 +122,21 @@ export async function createNote(input?: {
     });
     const nextSort = Math.min((maxSort._max.sortOrder ?? -1) + 1, MAX_NOTE_SORT_ORDER);
 
-    const note = await prisma.note.create({
-      data: {
-        ownerId: profile.id,
-        title: cleanNoteTitle(input?.title ?? "Untitled note"),
-        body: await prepareNoteBody(input?.body ?? ""),
-        color: isAccentColor(input?.color) ? input.color : "default",
-        folderId,
-        sortOrder: nextSort,
-      },
-      include: { folder: { select: { name: true } } },
+    const body = await prepareNoteBody(input?.body ?? "");
+    const note = await prisma.$transaction(async (tx) => {
+      const created = await tx.note.create({
+        data: {
+          ownerId: profile.id,
+          title: cleanNoteTitle(input?.title ?? "Untitled note"),
+          body,
+          color: isAccentColor(input?.color) ? input.color : "default",
+          folderId,
+          sortOrder: nextSort,
+        },
+        include: { folder: { select: { name: true } } },
+      });
+      await replaceNoteLinks(tx, created);
+      return created;
     });
     return { ok: true, data: serializeNote(note) };
   } catch (error) {

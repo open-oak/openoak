@@ -88,7 +88,10 @@ const noteSummary = z.object({
   updatedAt: isoTimestamp,
   url,
 }).strict();
-const noteDetail = noteSummary.omit({ excerpt: true }).extend({ body: z.string() }).strict();
+const noteDetail = noteSummary.omit({ excerpt: true }).extend({
+  body: z.string(),
+  backlinks: z.array(z.object({ id, title: z.string() }).strict()).max(20),
+}).strict();
 const compactEntityWrite = z.object({ id, updatedAt: isoTimestamp, url }).strict();
 const compactFolderWrite = z.object({ id, updatedAt: isoTimestamp }).strict();
 const deletion = z.object({ id, deleted: z.boolean(), alreadyAbsent: z.boolean() }).strict();
@@ -483,7 +486,7 @@ const tools = [
   defineTool(
     "outline_get_note",
     "Get Outline note",
-    "Get one owned Outline note, including its complete canonical Markdown body and revision and timestamp.",
+    "Get one owned Outline note, including its complete Markdown body, revision, timestamp, and up to 20 backlinks from owned active notes.",
     z.object({ id }).strict(),
     "read",
     (userId, input) => outlineGetNote(userId, input.id as string),

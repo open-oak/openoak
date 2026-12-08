@@ -1,4 +1,5 @@
 import type { Prisma } from "../generated/prisma/client";
+import { replaceNoteLinks } from "./note-links";
 import { nextNoteTimestamp } from "./note-write";
 
 export async function restoreTrashedNote(tx: Prisma.TransactionClient, ownerId: string, trashId: string) {
@@ -9,6 +10,7 @@ export async function restoreTrashedNote(tx: Prisma.TransactionClient, ownerId: 
   const restored = await tx.note.create({
     data: { ...snapshot, id: noteId, revision: note.revision + 1, updatedAt: nextNoteTimestamp(note.updatedAt) },
   });
+  await replaceNoteLinks(tx, restored);
   await tx.noteTrash.delete({ where: { id } });
   return restored;
 }

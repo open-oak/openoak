@@ -25,6 +25,19 @@ timestamp in `error.details.current`. Read the latest note and reconcile the
 changes before retrying. Bodies above 80,000 characters return a validation
 error.
 
+## Outline backlinks
+
+The `outline_get_note` response includes `backlinks`, an array of up to
+20 objects with `id` and `title`. Each object refers to an active note
+owned by the caller that links to this note. Results are ordered by the
+source note's most recent update. Use a standard Markdown link with the
+relative URL `/?note=NOTE_ID` in note bodies. The index also accepts
+absolute links to `OUTLINE_PUBLIC_URL`.
+
+Apply the Outline note-links migration before running this MCP version.
+See the [Outline README](../outline/README.md#index-existing-notes) for
+backfill and rollback instructions.
+
 ## Deployment gates
 
 Set the variables in `.env.example`, deploy Account with its additive OAuth

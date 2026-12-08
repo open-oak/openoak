@@ -1,3 +1,5 @@
+import { findNoteBacklinks, replaceNoteLinks } from "./note-links";
+import { noteHref, outlinePublicUrl } from "./note-link-url";
 import { prepareNoteBody, writeNote, type NoteChanges, type NoteVersion } from "./note-write";
 import type { NoteConflict } from "./types";
 import { prisma } from "./prisma";
@@ -69,8 +71,7 @@ function expectedDate(value: string) {
 }
 
 function noteUrl(id: string) {
-  const base = (process.env.OUTLINE_PUBLIC_URL || "https://outline.openoak.org").replace(/\/$/, "");
-  return `${base}/?note=${encodeURIComponent(id)}`;
+  return outlinePublicUrl(process.env.OUTLINE_PUBLIC_URL) + noteHref(id);
 }
 
 async function serializeNote(note: {
@@ -205,7 +206,7 @@ export async function outlineListNotes(userId: string, input: { query?: string; 
 export async function outlineGetNote(userId: string, id: string) {
   const note = await prisma.note.findFirst({ where: { id, ownerId: userId }, include: { folder: { select: { id: true, name: true } } } });
   if (!note) throw new OutlineMcpError("not_found", "Note not found.");
-  return serializeNote(note);
+  return { ...await serializeNote(note), backlinks: await findNoteBacklinks(prisma, userId, id) };
 }
 
 export async function outlineCreateNote(userId: string, input: { title?: string; body?: string; color?: string; folderId?: string | null }) {
@@ -213,16 +214,21 @@ export async function outlineCreateNote(userId: string, input: { title?: string;
   const folderId = input.folderId ?? null;
   if (folderId) await ensureOwnedFolder(userId, folderId);
   const maximum = await prisma.note.aggregate({ where: { ownerId: userId }, _max: { sortOrder: true } });
-  const note = await prisma.note.create({
-    data: {
-      ownerId: userId,
-      title: cleanNoteTitle(input.title ?? "Untitled note"),
-      body: await mcpNoteBody(input.body ?? ""),
-      color: input.color && ACCENT_COLORS.has(input.color) ? input.color : "default",
-      folderId,
-      sortOrder: Math.min((maximum._max.sortOrder ?? -1) + 1, MAX_NOTE_SORT_ORDER),
-    },
-    include: { folder: { select: { id: true, name: true } } },
+  const body = await mcpNoteBody(input.body ?? "");
+  const note = await prisma.$transaction(async (tx) => {
+    const created = await tx.note.create({
+      data: {
+        ownerId: userId,
+        title: cleanNoteTitle(input.title ?? "Untitled note"),
+        body,
+        color: input.color && ACCENT_COLORS.has(input.color) ? input.color : "default",
+        folderId,
+        sortOrder: Math.min((maximum._max.sortOrder ?? -1) + 1, MAX_NOTE_SORT_ORDER),
+      },
+      include: { folder: { select: { id: true, name: true } } },
+    });
+    await replaceNoteLinks(tx, created);
+    return created;
   });
   return serializeNote(note);
 }

@@ -111,3 +111,58 @@ it starts the document. Otherwise the file name supplies the title. Import
 converts content to the editor's supported Markdown. Note colors and folder
 information are outside the file format. Repeat imports are marked as
 duplicates. Choose **Import as copy** to keep an independent copy.
+
+## Note links
+
+Type `[[` in the note body, or choose **Link to a note** from the **Link**
+menu. Search by title and select a note. Use the arrow keys and Enter,
+or tap a result. The link text uses the title at the time you insert it.
+Renaming the target keeps the link working.
+
+Use Ctrl+click (Cmd+click on macOS) or select **Open note** in the **Link**
+menu to open the linked note in a new tab. **Linked from** shows up to 20
+of your active notes that link to the current note, ordered by most
+recently updated. It shows a title and a short preview of each source.
+Moving a source to Trash removes it from this list. Restoring it adds it
+back if it still links here.
+
+Links use Markdown URLs like `/?note=NOTE_ID`. Markdown downloads keep
+these URLs. JSON exports keep the note IDs and the body links. Outline
+currently offers JSON export only. A restore that preserves IDs keeps
+links working. If an import assigns new IDs, the links still point to
+the old IDs.
+
+### Index existing notes
+
+Apply the `20261208225000_note_links` migration before running the new
+Outline and MCP versions. It creates the backlink table and a unique
+index on the source note's owner and ID. Schedule the migration for a
+period of low write activity on large installations.
+
+Backlinks are derived from Markdown each time a note is saved or
+restored. For absolute links, set `OUTLINE_PUBLIC_URL` to the same
+public Outline URL in both Outline and MCP. It defaults to
+`https://outline.openoak.org`.
+
+To index all existing active notes at once, run this command from the
+repository root with the Outline database URL and schema in the
+environment. The script reads 100 IDs at a time and locks one source
+note per transaction. It can run while the app accepts edits. It is
+safe to rerun. To resume, pass the last printed note ID as an argument.
+
+```sh
+node --import tsx apps/outline/scripts/backfill-note-links.ts
+```
+
+A code rollback can leave the additive migration in place. If the
+older version accepts writes, rerun the backfill after upgrading again.
+
+
+To check the index and the editor on a disposable database, set
+`OUTLINE_TEST_DATABASE_URL` and run the following commands. The browser
+test uses a production build and Playwright Chromium.
+
+```sh
+npm run test:note-link-index --workspace=@openoak/outline
+npm run test:note-link-picker --workspace=@openoak/outline
+```
