@@ -91,6 +91,7 @@ model TodoProfile {
   listMemberships    ListMember[]
   taskPersonalStates TaskPersonalState[]
   trashedTasks       TaskTrash[]
+  syncRevision String? @db.Uuid @ignore
 }
 
 enum ListKind {
@@ -114,6 +115,7 @@ model List {
   tasks           Task[]
   members         ListMember[]
   trash           TaskTrash[]
+  syncRevision String? @db.Uuid @ignore
 
   @@index([ownerId, sortOrder, createdAt])
   @@index([ownerId, name])
@@ -160,6 +162,7 @@ model Task {
   personalStates TaskPersonalState[]
   list           List                @relation(fields: [listId], references: [id], onDelete: Cascade)
   createdBy      TodoProfile         @relation("CreatedTasks", fields: [createdById], references: [id], onDelete: Cascade)
+  syncRevision String? @db.Uuid @ignore
 
   @@index([reminderAt, isCompleted])
   @@index([reminderUserId])
@@ -183,6 +186,7 @@ model TaskPersonalState {
   updatedAt   DateTime    @updatedAt
   task        Task        @relation(fields: [taskId], references: [id], onDelete: Cascade)
   user        TodoProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+  syncRevision String? @db.Uuid @ignore
 
   @@id([taskId, userId])
   @@index([userId, isMyDay, taskId])
@@ -199,6 +203,7 @@ model Subtask {
   updatedAt   DateTime @updatedAt
   sortOrder   Int      @default(0)
   task        Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  syncRevision String? @db.Uuid @ignore
 
   @@index([taskId, sortOrder, createdAt])
   @@index([title])
