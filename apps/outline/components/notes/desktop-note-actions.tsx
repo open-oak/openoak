@@ -3,7 +3,7 @@
 import { AlertTriangle, Check } from "lucide-react";
 import type { SaveState } from "@/lib/notes-view";
 import { cn } from "@/lib/utils";
-import { HeaderActionsMenu } from "./header-actions-menu";
+import { HeaderActionsMenu, type NoteMenuActions } from "./header-actions-menu";
 import type { FolderItem, NoteItem } from "@/lib/types";
 
 export function DesktopNoteActions({
@@ -15,7 +15,9 @@ export function DesktopNoteActions({
   onMoveToFolder,
   onDownload,
   className,
-}: {
+  onCopy,
+  onDelete,
+}: NoteMenuActions & {
   saveState: SaveState;
   showSaveStatus?: boolean;
   onOpenAppearance: (anchor: { top: number; right: number } | null) => void;
@@ -51,6 +53,8 @@ export function DesktopNoteActions({
         note={note}
         folders={folders}
         onMoveToFolder={onMoveToFolder} onDownload={onDownload}
+        onCopy={onCopy}
+        onDelete={onDelete}
         triggerClassName="notes-action-surface h-10 w-10 shrink-0 rounded-xl hover:bg-[var(--popover)]"
       />
     </div>

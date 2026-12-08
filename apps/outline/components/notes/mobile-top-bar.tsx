@@ -1,10 +1,11 @@
 "use client";
 
+import type { MouseEvent } from "react";
 import { Menu } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { displayTitle, type SaveState } from "@/lib/notes-view";
+import { type SaveState } from "@/lib/notes-view";
 import type { FolderItem, NoteItem } from "@/lib/types";
-import { HeaderActionsMenu } from "./header-actions-menu";
+import { HeaderActionsMenu, type NoteMenuActions } from "./header-actions-menu";
 
 export function MobileTopBar({
   selectedNote,
@@ -14,10 +15,12 @@ export function MobileTopBar({
   folders,
   onMoveToFolder,
   onDownload,
-}: {
+  onCopy,
+  onDelete,
+}: NoteMenuActions & {
   selectedNote: NoteItem | null;
   saveState: SaveState;
-  onOpenSidebar: () => void;
+  onOpenSidebar: (event: MouseEvent<HTMLButtonElement>) => void;
   onOpenAppearance: (anchor: { top: number; right: number } | null) => void;
   folders: FolderItem[];
   onDownload?: (format: "md" | "opml") => void;
@@ -29,7 +32,7 @@ export function MobileTopBar({
         <Menu className="size-5" />
       </button>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold">{selectedNote ? displayTitle(selectedNote) : "OpenOutline"}</p>
+        {!selectedNote && <p className="truncate text-sm font-semibold">OpenOutline</p>}
         <p
           role="status"
           aria-live="polite"
@@ -38,7 +41,7 @@ export function MobileTopBar({
           {saveState === "saving" ? "Saving" : saveState === "error" ? "Not saved" : "Saved"}
         </p>
       </div>
-      <HeaderActionsMenu onOpenAppearance={onOpenAppearance} note={selectedNote} folders={folders} onMoveToFolder={onMoveToFolder} onDownload={onDownload} />
+      <HeaderActionsMenu onOpenAppearance={onOpenAppearance} note={selectedNote} folders={folders} onMoveToFolder={onMoveToFolder} onDownload={onDownload} onCopy={onCopy} onDelete={onDelete} />
     </header>
   );
 }

@@ -70,6 +70,7 @@ export function NotesApp({
   initialSelectedId?: string;
 }) {
   useVisualViewport();
+  const copyRef = useRef<() => void>(null);
   const downloadRef = useRef<NoteDownload>(null);
   const downloadNote: NoteDownload = (format) => downloadRef.current?.(format);
   const [, startTransition] = useTransition();
@@ -102,6 +103,7 @@ export function NotesApp({
     initialSelectedId ?? initialSelectedNote?.id ?? initialNotes[0]?.id ?? null,
   );
   const [query, setQuery] = useState("");
+  const [focusMobileSearch, setFocusMobileSearch] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -786,12 +788,43 @@ export function NotesApp({
     selectedFolderId === undefined && query.trim() === "" && pageIndex === 0 && totalCount === notes.length;
   const actionsInside = desktopActionsInside && Boolean(selectedNote);
 
+  const noteMenuActions = {
+    onCopy: selectedNote ? () => copyRef.current?.() : undefined,
+    onDelete: (note: NoteItem) => {
+      const options = Array.from(mainShellRef.current?.querySelectorAll<HTMLElement>('[aria-label="Note options"]') ?? []);
+      overlayReturnFocusRef.current = options.find((button) => button.checkVisibility({ visibilityProperty: true })) ?? null;
+      setDeleteTarget(note);
+    },
+  };
+
   return (
     <main
       className={cn(
         "notes-root relative overflow-hidden text-foreground",
         !settings.glassEnabled && "notes-no-glass"
       )}
+      onKeyDown={(event) => {
+        if (event.defaultPrevented || event.nativeEvent.isComposing || event.repeat ||
+          !(event.ctrlKey || event.metaKey) || !event.altKey || event.shiftKey ||
+          (event.target as HTMLElement).closest('[role="dialog"], [role="menu"]')) return;
+
+        if (event.code === "KeyN") {
+          event.preventDefault();
+          handleCreateNote();
+        } else if (event.code === "KeyF") {
+          event.preventDefault();
+          const navigation = editorPanelRef.current?.querySelector<HTMLElement>('[aria-label="Open OpenOutline navigation"]');
+          if (navigation?.offsetParent) {
+            overlayReturnFocusRef.current = navigation;
+            setFocusMobileSearch(true);
+            setMobileSidebarOpen(true);
+          } else {
+            const sidebar = mainShellRef.current?.querySelector("aside");
+            if (sidebarCollapsed) sidebar?.querySelector<HTMLButtonElement>('[aria-label="Search notes"]')?.click();
+            else sidebar?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
+          }
+        }
+      }}
       data-accent={settings.accentColor}
     >
       <Background theme={settings.accentColor} wallpaperImage={wallpaperImage} />
@@ -851,27 +884,33 @@ export function NotesApp({
           )}
         >
           <MobileTopBar
+            {...noteMenuActions}
             selectedNote={selectedNote}
             onDownload={noteLoading ? undefined : downloadNote}
             folders={folders}
             saveState={saveState}
-            onOpenSidebar={() => { rememberOverlayTrigger(); setMobileSidebarOpen(true); }}
+            onOpenSidebar={(event) => {
+              overlayReturnFocusRef.current = event.currentTarget;
+              setFocusMobileSearch(false);
+              setMobileSidebarOpen(true);
+            }}
             onOpenAppearance={handleOpenAppearance}
             onMoveToFolder={handleMoveNoteToFolder}
           />
           <Editor
             downloadRef={downloadRef}
+            copyRef={copyRef}
             key={selectedNote?.id ?? "empty"}
             note={selectedNote}
             loading={noteLoading}
             saveState={saveState}
             message={message}
-            autoFocusTitleFor={autoFocusTitleFor}
+            autoFocusTitleFor={mobileSidebarOpen ? null : autoFocusTitleFor}
             onChange={patchNote}
             onFlush={flushNote}
             onCreate={handleCreateNote}
             createFolderName={folders.find((folder) => folder.id === selectedFolderId)?.name}
-            onDeleteRequest={(note) => { rememberOverlayTrigger(); setDeleteTarget(note); }}
+            onDeleteRequest={noteMenuActions.onDelete}
             onRetry={retryFailedSave}
             onTitleFocused={() => setAutoFocusTitleFor(null)}
             onOpenAppearance={handleOpenAppearance}
@@ -887,6 +926,7 @@ export function NotesApp({
           className={cn("absolute right-4 top-4 z-20 hidden md:block", actionsInside && "invisible")}
         >
           <DesktopNoteActions
+            {...noteMenuActions}
             saveState={saveState}
             showSaveStatus={Boolean(selectedNote)}
             note={selectedNote}
@@ -899,7 +939,16 @@ export function NotesApp({
       </div>
 
       {mobileSidebarOpen && (
-        <MobileOverlay onClose={() => { setMobileSidebarOpen(false); if (!settingsOpen) restoreOverlayTrigger(); }}>
+        <MobileOverlay focusSearch={focusMobileSearch} onClose={() => {
+          setMobileSidebarOpen(false);
+          if (!settingsOpen && !folderDeleteTarget && !autoFocusTitleFor) {
+            requestAnimationFrame(() => {
+              if (document.activeElement?.getAttribute("aria-label") !== "Note title") {
+                overlayReturnFocusRef.current?.focus({ preventScroll: true });
+              }
+            });
+          }
+        }}>
           {(requestClose) => (
            <NotesSidebar
              folders={folders}
