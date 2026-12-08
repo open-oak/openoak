@@ -12,6 +12,7 @@ import { restoreTrashedNote } from "@/lib/note-recovery";
 import {
   ensureNotesProfile,
   getNoteExcerpts,
+  getNoteSwitchOptions,
   getNotesPageForProfile,
   isAccentColor,
   isColorMode,
@@ -36,6 +37,7 @@ import type {
   NotesPage,
   NotesSettings,
   NoteWriteResult,
+  NoteSwitchOption,
   WallpaperId,
 } from "@/lib/types";
 
@@ -69,6 +71,20 @@ export async function findDeletedDraftOwners(owners: DraftOwner[]): Promise<stri
   const users = await centralPrisma.user.findMany({ where: { id: { in: ownerIds } }, select: { id: true } });
   const active = new Set(users.map((user) => user.id));
   return ownerIds.filter((id) => !active.has(id));
+}
+
+export async function loadNoteSwitchOptions(input: {
+  query?: string;
+  recentIds?: string[];
+}): Promise<ActionResult<NoteSwitchOption[]>> {
+  try {
+    const { profile } = await ensureNotesProfile();
+    return { ok: true, data: await getNoteSwitchOptions(profile.id, input) };
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("loadNoteSwitchOptions failed:", error);
+    return { ok: false, error: "Could not load notes." };
+  }
 }
 
 export async function getNote(noteId: string): Promise<ActionResult<NoteItem>> {
