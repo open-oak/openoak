@@ -44,6 +44,13 @@ focused on the behavior it affects. Follow the
    one workspace, or `npm run build` after configuring all the workspaces.
    Test changes to `shared/` in each app they affect.
 
+## Wallpaper assets
+
+Update wallpaper images, thumbnails, and blur variants in
+`shared/appearance/wallpapers`. Run `npm run generate:wallpapers` and commit
+the copies in each app's public directory. The root `npm test` command
+checks that the copies match.
+
 ## Optional database integration tests
 
 Provision a dedicated test database using the [database setup steps](docs/SELF_HOSTING.md#quick-start-with-one-app).

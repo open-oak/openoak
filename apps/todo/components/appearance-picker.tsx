@@ -1,46 +1,22 @@
 "use client";
 
-import { Check, Sun, Moon, Monitor } from "lucide-react";
-import { useState, useTransition, useEffect, useOptimistic } from "react";
+import { useTransition, useOptimistic } from "react";
 import { updateAppearance } from "@/app/appearance-actions";
 import {
   applyAppearancePatch,
   BACKGROUNDS,
-  THEME_COLORS,
   type AppearancePatch,
   type AppearanceSelection,
 } from "@/lib/appearance-options";
 import { toast } from "sonner";
-import { cn, parseBackground, encodeBackground, getBackgroundWithStaticBlur } from "@/lib/utils";
+import { parseBackground, encodeBackground, getBackgroundWithStaticBlur } from "@/lib/utils";
 import type { SmartListType } from "@/lib/types";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { SheetHandle, SheetMenuScrollArea, bottomSheetContentClass } from "@/components/sheet-menu";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useAppStore } from "@/store/app-store";
-
-function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      onClick={() => onChange(!checked)}
-      className={cn(
-        "relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors duration-200",
-        checked ? "bg-foreground" : "bg-border"
-      )}
-    >
-      <span
-        className={cn(
-          "inline-block h-5 w-5 rounded-full bg-background shadow transition-transform duration-200",
-          checked ? "translate-x-5" : "translate-x-0.5"
-        )}
-      />
-    </button>
-  );
-}
-
-const sectionLabel = "text-[11px] font-bold text-muted-foreground uppercase tracking-wider mb-3 px-0.5";
+import { AppearancePickerBody } from "../../../shared/appearance/picker-body";
+import type { WallpaperId } from "../../../shared/appearance/catalogue";
 
 export default function AppearancePicker({
   currentTheme,
@@ -68,9 +44,6 @@ export default function AppearancePicker({
   const setWallpaper = useAppStore((s) => s.setWallpaper);
   const setCurrentPageTheme = useAppStore((s) => s.setCurrentPageTheme);
 
-  // For UI swatches, we need to know if we're "effectively" dark
-  const [isDarkUI, setIsDarkUI] = useState(false);
-
   const [selection, selectAppearance] = useOptimistic(
     { themeColor: currentTheme || "default", backgroundImage: currentBg ?? null },
     applyAppearancePatch,
@@ -78,18 +51,7 @@ export default function AppearancePicker({
   const { bg: localBgValue, blur } = parseBackground(selection.backgroundImage);
   const isBlurEnabled = blur > 0;
   const hasWallpaper = Boolean(localBgValue) && localBgValue !== "none";
-
-  useEffect(() => {
-    const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    const update = () => {
-      if (colorMode === "dark") setIsDarkUI(true);
-      else if (colorMode === "light") setIsDarkUI(false);
-      else setIsDarkUI(mq.matches);
-    };
-    update();
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
-  }, [colorMode]);
+  const selectedWallpaper = BACKGROUNDS.find(({ value }) => value === localBgValue);
 
   // Show the choice on the page at once; the server render confirms it later.
   const showOnPage = ({ themeColor, backgroundImage }: AppearanceSelection) => {
@@ -111,111 +73,24 @@ export default function AppearancePicker({
     });
   };
 
+  const selectWallpaper = (id: WallpaperId) => {
+    const background = BACKGROUNDS.find((option) => option.id === id);
+    save({ backgroundImage: background ? encodeBackground(background.value, isBlurEnabled ? 1 : 0) : null });
+  };
+
   const pickerBody = (
-    <>
-      {/* Mode */}
-      <p className={sectionLabel}>Mode</p>
-      <div className="flex gap-1 mb-5 bg-muted/60 rounded-xl p-1">
-        {([
-          { mode: "light" as const, icon: Sun, label: "Light" },
-          { mode: "dark" as const, icon: Moon, label: "Dark" },
-          { mode: "auto" as const, icon: Monitor, label: "Auto" },
-        ]).map(({ mode, icon: Icon, label }) => (
-          <button
-            key={mode}
-            onClick={() => setColorMode(mode)}
-            className={cn(
-              "flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-medium transition-all",
-              colorMode === mode
-                ? "bg-card text-foreground shadow-sm ring-1 ring-border/60"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <Icon className="w-3.5 h-3.5" />
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {/* Theme */}
-      <p className={sectionLabel}>Theme</p>
-      <div className="grid grid-cols-6 gap-2.5 mb-5">
-        {THEME_COLORS.map((color) => {
-          const isActive = selection.themeColor === color.value;
-          return (
-            <button
-              key={color.value}
-              onClick={() => save({ themeColor: color.value })}
-              aria-pressed={isActive}
-              className={cn(
-                "w-8 h-8 rounded-full border-2 flex items-center justify-center transition-all hover:scale-125 active:scale-95 shadow-sm mx-auto",
-                isActive ? "border-foreground ring-1 ring-foreground" : "border-border"
-              )}
-              style={
-                color.value === "default"
-                  ? { background: "var(--background)" }
-                  : { backgroundColor: isDarkUI ? color.darkColor : color.lightColor }
-              }
-              title={color.label}
-            >
-              {isActive && <Check className="w-3.5 h-3.5 text-foreground opacity-70" />}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Wallpaper */}
-      <div className="flex items-baseline justify-between">
-        <p className={sectionLabel}>Wallpaper</p>
-        <button
-          type="button"
-          className="text-xs underline underline-offset-2"
-          aria-pressed={!hasWallpaper}
-          onClick={() => save({ backgroundImage: null })}
-        >
-          None
-        </button>
-      </div>
-      <div className="grid grid-cols-3 gap-2">
-        {BACKGROUNDS.map((bg, index) => (
-          <button
-            key={bg.id}
-            aria-label={`Wallpaper ${index + 1}`}
-            aria-pressed={localBgValue === bg.value}
-            onClick={() => save({ backgroundImage: encodeBackground(bg.value, isBlurEnabled ? 1 : 0) })}
-            className={cn(
-              "h-16 rounded-xl border-2 flex items-center justify-center transition-all hover:scale-105 active:scale-95 relative overflow-hidden",
-              localBgValue === bg.value ? "border-foreground ring-1 ring-foreground" : "border-border"
-            )}
-          >
-            <span
-              aria-hidden="true"
-              className="absolute inset-0 scale-150 bg-cover bg-center"
-              style={{ backgroundImage: `url('${bg.preview}')` }}
-            />
-            {localBgValue === bg.value && (
-              <div className="absolute inset-0 flex items-center justify-center bg-black/30">
-                <Check className="w-5 h-5 text-white" />
-              </div>
-            )}
-          </button>
-        ))}
-      </div>
-
-      {/* Toggles */}
-      <div className="mt-4 pt-4 border-t border-border/50 flex flex-col gap-3">
-        {hasWallpaper && (
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Wallpaper Blur</span>
-            <Toggle checked={isBlurEnabled} onChange={(enabled) => save({ backgroundImage: encodeBackground(localBgValue, enabled ? 1 : 0) })} />
-          </div>
-        )}
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Transparent UI</span>
-          <Toggle checked={glassEnabled} onChange={setGlassEnabled} />
-        </div>
-      </div>
-    </>
+    <AppearancePickerBody
+      theme={selection.themeColor}
+      mode={colorMode}
+      wallpaper={hasWallpaper ? selectedWallpaper?.id ?? null : "none"}
+      wallpaperBlur={isBlurEnabled}
+      glass={glassEnabled}
+      onThemeChange={(themeColor) => save({ themeColor })}
+      onModeChange={setColorMode}
+      onWallpaperChange={selectWallpaper}
+      onWallpaperBlurChange={(enabled) => save({ backgroundImage: encodeBackground(localBgValue, enabled ? 1 : 0) })}
+      onGlassChange={setGlassEnabled}
+    />
   );
 
   return (

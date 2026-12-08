@@ -1,9 +1,10 @@
+import { THEME_IDS, WALLPAPER_IDS, type ThemeId, type WallpaperId } from "../../../shared/appearance/catalogue.ts";
 import { checklistSchema, type ChecklistItem } from "./kanban-checklist.ts";
 
 export type ListColorId = BoardTheme;
 export type ListIconId = "circle" | "clock" | "check" | "flag" | "briefcase" | "star" | "calendar" | "todo";
-export type BoardTheme = "default" | "blue" | "purple" | "coral" | "green" | "gold";
-export type BoardWallpaper = "none" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10";
+export type BoardTheme = ThemeId;
+export type BoardWallpaper = WallpaperId;
 export type TaskColorId = "green" | "yellow" | "red";
 
 export type BoardAppearance = {
@@ -69,10 +70,9 @@ type LegacyBoard = {
 /** Tasks stored before explicit ordering existed carry no `order` field. */
 type StoredTask = Partial<Task> & { id: string; title: string };
 
-const listColorIds = new Set<ListColorId>(["default", "blue", "purple", "coral", "green", "gold"]);
 const listIconIds = new Set<ListIconId>(["circle", "clock", "check", "flag", "briefcase", "star", "calendar", "todo"]);
-const boardThemes = new Set<BoardTheme>(["default", "blue", "purple", "coral", "green", "gold"]);
-const boardWallpapers = new Set<BoardWallpaper>(["none", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
+const boardThemes = new Set(THEME_IDS);
+const boardWallpapers = new Set(WALLPAPER_IDS);
 const taskColorIds = new Set<TaskColorId>(["green", "yellow", "red"]);
 
 export const defaultLists: KanbanList[] = [
@@ -98,7 +98,7 @@ export const starterBoards: Board[] = [
 ];
 
 function isListColor(value: unknown): value is ListColorId {
-  return typeof value === "string" && listColorIds.has(value as ListColorId);
+  return typeof value === "string" && boardThemes.has(value as ListColorId);
 }
 
 function isListIcon(value: unknown): value is ListIconId {

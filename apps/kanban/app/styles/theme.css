@@ -175,30 +175,6 @@
   --sidebar-accent-foreground: var(--accent-foreground);
 }
 
-.theme-color-swatch[data-theme-color="default"] {
-  background: var(--theme-color-default);
-}
-
-.theme-color-swatch[data-theme-color="blue"] {
-  background: var(--theme-color-blue);
-}
-
-.theme-color-swatch[data-theme-color="purple"] {
-  background: var(--theme-color-purple);
-}
-
-.theme-color-swatch[data-theme-color="coral"] {
-  background: var(--theme-color-coral);
-}
-
-.theme-color-swatch[data-theme-color="green"] {
-  background: var(--theme-color-green);
-}
-
-.theme-color-swatch[data-theme-color="gold"] {
-  background: var(--theme-color-gold);
-}
-
 * {
   box-sizing: border-box;
 }

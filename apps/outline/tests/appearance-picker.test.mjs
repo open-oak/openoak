@@ -1,19 +1,28 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { getWallpaperImage, toStoredWallpaper, toWallpaperChoice } from "../lib/appearance-options.ts";
 
 const picker = readFileSync(new URL("../components/notes/appearance-picker.tsx", import.meta.url), "utf8");
 const notesApp = readFileSync(new URL("../components/notes-app.tsx", import.meta.url), "utf8");
 const actions = readFileSync(new URL("../app/actions.ts", import.meta.url), "utf8");
 
-test("theme and wallpaper controls patch only their own settings", () => {
-  assert.match(picker, /onClick=\{\(\) => onPatch\(\{ accentColor: color\.value \}\)\}/);
-  assert.match(picker, /onClick=\{\(\) => onPatch\(\{ wallpaper: wallpaper\.id \}\)\}/);
-  assert.match(picker, /const active = settings\.accentColor === color\.value/);
+test("Outline maps its stored wallpaper IDs to the shared choices and back", () => {
+  for (let id = 1; id <= 10; id++) {
+    const stored = `wp${id}`;
+    assert.equal(toWallpaperChoice(stored), String(id));
+    assert.equal(toStoredWallpaper(String(id)), stored);
+    assert.equal(getWallpaperImage(stored, false), `/${id}.webp`);
+    assert.equal(getWallpaperImage(stored, true), `/${id}-blur50.webp`);
+  }
+  assert.equal(toStoredWallpaper("none"), "none");
+  assert.equal(toWallpaperChoice("none"), "none");
+  assert.equal(getWallpaperImage("none", true), undefined);
 });
 
-test("None clears the wallpaper and preserves other settings", () => {
-  assert.match(picker, /aria-pressed=\{!hasWallpaper\}\s+onClick=\{\(\) => onPatch\(\{ wallpaper: "none" \}\)\}\s*>\s*None\s*</);
+test("theme and wallpaper controls patch only their own settings", () => {
+  assert.match(picker, /onThemeChange=\{\(accentColor\) => onPatch\(\{ accentColor \}\)\}/);
+  assert.match(picker, /onWallpaperChange=\{\(choice\) => onPatch\(\{ wallpaper: toStoredWallpaper\(choice\) \}\)\}/);
 });
 
 test("a combined appearance patch goes to one profile update", () => {

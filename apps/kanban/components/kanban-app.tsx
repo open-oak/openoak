@@ -24,6 +24,7 @@ import { useVisualViewport } from "@/hooks/use-visual-viewport";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { BoardColumn, type ColumnDropTarget } from "./kanban/board-column";
 import { BoardBackground } from "./kanban/board-background";
+import { THEME_IDS, WALLPAPER_IDS } from "../../../shared/appearance/catalogue";
 import { BoardSharingDialog } from "./kanban/board-sharing-dialog";
 import { BoardMenu } from "./kanban/board-menu";
 import { BoardSidebar } from "./kanban/board-sidebar";
@@ -39,8 +40,6 @@ import {
   WALLPAPER_BLUR_KEY,
   WALLPAPER_KEY,
   listColors,
-  themeIds,
-  wallpaperIds,
   type ColorMode,
 } from "./kanban/constants";
 import { AppearancePicker } from "./kanban/appearance-popover";
@@ -209,8 +208,8 @@ export function KanbanApp({
       const storage = getBrowserStorage();
       setStorageWarning(storage === null);
       const appearanceFallback = {
-        theme: readStorageChoice(storage, THEME_KEY, themeIds, defaultBoardAppearance.theme),
-        wallpaper: readStorageChoice(storage, WALLPAPER_KEY, wallpaperIds, defaultBoardAppearance.wallpaper),
+        theme: readStorageChoice(storage, THEME_KEY, THEME_IDS, defaultBoardAppearance.theme),
+        wallpaper: readStorageChoice(storage, WALLPAPER_KEY, WALLPAPER_IDS, defaultBoardAppearance.wallpaper),
         wallpaperBlur: readStorageValue(storage, WALLPAPER_BLUR_KEY) === "true",
       };
       const savedBoards = modular ? [] : cleanBoards(readJsonStorage(storage, BOARDS_KEY), appearanceFallback);
@@ -263,14 +262,14 @@ export function KanbanApp({
       document.documentElement.classList.toggle("light", !dark);
     };
     applyMode();
-    if (activeBoard.wallpaper === "none" && activeBoard.theme !== "default") {
+    if (activeBoard.theme !== "default") {
       document.documentElement.setAttribute("data-current-theme", activeBoard.theme);
     } else {
       document.documentElement.removeAttribute("data-current-theme");
     }
     media.addEventListener("change", applyMode);
     return () => media.removeEventListener("change", applyMode);
-  }, [activeBoard.theme, activeBoard.wallpaper, mode, mounted]);
+  }, [activeBoard.theme, mode, mounted]);
 
   useEffect(() => {
     if (!mounted) return;
@@ -1124,9 +1123,9 @@ export function KanbanApp({
         glass={glass}
         open={appearanceOpen}
         onOpenChange={setAppearanceOpen}
-        onThemeChange={(theme) => dispatch({ type: "updateBoardAppearance", updates: { theme, wallpaper: "none", wallpaperBlur: false } })}
+        onThemeChange={(theme) => dispatch({ type: "updateBoardAppearance", updates: { theme } })}
         onModeChange={setMode}
-        onWallpaperChange={(wallpaper) => dispatch({ type: "updateBoardAppearance", updates: { theme: "default", wallpaper } })}
+        onWallpaperChange={(wallpaper) => dispatch({ type: "updateBoardAppearance", updates: { wallpaper } })}
         onWallpaperBlurChange={(wallpaperBlur) => dispatch({ type: "updateBoardAppearance", updates: { wallpaperBlur } })}
         onGlassChange={setGlass}
         anchor={appearanceAnchor}
