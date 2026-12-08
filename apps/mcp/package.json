@@ -15,6 +15,8 @@
     "test:kanban": "node --import tsx tests/integration/kanban-v2.test.mjs",
     "test:conformance": "tsx scripts/run-conformance.ts stable",
     "test:conformance:next": "tsx scripts/run-conformance.ts next",
+    "test:conformance:2025-11-25": "tsx scripts/run-conformance.ts stable --full",
+    "test:conformance:2026-07-28": "tsx scripts/run-conformance.ts next --full",
     "benchmark": "node scripts/benchmark.mjs"
   },
   "dependencies": {
@@ -32,7 +34,7 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/conformance": "0.1.16",
-    "@modelcontextprotocol/conformance-2026": "npm:@modelcontextprotocol/conformance@0.2.0-alpha.11",
+    "@modelcontextprotocol/conformance-2026": "npm:@modelcontextprotocol/conformance@0.2.0-alpha.12",
     "@types/node": "^20",
     "@types/pg": "^8.15.5",
     "@types/react": "^19",
@@ -40,6 +42,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "tsx": "^4.20.6",
-    "typescript": "^5"
+    "typescript": "^5",
+    "undici": "7.30.2"
   }
 }
