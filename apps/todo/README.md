@@ -59,10 +59,6 @@ accounts.
 - OpenTodo polls only the visible task page. Local drafts and pending optimistic
   changes overlay incoming rows so polling does not interrupt typing.
 
-Data export format `opentodo` version 2 exports owned lists plus the current
-user's personal My Day/Important state for tasks in lists shared with them. It
-does not export other users' membership, invite nonces, or private flags.
-
 ## Repeating tasks
 
 Set **Repeat** in the task details. OpenTodo uses the due date and your device’s
@@ -123,6 +119,47 @@ the signed-in user's own lists. Use `preview: true` to get counts without writes
 
 Parsers live in `lib/todo-import.ts` (pure, unit-tested); database writes in
 `lib/todo-import-server.ts`.
+
+## Your data
+
+In **Settings > Export data**, download your owned lists as OpenTodo JSON.
+To restore the file on another instance, open **Settings > Import tasks >
+OpenTodo file**, then choose **Preview import** and **Confirm import**.
+Tasks from the built-in Tasks list go into your Tasks list. Restored custom
+lists belong to you. Invite collaborators again. A repeated restore skips
+existing or trashed tasks by source ID and keeps your edits. Older OpenTodo
+version 2 downloads also work. For a legacy completed task without a
+completion date, restore uses the last update date.
+
+`GET /api/export` returns `format: "opentodo"`, `version: 1`, `exportedAt` and
+`lists`. Each list has a stable ID, name, kind, theme, wallpaper, order,
+timestamps, a membership count in `membership.editorCount`, and its tasks.
+Tasks include notes, steps in `subtasks`, due and completion timestamps,
+recurrence and its advancement flag, order, and your own importance and My
+Day state. Timestamps use ISO 8601 UTC. `myDayDate` is a calendar date.
+`sharedPersonalStates` records your flags on lists you joined for reference.
+Restore copies owned lists and tasks. Invite links, membership records,
+other users' private data, joined list content and Trash stay on the
+source instance.
+
+OpenTodo reads exports in database pages and limits each export or restore to
+4 MiB of UTF-8 JSON, 500 lists, 20,000 tasks and 200 steps per task. If the
+archive exceeds a limit, OpenTodo returns an error before offering a file.
+For API restore, POST the JSON file as the request body to
+`/api/import?format=opentodo&preview=true`. Use the same body with
+`preview=false` to confirm.
+
+From **List options**, choose **Export as Markdown** for a checklist with
+indented steps, due dates and notes. **Export as CSV** puts each task and
+step on its own row. **Print list** opens a print view with the full list and
+hides the print button on paper. These actions follow list read access.
+
+CSV columns are `type` (task or step), `id`, `parent_task_id`, `title`,
+`completed`, `due_at`, `completed_at`, `important`, `my_day_date`, and
+`notes`. A step has a parent task ID and leaves the task-only columns blank.
+CSV prefixes text that could be interpreted as a spreadsheet formula with
+an apostrophe. The list actions are for reading and printing. Use the
+OpenTodo JSON file for restore.
 
 ## Deployment
 

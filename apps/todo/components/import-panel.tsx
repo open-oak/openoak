@@ -13,7 +13,7 @@ export const IMPORT_GUIDE_URL = "https://www.opentodo.org/microsoft-to-do-altern
 const button = "min-h-10 rounded-lg border px-3 py-2 text-sm font-medium disabled:opacity-50 hover:bg-accent/40";
 const field = "w-full rounded-lg border border-border/60 bg-background/60 px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
-type ImportPayload = (
+type ImportPayload = { kind: "opentodo"; file: File } | (
   | { kind: "file"; filename: string; content: string }
   | { kind: "text"; content: string; listName: string }
 ) & { timeZone: string };
@@ -27,6 +27,11 @@ function ImportCounts({ summary, preview }: { summary: ImportSummary; preview: b
         {preview ? "Tasks to import" : "Tasks imported"} <strong>{summary.tasksImported.toLocaleString()}</strong>
         {summary.tasksSkipped > 0 && ` · Duplicates skipped ${summary.tasksSkipped.toLocaleString()}`}
       </p>
+      {summary.nativeRestore && (
+        <p className="text-sm text-muted-foreground">
+          {preview ? "You will own the restored lists. Invite collaborators again after restoring." : "You own the restored lists. Invite collaborators again to share them."}
+        </p>
+      )}
       <ul className="grid gap-2">
         {summary.lists.map((list, index) => (
           <li key={index} className="rounded-lg border border-border/60 p-3">
@@ -70,7 +75,7 @@ function ImportCounts({ summary, preview }: { summary: ImportSummary; preview: b
 export function ImportPanel() {
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
-  const [mode, setMode] = useState<"file" | "text">("file");
+  const [mode, setMode] = useState<"file" | "opentodo" | "text">("file");
   const [file, setFile] = useState<File | null>(null);
   const [text, setText] = useState("");
   const [listName, setListName] = useState("Imported tasks");
@@ -81,9 +86,10 @@ export function ImportPanel() {
 
   async function makePayload(): Promise<ImportPayload> {
     const timeZone = getDeviceTimeZone();
-    if (mode === "file") {
+    if (mode !== "text") {
       if (!file) throw new Error("Choose a file first.");
       if (file.size > MAX_IMPORT_BYTES) throw new Error("The file is too large. The limit is 4 MB.");
+      if (mode === "opentodo") return { kind: "opentodo", file };
       return { kind: "file", filename: file.name, content: await file.text(), timeZone };
     }
     if (!text.trim()) throw new Error("Paste at least one task.");
@@ -97,10 +103,11 @@ export function ImportPanel() {
     setBusy(true);
     try {
       const payload = pending?.payload ?? await makePayload();
-      const response = await fetch("/api/import", {
+      const endpoint = payload.kind === "opentodo" ? `/api/import?format=opentodo&preview=${!pending}` : "/api/import";
+      const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...payload, preview: !pending }),
+        body: payload.kind === "opentodo" ? payload.file : JSON.stringify({ ...payload, preview: !pending }),
         cache: "no-store",
       });
       const result = await response.json().catch(() => null) as { summary?: ImportSummary; error?: string } | null;
@@ -130,38 +137,42 @@ export function ImportPanel() {
     <div aria-busy={busy} className="text-foreground">
       {pending && <ImportCounts summary={pending.summary} preview />}
       <fieldset disabled={busy || Boolean(pending)} hidden={Boolean(pending)}>
-        <div role="tablist" aria-label="Import source" className="mb-4 grid grid-cols-2 gap-1 rounded-xl border border-border/50 bg-muted/20 p-1">
-          {(["file", "text"] as const).map((value) => (
+        <div role="tablist" aria-label="Import source" className="mb-4 grid grid-cols-3 gap-1 rounded-xl border border-border/50 bg-muted/20 p-1">
+          {([["file", "Microsoft To Do file"], ["opentodo", "OpenTodo file"], ["text", "Paste text"]] as const).map(([value, label]) => (
             <button
               key={value}
               type="button"
               role="tab"
               aria-selected={mode === value}
-              onClick={() => { setMode(value); setError(""); setReceipt(null); }}
+              onClick={() => { setMode(value); setFile(null); if (fileInput.current) fileInput.current.value = ""; setError(""); setReceipt(null); }}
               className={cn(
                 "min-h-9 rounded-lg px-3 text-sm font-medium transition-colors",
                 mode === value ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground",
               )}
             >
-              {value === "file" ? "Microsoft To Do file" : "Paste text"}
+              {label}
             </button>
           ))}
         </div>
 
-        {mode === "file" ? (
+        {mode !== "text" ? (
           <div className="space-y-3">
             <p className="text-sm">
-              Choose a JSON or CSV file from Microsoft To Do Export. OpenTodo skips tasks you already have.
+              {mode === "opentodo"
+                ? "Choose an OpenTodo JSON export to restore your lists and tasks."
+                : "Choose a JSON or CSV file from Microsoft To Do Export. OpenTodo skips tasks you already have."}
             </p>
-            <a href={IMPORT_GUIDE_URL} target="_blank" rel="noopener" className="inline-block text-sm font-medium underline underline-offset-4">
-              How to get the file
-            </a>
+            {mode === "file" && (
+              <a href={IMPORT_GUIDE_URL} target="_blank" rel="noopener" className="inline-block text-sm font-medium underline underline-offset-4">
+                How to get the file
+              </a>
+            )}
             <label className="block">
               <span className="mb-1 block text-xs font-medium text-muted-foreground">Export file</span>
               <input
                 ref={fileInput}
                 type="file"
-                accept=".json,.csv,application/json,text/csv"
+                accept={mode === "opentodo" ? ".json,application/json" : ".json,.csv,application/json,text/csv"}
                 onChange={(event) => { setFile(event.target.files?.[0] ?? null); setReceipt(null); }}
                 className="block w-full text-sm file:mr-3 file:min-h-9 file:rounded-lg file:border file:border-border/60 file:bg-background file:px-3 file:text-sm file:font-medium file:text-foreground"
               />

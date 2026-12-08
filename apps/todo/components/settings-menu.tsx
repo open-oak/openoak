@@ -1,5 +1,7 @@
 "use client";
 
+import { downloadTodoExport } from "@/lib/download-export";
+
 import { buildVersion } from "../../../shared/build-version";
 
 import { Download, Keyboard, LogOut, Upload } from "lucide-react";
@@ -180,26 +182,10 @@ function MainPanel({ isMobile, onShowLicenses, onShowTrash, onShowImport, onClos
     setIsExporting(true);
 
     try {
-      const response = await fetch("/api/export", { cache: "no-store" });
-      if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) {
-        throw new Error("Export request failed");
-      }
-
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      const disposition = response.headers.get("content-disposition") || "";
-      const filename = disposition.match(/filename="([^"]+)"/)?.[1]
-        || `opentodo-export-${new Date().toISOString().slice(0, 10)}.json`;
-      link.href = url;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
+      await downloadTodoExport("/api/export", "opentodo-export.json");
       toast.success("OpenTodo data exported.");
-    } catch {
-      toast.error("Could not export your OpenTodo data.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not export your OpenTodo data.");
     } finally {
       setIsExporting(false);
     }

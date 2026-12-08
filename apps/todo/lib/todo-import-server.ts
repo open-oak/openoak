@@ -22,6 +22,7 @@ export type ImportListSummary = {
 };
 
 export type ImportSummary = {
+  nativeRestore?: true;
   listsCreated: number;
   listsUpdated: number;
   tasksImported: number;
@@ -32,7 +33,11 @@ export type ImportSummary = {
   lists: ImportListSummary[];
 };
 
-const TASK_BATCH_SIZE = 500;
+export const TASK_BATCH_SIZE = 500;
+
+export async function lockTodoImport(tx: Prisma.TransactionClient, userId: string) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('openoak:todo:import:' || ${userId}::text, 0))`;
+}
 
 /** A task already in the target list with the same title (and, when known, the same creation time) is not imported again. */
 export function importTaskKey(title: string, createdAt: Date | null) {
@@ -49,7 +54,7 @@ export async function previewImport(userId: string, document: ImportDocument) {
 /** Recheck existing tasks under the import lock before writing the confirmed import. */
 export async function applyImport(userId: string, document: ImportDocument) {
   return prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('openoak:todo:import:' || ${userId}::text, 0))`;
+    await lockTodoImport(tx, userId);
     return processImport(tx, userId, document, true);
   }, { isolationLevel: "ReadCommitted", timeout: 60_000 });
 }

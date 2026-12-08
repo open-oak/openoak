@@ -78,19 +78,29 @@ export function personalMyDayWhere(userId: string, date: Date | Prisma.DateTimeN
 export type PersonalizableTask = {
   createdById: string;
   isImportant: boolean;
+  isMyDay?: boolean;
   myDayDate: Date | null;
   personalStates?: Array<{ isImportant: boolean; myDayDate: Date | null }>;
 };
 
 /** Creator columns provide a fallback for tasks without a personal-state row. */
-export function projectPersonalTaskFlags<T extends PersonalizableTask>(task: T, userId: string, today: Date) {
-  const { personalStates, ...rest } = task;
+export function projectPersonalTaskFlags<T extends PersonalizableTask>(
+  task: T,
+  userId: string,
+  today: Date,
+): Omit<T, "personalStates" | "isImportant" | "myDayDate" | "isMyDay"> & {
+  isImportant: boolean;
+  myDayDate: string | null;
+  isMyDay: boolean;
+} {
+  const { personalStates, isImportant, myDayDate: storedDate, isMyDay: _legacyIsMyDay, ...rest } = task;
+  void _legacyIsMyDay;
   const state = personalStates?.[0];
   const creator = task.createdById === userId;
-  const myDayDate = state ? state.myDayDate : creator ? task.myDayDate : null;
+  const myDayDate = state ? state.myDayDate : creator ? storedDate : null;
   return {
     ...rest,
-    isImportant: state?.isImportant ?? (creator && task.isImportant),
+    isImportant: state?.isImportant ?? (creator && isImportant),
     myDayDate: myDayDate?.toISOString().slice(0, 10) ?? null,
     isMyDay: myDayDate?.getTime() === today.getTime(),
   };
