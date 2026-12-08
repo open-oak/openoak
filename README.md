@@ -17,7 +17,7 @@
   <a href="#documentation">Docs</a>
 </p>
 
-![OpenTodo with a grocery list on desktop and phone, an OpenKanban weekend project board, and OpenOutline trip notes.](./.github/readme/hero.webp)
+![Dark-mode OpenKanban garden board and OpenTodo grocery list, with light-mode OpenOutline trip notes and OpenTodo on a phone. Each view uses a different wallpaper.](./.github/readme/hero.webp)
 
 OpenOak helps you plan your day, see what is moving on a project, and keep
 notes you can find again. One OpenOak Account signs you in to all three hosted
