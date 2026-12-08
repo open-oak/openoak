@@ -81,6 +81,9 @@ Larger collections keep their stored order without renumbering unseen notes.
   whatever opened them.
 - Each note has its own colour, set in the editor footer and shown in the
   sidebar.
+- In **Note options**, choose **Theme & background** to set the appearance
+  for all notes. Choose the theme and wallpaper independently. **None**
+  removes the wallpaper and keeps your theme, blur, and transparency settings.
 
 ## License
 

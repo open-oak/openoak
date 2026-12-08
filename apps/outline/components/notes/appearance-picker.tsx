@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Monitor, Moon, Sun } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { cn } from "@/lib/utils";
 import type { AccentColor, NotesSettings } from "@/lib/types";
 import { WALLPAPERS } from "./constants";
@@ -27,12 +27,17 @@ const THEME_COLORS: ThemeColor[] = [
 
 const sectionLabel = "mb-3 px-0.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground";
 
-function Toggle({ checked, onChange }: { checked: boolean; onChange: (value: boolean) => void }) {
+function Toggle({ checked, labelledBy, onChange }: {
+  checked: boolean;
+  labelledBy: string;
+  onChange: (value: boolean) => void;
+}) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
+      aria-labelledby={labelledBy}
       onClick={() => onChange(!checked)}
       className={cn(
         "relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors duration-200",
@@ -63,6 +68,8 @@ export function AppearancePicker({
   anchor?: { top: number; right: number } | null;
 }) {
   const isMobile = useIsMobile();
+  const blurLabelId = useId();
+  const glassLabelId = useId();
   const [isDarkUI, setIsDarkUI] = useState(false);
   const hasWallpaper = settings.wallpaper !== "none";
 
@@ -78,16 +85,9 @@ export function AppearancePicker({
     return () => media.removeEventListener("change", update);
   }, [settings.colorMode]);
 
-  const selectTheme = (theme: AccentColor) => {
-    onPatch({ accentColor: theme, wallpaper: "none", wallpaperBlur: false });
-  };
-
-  const selectWallpaper = (wallpaper: NotesSettings["wallpaper"]) => {
-    onPatch({ accentColor: "default", wallpaper });
-  };
-
   const pickerBody = (
     <>
+      <p className="mb-4 text-xs text-muted-foreground">Applies to all notes</p>
       <p className={sectionLabel}>Mode</p>
       <div className="mb-5 flex gap-1 rounded-xl bg-muted/60 p-1">
         {([
@@ -115,12 +115,12 @@ export function AppearancePicker({
       <p className={sectionLabel}>Theme</p>
       <div className="mb-5 grid grid-cols-6 gap-2.5">
         {THEME_COLORS.map((color) => {
-          const active = !hasWallpaper && settings.accentColor === color.value;
+          const active = settings.accentColor === color.value;
           return (
             <button
               key={color.value}
               type="button"
-              onClick={() => selectTheme(color.value)}
+              onClick={() => onPatch({ accentColor: color.value })}
               className={cn(
                 "mx-auto flex h-8 w-8 items-center justify-center rounded-full border-2 shadow-sm transition-all hover:scale-125 active:scale-95",
                 active ? "border-foreground ring-1 ring-foreground" : "border-border"
@@ -136,13 +136,23 @@ export function AppearancePicker({
         })}
       </div>
 
-      <p className={sectionLabel}>Wallpaper</p>
+      <div className="flex items-baseline justify-between">
+        <p className={sectionLabel}>Wallpaper</p>
+        <button
+          type="button"
+          className="text-xs underline underline-offset-2"
+          aria-pressed={!hasWallpaper}
+          onClick={() => onPatch({ wallpaper: "none" })}
+        >
+          None
+        </button>
+      </div>
       <div className="grid grid-cols-3 gap-2">
         {WALLPAPERS.filter((wallpaper) => wallpaper.id !== "none").map((wallpaper) => (
           <button
             key={wallpaper.id}
             type="button"
-            onClick={() => selectWallpaper(wallpaper.id)}
+            onClick={() => onPatch({ wallpaper: wallpaper.id })}
             className={cn(
               "relative flex h-16 items-center justify-center overflow-hidden rounded-xl border-2 transition-all hover:scale-105 active:scale-95",
               settings.wallpaper === wallpaper.id ? "border-foreground ring-1 ring-foreground" : "border-border"
@@ -167,13 +177,13 @@ export function AppearancePicker({
       <div className="mt-4 flex flex-col gap-3 border-t border-border/50 pt-4">
         {hasWallpaper && (
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Wallpaper Blur</span>
-            <Toggle checked={settings.wallpaperBlur} onChange={(wallpaperBlur) => onPatch({ wallpaperBlur })} />
+            <span id={blurLabelId} className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Wallpaper Blur</span>
+            <Toggle labelledBy={blurLabelId} checked={settings.wallpaperBlur} onChange={(wallpaperBlur) => onPatch({ wallpaperBlur })} />
           </div>
         )}
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Transparent UI</span>
-          <Toggle checked={settings.glassEnabled} onChange={(glassEnabled) => onPatch({ glassEnabled })} />
+          <span id={glassLabelId} className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Transparent UI</span>
+          <Toggle labelledBy={glassLabelId} checked={settings.glassEnabled} onChange={(glassEnabled) => onPatch({ glassEnabled })} />
         </div>
       </div>
     </>

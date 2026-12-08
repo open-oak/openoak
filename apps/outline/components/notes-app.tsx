@@ -167,13 +167,13 @@ export function NotesApp({
   }, [settings.colorMode]);
 
   useEffect(() => {
-    const currentTheme = settings.wallpaper === "none" && settings.accentColor !== "default"
+    const currentTheme = settings.accentColor !== "default"
       ? settings.accentColor
       : null;
     if (currentTheme) document.documentElement.setAttribute("data-current-theme", currentTheme);
     else document.documentElement.removeAttribute("data-current-theme");
     return () => document.documentElement.removeAttribute("data-current-theme");
-  }, [settings.accentColor, settings.wallpaper]);
+  }, [settings.accentColor]);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
