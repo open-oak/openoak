@@ -58,7 +58,6 @@
   --notes-bg-start: oklch(0.955 0 0);
   --notes-bg-end: oklch(0.91 0 0);
   --notes-panel: oklch(0.975 0 0 / 75%);
-  --notes-editor-panel: oklch(0.975 0 0 / 90%);
   --notes-panel-mobile: oklch(0.975 0 0 / 75%);
   --notes-panel-solid: oklch(0.975 0 0);
   --notes-panel-border: oklch(0.89 0 0);
@@ -90,7 +89,6 @@
   --notes-bg-start: oklch(0.205 0 0);
   --notes-bg-end: oklch(0.25 0 0);
   --notes-panel: oklch(0.28 0 0 / 75%);
-  --notes-editor-panel: oklch(0.28 0 0 / 90%);
   --notes-panel-mobile: oklch(0.28 0 0 / 75%);
   --notes-panel-solid: oklch(0.28 0 0);
   --notes-panel-border: oklch(0.72 0 0 / 20%);
@@ -235,10 +233,12 @@ body {
   overflow: hidden;
 }
 
-button,
-textarea,
-input {
-  font: inherit;
+@layer base {
+  button,
+  textarea,
+  input {
+    font: inherit;
+  }
 }
 
 button {
@@ -298,10 +298,6 @@ button {
   border-radius: var(--radius-xl);
   background: var(--notes-panel);
   box-shadow: var(--notes-shadow), 0 0 0 1px var(--notes-panel-border);
-}
-
-.notes-editor-panel {
-  background: var(--notes-editor-panel);
 }
 
 .notes-panel-solid,
@@ -553,71 +549,217 @@ textarea:focus-visible {
   word-break: break-word;
 }
 
-.notes-editor-content pre {
-  max-width: 100%;
-  overflow-x: auto;
-  white-space: pre-wrap;
+.notes-panel.notes-editor-panel {
+  --notes-editor-ink-accent: color-mix(in oklab, var(--notes-accent) 40%, var(--foreground));
+  background: var(--notes-panel-solid);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
 }
 
-.notes-editor-content p,
-.notes-editor-content h2,
-.notes-editor-content blockquote,
-.notes-editor-content ul,
-.notes-editor-content ol {
-  margin: 0 0 0.45rem;
+.notes-editor-panel > header {
+  border-color: color-mix(in oklab, var(--border) 35%, transparent);
 }
 
-.notes-editor-content h2 {
-  margin-top: 0.85rem;
-  font-size: 1.35em;
-  font-weight: 700;
-  line-height: 1.35;
+.notes-editor-column {
+  --notes-editor-gutter: 1rem;
+  width: 100%;
+  max-width: calc(40rem + 2 * var(--notes-editor-gutter));
+  margin-inline: auto;
+  padding-inline: var(--notes-editor-gutter);
 }
 
-.notes-editor-content ul:not([data-type="taskList"]),
-.notes-editor-content ol {
-  padding-left: 1.5rem;
+.notes-editor-title {
+  font-size: 1.75rem;
+  font-weight: 650;
+  line-height: 2.125rem;
+  letter-spacing: -0.02em;
 }
 
-.notes-editor-content ul:not([data-type="taskList"]) {
-  list-style: disc;
+.notes-editor-title:not(:focus) {
+  text-overflow: ellipsis;
 }
 
-.notes-editor-content ol {
-  list-style: decimal;
+.notes-editor-panel :is(input, button, a):focus-visible {
+  outline: 2px solid var(--notes-editor-ink-accent);
+  outline-offset: 2px;
+}
+
+.notes-editor-panel .notes-format-toolbar button:focus-visible {
+  outline-offset: -2px;
+}
+
+.notes-editor-content {
+  --notes-list-indent: 1rem;
+  --notes-task-target: 1.5rem;
+  font-size: 1.0625rem;
+  line-height: 1.625rem;
+  white-space: break-spaces;
+}
+
+.notes-editor-content :is(p, blockquote, pre, ul, ol) {
+  margin-block: 0 0.625rem;
+}
+
+.notes-editor-content :is(h1, h2, h3, h4, h5, h6) {
+  margin-block: 1.5rem 0.5rem;
+  font-weight: 600;
+}
+
+.notes-editor-content > :first-child {
+  margin-block-start: 0;
+}
+
+.notes-editor-content h1 { font-size: 1.5rem; line-height: 1.875rem; }
+.notes-editor-content h2 { font-size: 1.25rem; line-height: 1.625rem; }
+.notes-editor-content h3 { font-size: 1.0625rem; line-height: 1.5rem; }
+.notes-editor-content h4 { font-size: 1rem; line-height: 1.375rem; }
+.notes-editor-content h5 { font-size: 0.9375rem; line-height: 1.375rem; }
+.notes-editor-content h6 { font-size: 0.875rem; line-height: 1.25rem; color: var(--muted-foreground); }
+
+.notes-editor-content :is(ul, ol) {
+  padding-inline-start: var(--notes-list-indent);
+  list-style-position: outside;
+}
+
+.notes-editor-content ul { list-style-type: disc; }
+.notes-editor-content ol { list-style-type: decimal; }
+
+.notes-editor-content li::marker {
+  color: var(--muted-foreground);
+  font-size: 0.8em;
+}
+
+.notes-editor-content li + li {
+  margin-block-start: 0.125rem;
+}
+
+.notes-editor-content li > :is(p, ul, ol):last-child,
+.notes-editor-content li[data-checked] > div > :last-child,
+.notes-editor-content blockquote > :last-child {
+  margin-block-end: 0;
+}
+
+.notes-editor-content li > p:first-child:has(+ :is(ul, ol)),
+.notes-editor-content li[data-checked] > div > p:first-child:has(+ :is(ul, ol)) {
+  margin-block-end: 0.125rem;
 }
 
 .notes-editor-content ul[data-type="taskList"] {
   list-style: none;
-  padding-left: 0;
+  padding-inline-start: 0;
 }
 
-.notes-editor-content ul[data-type="taskList"] > li {
+.notes-editor-content li[data-checked] {
   display: flex;
   align-items: flex-start;
-  gap: 0.55rem;
 }
 
-.notes-editor-content ul[data-type="taskList"] > li > label {
-  display: inline-flex;
-  padding-top: 0.45rem;
+.notes-editor-content li[data-checked] > label {
+  flex: none;
+  display: flex;
 }
 
-.notes-editor-content ul[data-type="taskList"] > li input {
-  width: 1rem;
-  height: 1rem;
-  accent-color: var(--notes-accent);
+.notes-editor-content li[data-checked] > label > input {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  inline-size: var(--notes-task-target);
+  block-size: max(var(--notes-task-target), 1.625rem);
+  margin: 0;
+  cursor: pointer;
 }
 
-.notes-editor-content ul[data-type="taskList"] > li > div {
+.notes-editor-content li[data-checked] > label > input::before,
+.notes-editor-content li[data-checked] > label > input:checked::after {
+  content: "";
+  grid-area: 1 / 1;
+}
+
+.notes-editor-content li[data-checked] > label > input::before {
+  width: 1.0625rem;
+  height: 1.0625rem;
+  border: 1.5px solid var(--muted-foreground);
+  border-radius: 50%;
+}
+
+.notes-editor-content li[data-checked] > label > input:checked::before {
+  border-color: var(--notes-editor-ink-accent);
+  background: var(--notes-editor-ink-accent);
+}
+
+.notes-editor-content li[data-checked] > label > input:checked::after {
+  width: 0.5625rem;
+  height: 0.3125rem;
+  border: solid var(--notes-panel-solid);
+  border-width: 0 0 2px 2px;
+  transform: translateY(-1px) rotate(-45deg);
+}
+
+.notes-editor-content li[data-checked] > div {
   min-width: 0;
   flex: 1;
+  padding-block-start: max(0px, (var(--notes-task-target) - 1.625rem) / 2);
+}
+
+.notes-editor-content li[data-checked="true"] > div > p {
+  color: var(--muted-foreground);
+}
+
+.notes-editor-content li[data-checked] > div > ul[data-type="taskList"] {
+  /* Indent from the parent checkbox, even when its touch target is wider. */
+  margin-inline-start: calc(var(--notes-list-indent) - var(--notes-task-target));
+  padding-block-start: max(0px, (var(--notes-task-target) - 1.625rem) / 2);
+}
+
+.notes-editor-content blockquote {
+  border-inline-start: 3px solid var(--muted-foreground);
+  padding-inline-start: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+.notes-editor-content code {
+  border-radius: 0.25rem;
+  background: var(--muted);
+  padding: 0.125em 0.3em;
+  font-size: 0.875em;
+}
+
+.notes-editor-content.ProseMirror pre {
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: var(--radius-md);
+  background: var(--muted);
+  padding: 0.75rem 1rem;
+  white-space: pre;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.notes-editor-content pre code {
+  background: none;
+  padding: 0;
 }
 
 .notes-editor-content a {
-  color: var(--notes-accent);
+  color: var(--notes-editor-ink-accent);
   text-decoration: underline;
   text-underline-offset: 0.18em;
+}
+
+@media (pointer: coarse) {
+  .notes-editor-content {
+    --notes-task-target: 2.75rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .notes-editor-content li[data-checked] > label > input {
+    appearance: auto;
+  }
+
+  .notes-editor-content li[data-checked] > label > input::before,
+  .notes-editor-content li[data-checked] > label > input:checked::after {
+    display: none;
+  }
 }
 
 .notes-editor-content p.is-editor-empty:first-child::before {
@@ -714,10 +856,6 @@ textarea:focus-visible {
     background: var(--notes-panel-mobile);
   }
 
-  .notes-editor-panel {
-    background: var(--notes-editor-panel);
-  }
-
   .notes-panel-solid,
   .notes-no-glass .notes-panel {
     background: var(--notes-panel-solid);
@@ -743,6 +881,28 @@ textarea:focus-visible {
 }
 
 @media (min-width: 768px) {
+  .notes-editor-header,
+  .notes-editor-scroll {
+    scrollbar-gutter: stable both-edges;
+  }
+
+  .notes-editor-header {
+    overflow: hidden;
+  }
+
+  .notes-editor-column {
+    --notes-editor-gutter: 1.5rem;
+  }
+
+  .notes-editor-title {
+    font-size: 2rem;
+    line-height: 2.375rem;
+  }
+
+  .notes-editor-content {
+    --notes-list-indent: 1.25rem;
+  }
+
   .notes-root {
     top: var(--notes-viewport-offset-top, 0px);
     height: var(--notes-viewport-height, 100dvh);
