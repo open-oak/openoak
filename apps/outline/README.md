@@ -131,6 +131,9 @@ Larger collections keep their stored order without renumbering unseen notes.
   match when available. Press Escape in the search field to clear it.
 - Dialogs close on `Escape`, keep focus inside while open, and return focus to
   whatever opened them.
+- In **Note options**, choose **Theme & background** to set the appearance
+  for all notes. Choose the theme and wallpaper independently. **None**
+  removes the wallpaper and keeps your theme, blur, and transparency settings.
 
 ## License
 
