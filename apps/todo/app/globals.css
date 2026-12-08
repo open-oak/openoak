@@ -322,7 +322,7 @@
   --sidebar-accent-foreground: oklch(0.25 0.02 258);
 }
 
-/* Keep list controls on a solid surface over a photo, including in glass mode. */
+/* Over a wallpaper, the list colour shows as the accent on task controls. */
 :root {
   --todo-list-accent: var(--primary);
 }
@@ -331,17 +331,9 @@
   --todo-list-accent: var(--accent);
 }
 
-[data-list-wallpaper] .todo-task-row {
-  background-color: var(--solid-card);
-}
-
 [data-list-wallpaper] .todo-task-row [role="checkbox"] {
   --primary: var(--todo-list-accent);
   --primary-foreground: var(--solid-card);
-}
-
-[data-list-wallpaper] .todo-task-row:hover {
-  background-color: var(--muted);
 }
 
 [data-list-wallpaper] .todo-task-row-selected {
@@ -357,10 +349,6 @@
   outline-offset: 2px;
 }
 
-[data-list-wallpaper] h1 :is(input, button):focus-visible {
-  outline: 2px solid var(--todo-list-accent);
-  outline-offset: -2px;
-}
 
 /* Scrollbar hiding utility */
 .no-scrollbar::-webkit-scrollbar { display: none; }

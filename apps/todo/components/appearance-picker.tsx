@@ -3,9 +3,15 @@
 import { Check, Sun, Moon, Monitor } from "lucide-react";
 import { useState, useTransition, useEffect, useOptimistic } from "react";
 import { updateAppearance } from "@/app/appearance-actions";
-import { applyAppearancePatch, BACKGROUNDS, THEME_COLORS, type AppearancePatch } from "@/lib/appearance-options";
+import {
+  applyAppearancePatch,
+  BACKGROUNDS,
+  THEME_COLORS,
+  type AppearancePatch,
+  type AppearanceSelection,
+} from "@/lib/appearance-options";
 import { toast } from "sonner";
-import { cn, parseBackground, encodeBackground } from "@/lib/utils";
+import { cn, parseBackground, encodeBackground, getBackgroundWithStaticBlur } from "@/lib/utils";
 import type { SmartListType } from "@/lib/types";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { SheetHandle, SheetMenuScrollArea, bottomSheetContentClass } from "@/components/sheet-menu";
@@ -59,6 +65,8 @@ export default function AppearancePicker({
   const setColorMode = useAppStore((s) => s.setColorMode);
   const glassEnabled = useAppStore((s) => s.glassEnabled);
   const setGlassEnabled = useAppStore((s) => s.setGlassEnabled);
+  const setWallpaper = useAppStore((s) => s.setWallpaper);
+  const setCurrentPageTheme = useAppStore((s) => s.setCurrentPageTheme);
 
   // For UI swatches, we need to know if we're "effectively" dark
   const [isDarkUI, setIsDarkUI] = useState(false);
@@ -83,11 +91,23 @@ export default function AppearancePicker({
     return () => mq.removeEventListener("change", update);
   }, [colorMode]);
 
+  // Show the choice on the page at once; the server render confirms it later.
+  const showOnPage = ({ themeColor, backgroundImage }: AppearanceSelection) => {
+    const { bg, blur: bgBlur } = parseBackground(backgroundImage);
+    setWallpaper(bg && bg !== "none" ? getBackgroundWithStaticBlur(bg, bgBlur) : null);
+    setCurrentPageTheme(themeColor !== "default" ? themeColor : null);
+  };
+
   const save = (patch: AppearancePatch) => {
+    const previous = selection;
+    showOnPage(applyAppearancePatch(previous, patch));
     startTransition(async () => {
       selectAppearance(patch);
       const result = await updateAppearance(patch, listId ? { listId } : { smartListType });
-      if (result?.error) toast.error(result.error);
+      if (result?.error) {
+        showOnPage(previous);
+        toast.error(result.error);
+      }
     });
   };
 

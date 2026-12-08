@@ -141,7 +141,7 @@ export default function SmartListPage({
   const dateClass = cn(
     "text-base font-medium",
     hasWallpaper
-      ? "mx-auto w-fit rounded-lg bg-[var(--solid-card)] px-2 py-1 text-foreground"
+      ? "text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]"
       : "text-foreground"
   );
 

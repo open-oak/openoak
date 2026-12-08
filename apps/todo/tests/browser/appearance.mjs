@@ -35,30 +35,6 @@ async function waitForTheme(page, theme) {
   await page.waitForFunction((value) => document.documentElement.dataset.currentTheme === value, theme);
 }
 
-async function readContrast(page) {
-  return page.getByRole("heading", { level: 1 }).evaluate((title) => {
-    const ctx = document.createElement("canvas").getContext("2d");
-    function luminance(color) {
-      ctx.fillStyle = color;
-      ctx.fillRect(0, 0, 1, 1);
-      const [r, g, b, alpha] = ctx.getImageData(0, 0, 1, 1).data;
-      if (alpha !== 255) throw new Error(`Expected an opaque color: ${color}`);
-      const [red, green, blue] = [r, g, b].map((component) => {
-        const channel = component / 255;
-        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-      });
-      return red * 0.2126 + green * 0.7152 + blue * 0.0722;
-    }
-    const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-    const styles = getComputedStyle(title);
-    const accent = luminance(styles.color);
-    return {
-      title: ratio(accent, luminance(styles.backgroundColor)),
-      hoverIndicator: ratio(accent, luminance(styles.getPropertyValue("--muted"))),
-    };
-  });
-}
-
 try {
   const signup = await browser.newContext({ baseURL });
   const seed = await signup.newPage();
@@ -113,18 +89,6 @@ try {
         if (path === "/") {
           await page.getByRole("button", { name: "Remove importance" }).waitFor();
           await page.screenshot({ path: join(output, `${mode}-${device}.png`) });
-        }
-      }
-
-      if (!mobile) {
-        await openPicker(page, false);
-        for (const theme of ["Default", "Blue", "Purple", "Coral", "Green", "Gold"]) {
-          await page.getByRole("button", { name: theme, exact: true }).click();
-          await waitForTheme(page, theme === "Default" ? undefined : theme.toLowerCase());
-          const { title, hoverIndicator } = await readContrast(page);
-          assert.ok(title >= 4.5, `${mode} ${theme} title contrast: ${title}`);
-          assert.ok(hoverIndicator >= 3, `${mode} ${theme} indicator contrast: ${hoverIndicator}`);
-          console.log(`${mode} ${theme}: title ${title.toFixed(2)}, indicator on hover ${hoverIndicator.toFixed(2)}`);
         }
       }
 

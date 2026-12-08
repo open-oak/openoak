@@ -49,7 +49,7 @@ export default function PageHeader({
     mobileTitleSizeClass,
     "md:text-5xl font-semibold leading-none",
     hasWallpaper
-      ? "rounded-xl bg-[var(--solid-card)] px-3 py-1 text-[var(--todo-list-accent)]"
+      ? "text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.72)]"
       : isDefaultTheme
       ? "text-black dark:text-white"
       : "text-foreground"
