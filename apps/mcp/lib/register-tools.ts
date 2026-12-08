@@ -29,6 +29,10 @@ import {
   outlineUpdateNote,
 } from "@openoak/outline/mcp";
 import {
+  MAX_REPEAT_INTERVAL,
+  REPEAT_FREQUENCIES,
+  parseRepeatRule,
+  type RepeatRule,
   todoCreateList,
   todoCreateSubtask,
   todoCreateTask,
@@ -150,11 +154,20 @@ const todoSubtask = z.object({
   createdAt: isoTimestamp,
   updatedAt: isoTimestamp,
 }).strict();
+const todoRepeat = z.object({
+  frequency: z.enum(REPEAT_FREQUENCIES),
+  interval: z.number().int().min(1).max(MAX_REPEAT_INTERVAL),
+  weekdays: z.array(z.number().int().min(0).max(6)).min(1).max(7).optional().describe("Weekly only. Sunday is 0."),
+  weekStartsOn: z.number().int().min(0).max(6).optional().describe("Weekly only. Defaults to Monday."),
+  dayOfMonth: z.number().int().min(1).max(31).optional().describe("Monthly or yearly only. Defaults to the due day."),
+  timeZone: z.string().max(255).optional().describe("IANA time zone. Defaults to UTC."),
+}).strict().refine((value) => parseRepeatRule(value) !== null, "Invalid repeat schedule.");
 const todoTaskCompact = z.object({
   id,
   title: z.string(),
   noteExcerpt: z.string().max(240),
   dueDate: isoTimestamp.nullable(),
+  recurrence: todoRepeat.optional(),
   isCompleted: z.boolean(),
   isImportant: z.boolean(),
   isMyDay: z.boolean(),
@@ -234,8 +247,8 @@ export const OPENOAK_OUTPUT_SCHEMAS = {
   todo_delete_list: deletion.extend({ deletedTaskCount: z.number().int().nonnegative(), deletedSubtaskCount: z.number().int().nonnegative() }).strict(),
   todo_list_tasks: z.object({ items: z.array(todoTaskCompact), ...nextPage }).strict(),
   todo_get_task: todoTaskDetail,
-  todo_create_task: compactEntityWrite.extend({ listId: id }).strict(),
-  todo_update_task: compactEntityWrite.extend({ listId: id }).strict(),
+  todo_create_task: compactEntityWrite.extend({ listId: id, recurrence: todoRepeat.optional() }).strict(),
+  todo_update_task: compactEntityWrite.extend({ listId: id, recurrence: todoRepeat.optional() }).strict(),
   todo_delete_task: deletion.extend({ deletedSubtaskCount: z.number().int().nonnegative() }).strict(),
   todo_create_subtask: z.object({ id, taskId: id, updatedAt: isoTimestamp }).strict(),
   todo_update_subtask: z.object({ id, taskId: id, updatedAt: isoTimestamp }).strict(),
@@ -320,8 +333,8 @@ function compactFolderMutation(result: { id: string; updatedAt: string }) {
   return { id: result.id, updatedAt: result.updatedAt };
 }
 
-function compactTaskMutation(result: { id: string; listId: string; updatedAt: string; url: string }) {
-  return { ...compactEntityMutation(result), listId: result.listId };
+function compactTaskMutation(result: { id: string; listId: string; updatedAt: string; url: string; recurrence?: RepeatRule }) {
+  return { ...compactEntityMutation(result), listId: result.listId, recurrence: result.recurrence };
 }
 
 function compactSubtaskMutation(result: { id: string; taskId: string; updatedAt: string }) {
@@ -837,6 +850,7 @@ const tools = [
       listId: id.optional(),
       notes: nullableText(10_000).optional(),
       dueDate: z.string().datetime({ offset: true }).nullable().optional(),
+      recurrence: todoRepeat.nullable().optional().describe("Use null to stop repeating."),
       isCompleted: z.boolean().optional(),
       isImportant: z.boolean().optional(),
       isMyDay: z.boolean().optional(),
@@ -855,6 +869,7 @@ const tools = [
       title: z.string().trim().min(1).max(255).optional(),
       notes: nullableText(10_000).optional(),
       dueDate: z.string().datetime({ offset: true }).nullable().optional(),
+      recurrence: todoRepeat.nullable().optional().describe("Use null to stop repeating."),
       isCompleted: z.boolean().optional(),
       isImportant: z.boolean().optional(),
       isMyDay: z.boolean().optional(),

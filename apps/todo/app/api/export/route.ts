@@ -28,6 +28,7 @@ export async function GET() {
           title: true,
           notes: true,
           dueDate: true,
+          recurrence: true,
           isCompleted: true,
           isImportant: true,
           isMyDay: true,

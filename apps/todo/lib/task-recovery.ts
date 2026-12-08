@@ -1,4 +1,5 @@
-import type { Prisma, Task, Subtask, TaskPersonalState } from "../generated/prisma/client";
+import { Prisma, type Task, type Subtask, type TaskPersonalState } from "../generated/prisma/client";
+import { parseRepeatRule } from "./todo-recurrence";
 import { editableListWhere, editableTaskWhere } from "./todo-access";
 
 type Snapshot = Task & { subtasks: Subtask[]; personalStates: TaskPersonalState[] };
@@ -31,6 +32,7 @@ export async function restoreTrashedTask(tx: Prisma.TransactionClient, userId: s
   const restored = await tx.task.create({ data: {
     ...task,
     createdAt: new Date(task.createdAt), updatedAt: new Date(), dueDate: task.dueDate ? new Date(task.dueDate) : null,
+    recurrence: task.dueDate ? parseRepeatRule(task.recurrence) ?? Prisma.DbNull : Prisma.DbNull,
     completedAt: task.isCompleted ? new Date(task.completedAt ?? task.updatedAt) : null,
     subtasks: { create: subtasks.map((subtask) => ({ id: subtask.id, title: subtask.title, isCompleted: subtask.isCompleted, sortOrder: subtask.sortOrder, createdAt: new Date(subtask.createdAt), updatedAt: new Date(subtask.updatedAt) })) },
     personalStates: { create: personalStates.filter((state) => audience.has(state.userId)).map((state) => ({ userId: state.userId, isImportant: state.isImportant, isMyDay: state.isMyDay, createdAt: new Date(state.createdAt), updatedAt: new Date(state.updatedAt) })) },

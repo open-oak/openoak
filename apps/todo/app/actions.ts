@@ -29,6 +29,8 @@ import {
   normalizeTaskSort,
 } from "@/lib/task-pagination";
 import { getTodoDay } from "@/lib/todo-day";
+import { nextRepeatDueDate, parseRepeatRule, type RepeatRule } from "@/lib/todo-recurrence";
+import { advanceCompletedRepeat, lockTodoTasks, repeatTaskPatch } from "@/lib/todo-recurrence-server";
 import type {
   Task,
   TaskPageRequest,
@@ -125,12 +127,18 @@ async function updateBulkTaskContent(
   data: Prisma.TaskUpdateManyMutationInput,
 ) {
   return prisma.$transaction(async (tx) => {
+    if (data.isCompleted === true) await lockTodoTasks(tx, taskIds);
     const tasks = await tx.task.findMany({
       where: { id: { in: taskIds }, ...editableTaskWhere(userId) },
-      select: { id: true, listId: true },
     });
     if (tasks.length !== taskIds.length) throw new Error("One or more tasks are unavailable");
-    await tx.task.updateMany({ where: { id: { in: taskIds } }, data });
+    const updated = await tx.task.updateMany({ where: { id: { in: taskIds }, ...editableTaskWhere(userId) }, data });
+    if (updated.count !== tasks.length) throw new Error("One or more tasks are unavailable");
+    if (data.isCompleted === true) {
+      for (const task of tasks) {
+        await advanceCompletedRepeat(tx, task, { ...task, isCompleted: true });
+      }
+    }
     await tx.list.updateMany({
       where: { id: { in: Array.from(new Set(tasks.map((task) => task.listId))) } },
       data: { updatedAt: new Date() },
@@ -141,17 +149,27 @@ async function updateBulkTaskContent(
 async function updateTaskContent(
   userId: string,
   taskId: string,
-  data: Prisma.TaskUpdateManyMutationInput,
+  data: { title?: string; notes?: string; isCompleted?: boolean; dueDate?: Date | null; recurrence?: RepeatRule | null },
+  skipDueDate?: string,
 ) {
   return prisma.$transaction(async (tx) => {
-    const task = await tx.task.findFirst({
-      where: { id: taskId, ...editableTaskWhere(userId) },
-      select: { id: true, listId: true },
-    });
-    if (!task) return false;
-    await tx.task.update({ where: { id: task.id }, data });
+    const { dueDate, recurrence, ...content } = data;
+    const scheduleChange = dueDate !== undefined || recurrence !== undefined || skipDueDate !== undefined;
+    if (scheduleChange || content.isCompleted === true) await lockTodoTasks(tx, [taskId]);
+    const where = { id: taskId, AND: editableTaskWhere(userId) };
+    const task = await tx.task.findFirst({ where });
+    if (!task) return null;
+    const patch: Prisma.TaskUpdateInput = scheduleChange ? repeatTaskPatch(task, { dueDate, recurrence }) : {};
+    if (skipDueDate !== undefined) {
+      const rule = parseRepeatRule(task.recurrence);
+      if (!rule || !task.dueDate || task.isCompleted || task.repeatAdvanced) throw new Error("This occurrence cannot be skipped.");
+      if (task.dueDate.toISOString() !== skipDueDate) return task;
+      patch.dueDate = nextRepeatDueDate(task.dueDate, rule);
+    }
+    const updated = await tx.task.update({ where, data: { ...content, ...patch } });
+    const advanced = content.isCompleted === true && await advanceCompletedRepeat(tx, task, updated);
     await tx.list.update({ where: { id: task.listId }, data: { updatedAt: new Date() } });
-    return true;
+    return advanced ? { ...updated, repeatAdvanced: true } : updated;
   });
 }
 
@@ -253,13 +271,15 @@ export async function addTask(formData: FormData) {
 export async function toggleTask(taskId: string, completed: boolean) {
   const user = await ensureUser();
   try {
-    if (!(await updateTaskContent(user.id, taskId, { isCompleted: completed }))) return;
+    const updated = await updateTaskContent(user.id, taskId, { isCompleted: completed });
+    if (!updated) return { error: "Task unavailable" };
+    revalidateTaskViews();
+    return { repeatAdvanced: updated.repeatAdvanced };
   } catch (error) {
     console.error("toggleTask failed:", error);
     revalidateTaskViews();
     return { error: "Failed to update task" };
   }
-  revalidateTaskViews();
 }
 
 export async function toggleImportant(taskId: string, important: boolean) {
@@ -276,15 +296,16 @@ export async function toggleImportant(taskId: string, important: boolean) {
 
 export async function updateTask(taskId: string, data: { title?: string; notes?: string; isCompleted?: boolean }) {
   const user = await ensureUser();
-  const updateData: Prisma.TaskUpdateManyMutationInput = {};
+  const updateData: { title?: string; notes?: string; isCompleted?: boolean } = {};
   if (typeof data?.title === "string") updateData.title = data.title.trim().slice(0, MAX_TASK_TITLE_LENGTH);
   if (typeof data?.notes === "string") updateData.notes = data.notes.slice(0, MAX_TASK_NOTES_LENGTH);
   if (typeof data?.isCompleted === "boolean") updateData.isCompleted = data.isCompleted;
   if (Object.keys(updateData).length === 0) return;
 
   try {
-    if (!(await updateTaskContent(user.id, taskId, updateData))) return;
+    const updated = await updateTaskContent(user.id, taskId, updateData);
     revalidateTaskViews();
+    if (typeof updateData.isCompleted === "boolean" && updated) return { repeatAdvanced: updated.repeatAdvanced };
   } catch (error) {
     console.error("updateTask failed:", error);
     revalidateTaskViews();
@@ -424,6 +445,8 @@ export async function getTask(taskId: string) {
       isMyDay: true,
       listId: true,
       dueDate: true,
+      recurrence: true,
+      repeatAdvanced: true,
       sortOrder: true,
       createdAt: true,
       updatedAt: true,
@@ -572,16 +595,40 @@ export async function deleteList(listId: string) {
   revalidateAppLayout();
 }
 
-export async function setDueDate(taskId: string, date: Date | null) {
+async function updateTaskSchedule(
+  taskId: string,
+  patch: { dueDate?: Date | null; recurrence?: RepeatRule | null },
+  skipDueDate?: string,
+) {
   const user = await ensureUser();
   try {
-    if (!(await updateTaskContent(user.id, taskId, { dueDate: date }))) return;
-  } catch (error) {
-    console.error("setDueDate failed:", error);
+    const task = await updateTaskContent(user.id, taskId, patch, skipDueDate);
+    if (!task) return { error: "Task unavailable" };
     revalidateTaskViews();
-    return { error: "Failed to set due date" };
+    return { dueDate: task.dueDate, recurrence: parseRepeatRule(task.recurrence) };
+  } catch (error) {
+    console.error("Task schedule update failed:", error);
+    revalidateTaskViews();
+    return { error: "Failed to update task schedule" };
   }
-  revalidateTaskViews();
+}
+
+export async function setDueDate(taskId: string, date: Date | null) {
+  if (date !== null && (!(date instanceof Date) || !Number.isFinite(date.getTime()))) {
+    return { error: "Choose a valid due date" };
+  }
+  return updateTaskSchedule(taskId, { dueDate: date });
+}
+
+export async function setTaskRepeat(taskId: string, value: unknown) {
+  const recurrence = parseRepeatRule(value);
+  if (value !== null && !recurrence) return { error: "Choose a valid repeat schedule" };
+  return updateTaskSchedule(taskId, { recurrence });
+}
+
+export async function skipTaskOccurrence(taskId: string, dueDate: string) {
+  if (typeof dueDate !== "string") return { error: "Task occurrence unavailable" };
+  return updateTaskSchedule(taskId, {}, dueDate);
 }
 
 export async function toggleMyDay(taskId: string, isMyDay: boolean) {
@@ -979,6 +1026,7 @@ export async function bulkCopyTasksToList(taskIds: string[], listId: string) {
             isImportant: task.isImportant,
             isMyDay: task.isMyDay,
             dueDate: task.dueDate,
+            recurrence: parseRepeatRule(task.recurrence) ?? Prisma.DbNull,
             listId,
             createdById: user.id,
             sortOrder: Math.min(baseSortOrder + index + 1, MAX_TODO_SORT_ORDER),

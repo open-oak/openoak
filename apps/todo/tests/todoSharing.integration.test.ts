@@ -104,6 +104,66 @@ integration("Todo sharing service against migrated Postgres", () => {
     await expect(prisma.list.findUnique({ where: { id: customList.id } })).resolves.toMatchObject(appearance);
   });
 
+  it("advances a shared repeat once across concurrent completion, reopen, and retries", async () => {
+    await seed();
+    await prisma.listMember.create({ data: { listId: "custom", userId: "editor" } });
+    const actions = await import("@/app/actions");
+    const { todoGetTask } = await import("@/lib/mcp");
+    const source = await todoCreateTask("owner", {
+      title: "Pay invoice", listId: "custom", notes: "Use the shared reference",
+      dueDate: "2026-01-31T12:00:00Z", isImportant: true, isMyDay: true,
+    });
+    await prisma.subtask.create({
+      data: { taskId: source.id, title: "Check amount", sortOrder: 4, isCompleted: true },
+    });
+    const rule = { frequency: "monthly", interval: 1, timeZone: "Europe/Amsterdam" };
+    activeUser.id = "editor";
+    expect(await actions.setTaskRepeat(source.id, rule)).toMatchObject({
+      recurrence: { ...rule, dayOfMonth: 31 },
+    });
+
+    await Promise.all([actions.toggleTask(source.id, true), actions.bulkCompleteTasks([source.id])]);
+    const tasks = await prisma.task.findMany({ where: { listId: "custom" }, include: { subtasks: true } });
+    expect(tasks).toHaveLength(2);
+    const completed = tasks.find((task) => task.isCompleted)!;
+    const next = tasks.find((task) => !task.isCompleted)!;
+    expect(completed).toMatchObject({ id: source.id, repeatAdvanced: true, completedAt: expect.any(Date) });
+    expect(next).toMatchObject({
+      title: source.title, notes: source.notes, listId: source.listId,
+      dueDate: new Date("2026-02-28T11:00:00Z"), recurrence: { ...rule, dayOfMonth: 31 },
+      isMyDay: false, subtasks: [{ title: "Check amount", sortOrder: 4, isCompleted: false }],
+    });
+    expect((await todoGetTask("owner", next.id)).isImportant).toBe(true);
+    expect((await todoGetTask("editor", next.id)).isImportant).toBe(false);
+    expect(await actions.toggleTask(source.id, false)).toMatchObject({ repeatAdvanced: true });
+    await actions.toggleTask(source.id, true);
+    expect(await prisma.task.count({ where: { listId: "custom" } })).toBe(2);
+
+    const editorRead = await todoGetTask("editor", next.id);
+    expect(editorRead.recurrence).toMatchObject(rule);
+    const skipped = await actions.skipTaskOccurrence(next.id, editorRead.dueDate!);
+    expect(skipped).toMatchObject({ dueDate: new Date("2026-03-31T10:00:00Z") });
+    expect(await actions.skipTaskOccurrence(next.id, editorRead.dueDate!)).toEqual(skipped);
+
+    await removeListMemberForOwner("custom", "owner", "editor");
+    await expect(todoGetTask("editor", next.id)).rejects.toMatchObject({ code: "not_found" });
+    expect(await actions.setTaskRepeat(next.id, null)).toEqual({ error: "Task unavailable" });
+    activeUser.id = "owner";
+    expect(await actions.setTaskRepeat(next.id, null)).toMatchObject({ recurrence: null });
+  });
+
+  it("sets a due date for a new MCP repeat and advances it on MCP completion", async () => {
+    await seed();
+    const recurrence = { frequency: "weekly" as const, interval: 1, weekdays: [1, 3] };
+    const source = await todoCreateTask("owner", { title: "Review schedule", recurrence });
+    expect(source).toMatchObject({ recurrence: { ...recurrence, timeZone: "UTC" }, dueDate: expect.any(String) });
+    await todoUpdateTask("owner", { id: source.id, expectedUpdatedAt: source.updatedAt, isCompleted: true });
+    const next = await prisma.task.findFirstOrThrow({ where: { listId: source.listId, isCompleted: false } });
+    const read = await todoUpdateTask("owner", { id: next.id, expectedUpdatedAt: next.updatedAt.toISOString(), dueDate: null });
+    expect(read.dueDate).toBeNull();
+    expect(read.recurrence).toBeUndefined();
+  });
+
   it("creates stable custom-list invites, rotates them, disables them, and rejects default lists", async () => {
     await seed();
     const enabled = await configureListInviteForOwner("custom", "owner", "enable");

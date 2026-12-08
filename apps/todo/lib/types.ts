@@ -1,3 +1,5 @@
+import type { Prisma } from "../generated/prisma/client";
+
 export interface Subtask {
   id: string;
   title: string;
@@ -13,6 +15,8 @@ export interface Task {
   isMyDay: boolean;
   listId: string;
   dueDate: Date | null;
+  recurrence?: Prisma.JsonValue;
+  repeatAdvanced?: boolean;
   sortOrder: number;
   subtasks: Subtask[];
   createdAt: Date;

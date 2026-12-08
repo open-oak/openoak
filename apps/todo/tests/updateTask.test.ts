@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { updateTask } from "@/app/actions";
+import { editableTaskWhere } from "@/lib/todo-access";
 import { MAX_TASK_NOTES_LENGTH, MAX_TASK_TITLE_LENGTH } from "@/lib/todo-validation";
 
 const mocks = vi.hoisted(() => ({
@@ -37,7 +38,7 @@ describe("updateTask", () => {
     await updateTask("task-1", patch);
 
     expect(mocks.taskUpdate).toHaveBeenCalledExactlyOnceWith({
-      where: { id: "task-1" },
+      where: { id: "task-1", AND: editableTaskWhere("user-1") },
       data: { title, notes, isCompleted: false },
     });
   });
@@ -48,7 +49,7 @@ describe("updateTask", () => {
     await updateTask("task-1", patch as unknown as Parameters<typeof updateTask>[1]);
 
     expect(mocks.taskUpdate).toHaveBeenCalledExactlyOnceWith({
-      where: { id: "task-1" },
+      where: { id: "task-1", AND: editableTaskWhere("user-1") },
       data: { notes: "" },
     });
   });
