@@ -20,6 +20,8 @@ const transport = createMcpHandler(registerOpenOakTools, {
     "OpenOak provides authenticated access to Outline notes, Kanban projects, and Todo tasks.",
     "Read the latest updatedAt or revision before mutating an existing record.",
     "Never retry a conflict by overwriting newer data; read again and reconcile first.",
+    "Outline body updates replace the full Markdown body. Use the latest full body when editing.",
+    "Pass nextCursor as cursor with the same Outline list filters to read the next page.",
     "Todo task and Outline note deletion move items to Trash.",
     "Check the tool description for the effect of a destructive action and get confirmation before proceeding.",
   ].join(" "),

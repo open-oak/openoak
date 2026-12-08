@@ -15,6 +15,8 @@ and the current scope of self-host support.
 
 ## Outline note writes
 
+Use the [OpenOutline agent recipes](docs/outline-recipes.md) to find, read, and update notes.
+
 Read a note with `outline_get_note`. Pass its `revision` to
 `outline_update_note` or `outline_delete_note`. Clients can still pass
 `expectedUpdatedAt`. If a client passes both values, both must match.
