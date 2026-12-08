@@ -120,10 +120,17 @@ Larger collections keep their stored order without renumbering unseen notes.
 - Press Enter in the title to move to the start of the note body.
 - Press Ctrl/Cmd+K to add or edit a link. Clear the URL to remove the link.
 - Open **Note options** to copy or delete a note, see its details, or find keyboard shortcuts.
-- On phones, use **More** in the formatting bar for lists, links, indentation, undo, and redo.
+- On phones, use **More** in the formatting bar for lists, indentation, undo, and redo.
 - The mobile navigation sheet keeps focus inside. Escape or Close returns focus to the navigation button. Creating a note moves focus to its title.
 - Press Ctrl/Cmd+Alt+N to create a note or Ctrl/Cmd+Alt+F to search notes. Escape clears a search in the sidebar.
 - The editor shows **Loading note** while it opens a note.
+- Select Open note or press `Ctrl+P` (`Cmd+P` on Mac) to find a note by title.
+  The empty field lists notes you opened on this device, followed by recently
+  updated notes. Use the arrow keys to select a result and press Enter to open it.
+- Search notes by title or body. Results highlight the first visible body
+  match when available. Press Escape in the search field to clear it.
+- Dialogs close on `Escape`, keep focus inside while open, and return focus to
+  whatever opened them.
 
 ## License
 

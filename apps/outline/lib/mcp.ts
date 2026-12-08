@@ -300,3 +300,5 @@ export async function outlineDeleteNote(userId: string, input: NotePrecondition)
   if ("missing" in result) return { id: input.id, deleted: false, alreadyAbsent: true };
   throw await noteConflict(result);
 }
+
+export { noteSearchSnippet } from "./note-snippet";
