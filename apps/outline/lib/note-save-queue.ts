@@ -1,14 +1,6 @@
-/**
- * Debounced per-note save queue.
- *
- * Saves are keyed by note id so work on one note never cancels work on
- * another: deleting a note drops only its own pending patch, and flushing on
- * tab hide sends every note that still has unsaved text. Timers are injected so
- * the scheduling rules can be tested without waiting on real time.
- */
+import type { NoteWriteFailure } from "./types";
 
 export type TimerHandle = ReturnType<typeof setTimeout>;
-
 export type Timers = {
   set: (callback: () => void, delayMs: number) => TimerHandle;
   clear: (handle: TimerHandle) => void;
@@ -19,36 +11,34 @@ const realTimers: Timers = {
   clear: (handle) => clearTimeout(handle),
 };
 
-export type SaveQueue<Patch extends object> = {
-  /** Merge a patch for `id` and (re)start its debounce window. */
-  queue: (id: string, patch: Patch) => void;
-  /** Send `id` now, if it has anything pending. */
-  flush: (id: string) => void;
-  /** Send every note that has anything pending. */
-  flushAll: () => void;
-  /** Drop `id`'s pending patch without sending it. Returns true if one existed. */
-  cancel: (id: string) => boolean;
-  /** Drop everything pending. In-flight saves are already gone and keep running. */
-  cancelAll: () => void;
-  isPending: (id: string) => boolean;
-  pendingIds: () => string[];
-  /** True while anything is waiting to be sent or still in flight. */
-  isBusy: () => boolean;
-};
+export type NoteSaveStatus =
+  | { kind: "saving" }
+  | { kind: "failed"; reason: NoteWriteFailure };
 
 export function createSaveQueue<Patch extends object>({
   delayMs,
   save,
+  onChange,
   timers = realTimers,
 }: {
   delayMs: number;
-  /** Performs the save. Must handle its own errors; a rejection is ignored. */
-  save: (id: string, patch: Patch) => void | Promise<void>;
+  save: (id: string, patch: Patch) => void | NoteWriteFailure | Promise<void | NoteWriteFailure>;
+  onChange?: (id: string, status: NoteSaveStatus | undefined) => void;
   timers?: Timers;
-}): SaveQueue<Patch> {
+}) {
   const pending = new Map<string, Patch>();
   const handles = new Map<string, TimerHandle>();
-  const inFlight = new Set<string>();
+  const inFlight = new Map<string, Promise<void>>();
+  const paused = new Set<string>();
+  const failures = new Map<string, { patch: Patch; reason: NoteWriteFailure }>();
+
+  function notify(id: string) {
+    const failure = failures.get(id);
+    const status = failure ? { kind: "failed", reason: failure.reason } as const
+      : pending.has(id) || inFlight.has(id) || paused.has(id) ? { kind: "saving" } as const
+      : undefined;
+    onChange?.(id, status);
+  }
 
   function clearTimer(id: string) {
     const handle = handles.get(id);
@@ -57,58 +47,89 @@ export function createSaveQueue<Patch extends object>({
     handles.delete(id);
   }
 
+  function block(id: string, patch: Patch, reason: NoteWriteFailure) {
+    clearTimer(id);
+    failures.set(id, { patch: { ...failures.get(id)?.patch, ...patch, ...pending.get(id) }, reason });
+    pending.delete(id);
+    notify(id);
+  }
+
   function send(id: string) {
     clearTimer(id);
     const patch = pending.get(id);
-    if (!patch) return;
+    if (!patch || inFlight.has(id) || paused.has(id) || failures.has(id)) return;
     pending.delete(id);
 
-    inFlight.add(id);
-    // A later patch for the same note queues a fresh save; it is not merged
-    // into this one, so an in-flight request never grows after it is sent.
-    void Promise.resolve(save(id, patch)).catch(() => {}).finally(() => {
-      inFlight.delete(id);
-    });
+    async function settle(sent: Patch, result: ReturnType<typeof save>) {
+      try {
+        const failure = await result;
+        if (failure) block(id, sent, failure);
+      } catch {
+        block(id, sent, { ok: false, error: "Could not save note. Check your connection and try again." });
+      } finally {
+        inFlight.delete(id);
+        if (!handles.has(id)) send(id);
+        notify(id);
+      }
+    }
+
+    try {
+      inFlight.set(id, settle(patch, save(id, patch)));
+    } catch (error) {
+      inFlight.set(id, settle(patch, Promise.reject(error)));
+    }
+  }
+
+  function cancel(id: string) {
+    clearTimer(id);
+    const failed = failures.delete(id);
+    const waiting = pending.delete(id);
+    notify(id);
+    return failed || waiting;
   }
 
   return {
-    queue(id, patch) {
-      pending.set(id, { ...pending.get(id), ...patch });
-      clearTimer(id);
-      handles.set(
-        id,
-        timers.set(() => send(id), delayMs)
-      );
+    queue(id: string, patch: Patch) {
+      const failure = failures.get(id);
+      if (failure) {
+        failure.patch = { ...failure.patch, ...patch };
+      } else {
+        pending.set(id, { ...pending.get(id), ...patch });
+        clearTimer(id);
+        handles.set(id, timers.set(() => send(id), delayMs));
+      }
+      notify(id);
     },
-
-    flush(id) {
-      send(id);
-    },
-
+    flush: send,
     flushAll() {
-      for (const id of [...pending.keys()]) send(id);
+      for (const id of pending.keys()) send(id);
     },
-
-    cancel(id) {
-      clearTimer(id);
-      return pending.delete(id);
-    },
-
+    cancel,
     cancelAll() {
-      for (const id of [...handles.keys()]) clearTimer(id);
-      pending.clear();
+      for (const id of new Set([...pending.keys(), ...failures.keys()])) cancel(id);
     },
-
-    isPending(id) {
-      return pending.has(id);
+    isPending: (id: string) => pending.has(id),
+    pendingIds: () => [...pending.keys()],
+    isBusy: () => pending.size > 0 || inFlight.size > 0 || failures.size > 0 || paused.size > 0,
+    failure: (id: string) => failures.get(id),
+    block,
+    retry(id: string, patch?: Patch) {
+      const failure = failures.get(id);
+      if (!failure) return;
+      failures.delete(id);
+      pending.set(id, { ...failure.patch, ...patch });
+      send(id);
+      notify(id);
     },
-
-    pendingIds() {
-      return [...pending.keys()];
+    // Trash waits for the current save and takes the remaining draft with it.
+    pause(id: string) {
+      paused.add(id);
+      return inFlight.get(id);
     },
-
-    isBusy() {
-      return pending.size > 0 || inFlight.size > 0;
+    resume(id: string) {
+      paused.delete(id);
+      send(id);
+      notify(id);
     },
   };
 }

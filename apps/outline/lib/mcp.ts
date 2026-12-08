@@ -1,7 +1,8 @@
-import { moveNoteToTrash } from "./note-recovery";
+import { prepareNoteBody, writeNote, type NoteChanges, type NoteVersion } from "./note-write";
+import type { NoteConflict } from "./types";
 import { prisma } from "./prisma";
 import { storedNoteBodyToMarkdown } from "./note-markdown-server";
-import { cleanNoteBody, cleanNoteTitle, MAX_NOTE_SORT_ORDER } from "./note-validation";
+import { cleanNoteTitle, isNoteRevision, MAX_NOTE_SORT_ORDER, MAX_NOTE_BODY_LENGTH, NoteBodyLimitError } from "./note-validation";
 import { cleanFolderName, folderNameKey } from "./folder-validation";
 
 const ACCENT_COLORS = new Set(["default", "green", "blue", "purple", "coral", "gold"]);
@@ -23,6 +24,7 @@ export class OutlineMcpError extends Error {
 
 export type OutlineMcpNote = {
   id: string;
+  revision: number;
   title: string;
   body: string;
   color: string;
@@ -73,6 +75,7 @@ function noteUrl(id: string) {
 
 async function serializeNote(note: {
   id: string;
+  revision: number;
   title: string;
   body: string;
   color: string;
@@ -83,6 +86,7 @@ async function serializeNote(note: {
 }): Promise<OutlineMcpNote> {
   return {
     id: note.id,
+    revision: note.revision,
     title: note.title,
     body: await storedNoteBodyToMarkdown(note.body),
     color: ACCENT_COLORS.has(note.color) ? note.color : "default",
@@ -213,7 +217,7 @@ export async function outlineCreateNote(userId: string, input: { title?: string;
     data: {
       ownerId: userId,
       title: cleanNoteTitle(input.title ?? "Untitled note"),
-      body: cleanNoteBody(await storedNoteBodyToMarkdown(input.body ?? "")),
+      body: await mcpNoteBody(input.body ?? ""),
       color: input.color && ACCENT_COLORS.has(input.color) ? input.color : "default",
       folderId,
       sortOrder: Math.min((maximum._max.sortOrder ?? -1) + 1, MAX_NOTE_SORT_ORDER),
@@ -223,43 +227,63 @@ export async function outlineCreateNote(userId: string, input: { title?: string;
   return serializeNote(note);
 }
 
+type NotePrecondition = { id: string; revision?: number; expectedUpdatedAt?: string };
+
+function noteVersion(input: NotePrecondition): NoteVersion {
+  const updatedAt = input.expectedUpdatedAt === undefined ? undefined : expectedDate(input.expectedUpdatedAt);
+  if (input.revision !== undefined) {
+    if (!isNoteRevision(input.revision)) throw new OutlineMcpError("invalid", "revision must be a non-negative integer.");
+    return { revision: input.revision, updatedAt };
+  }
+  if (updatedAt) return { updatedAt };
+  throw new OutlineMcpError("invalid", "Provide revision or expectedUpdatedAt.");
+}
+
+async function mcpNoteBody(body: string) {
+  try {
+    return await prepareNoteBody(body);
+  } catch (error) {
+    if (!(error instanceof NoteBodyLimitError)) throw error;
+    throw new OutlineMcpError("invalid", error.message, { field: "body", maxLength: MAX_NOTE_BODY_LENGTH });
+  }
+}
+
+async function noteConflict(result: NoteConflict) {
+  const { current } = result;
+  return new OutlineMcpError("conflict", "The note changed after it was read.", {
+    currentUpdatedAt: current.updatedAt,
+    current: { ...current, body: await storedNoteBodyToMarkdown(current.body) },
+  });
+}
+
 export async function outlineUpdateNote(
   userId: string,
-  input: { id: string; expectedUpdatedAt: string; title?: string; body?: string; color?: string; folderId?: string | null },
+  input: NotePrecondition & NoteChanges,
 ) {
-  const expected = expectedDate(input.expectedUpdatedAt);
-  const data: { title?: string; body?: string; color?: string; folderId?: string | null } = {};
-  if (typeof input.title === "string") data.title = cleanNoteTitle(input.title);
-  if (typeof input.body === "string") data.body = cleanNoteBody(await storedNoteBodyToMarkdown(input.body));
+  const expected = noteVersion(input);
+  const changes: NoteChanges = {};
+  if (typeof input.title === "string") changes.title = cleanNoteTitle(input.title);
+  if (typeof input.body === "string") changes.body = await mcpNoteBody(input.body);
   if (typeof input.color === "string") {
     if (!ACCENT_COLORS.has(input.color)) throw new OutlineMcpError("invalid", "Invalid note color.");
-    data.color = input.color;
+    changes.color = input.color;
   }
   if (input.folderId !== undefined) {
     if (input.folderId) await ensureOwnedFolder(userId, input.folderId);
-    data.folderId = input.folderId;
+    changes.folderId = input.folderId;
   }
-  if (!Object.keys(data).length) throw new OutlineMcpError("invalid", "Provide at least one note field to update.");
+  if (!Object.keys(changes).length) throw new OutlineMcpError("invalid", "Provide at least one note field to update.");
 
-  const updated = await prisma.note.updateMany({ where: { id: input.id, ownerId: userId, updatedAt: expected }, data });
-  if (!updated.count) {
-    const current = await prisma.note.findFirst({ where: { id: input.id, ownerId: userId }, select: { updatedAt: true } });
-    if (!current) throw new OutlineMcpError("not_found", "Note not found.");
-    throw new OutlineMcpError("conflict", "The note changed after it was read.", { currentUpdatedAt: current.updatedAt.toISOString() });
-  }
-  return outlineGetNote(userId, input.id);
+  const result = await prisma.$transaction((tx) => writeNote(tx, { id: input.id, ownerId: userId, expected, changes }));
+  if (result.ok) return serializeNote(result.note);
+  if ("missing" in result) throw new OutlineMcpError("not_found", "Note not found.");
+  throw await noteConflict(result);
 }
 
-export async function outlineDeleteNote(userId: string, input: { id: string; expectedUpdatedAt: string }) {
-  const expected = expectedDate(input.expectedUpdatedAt);
-  return prisma.$transaction(async (tx) => {
-    const current = await tx.note.findFirst({ where: { id: input.id, ownerId: userId }, select: { updatedAt: true } });
-    if (!current) return { id: input.id, deleted: false, alreadyAbsent: true };
-    if (current.updatedAt.getTime() !== expected.getTime()) {
-      throw new OutlineMcpError("conflict", "The note changed after it was read.", { currentUpdatedAt: current.updatedAt.toISOString() });
-    }
-    const deleted = await moveNoteToTrash(tx, userId, input.id, expected);
-    if (!deleted) throw new OutlineMcpError("conflict", "The note changed while it was being deleted.");
-    return { id: input.id, deleted: true, alreadyAbsent: false };
-  }, { isolationLevel: "Serializable" });
+export async function outlineDeleteNote(userId: string, input: NotePrecondition) {
+  const expected = noteVersion(input);
+  const result = await prisma.$transaction((tx) => writeNote(tx, { id: input.id, ownerId: userId, expected, trash: true }));
+  if (result.ok) return { id: input.id, deleted: true, alreadyAbsent: false, revision: result.note.revision };
+  if ("missing" in result) return { id: input.id, deleted: false, alreadyAbsent: true };
+  throw await noteConflict(result);
 }

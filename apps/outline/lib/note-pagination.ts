@@ -3,6 +3,7 @@ export const MAX_NOTE_SEARCH_LENGTH = 200;
 
 export const NOTE_METADATA_SELECT = {
   id: true,
+  revision: true,
   title: true,
   color: true,
   sortOrder: true,
