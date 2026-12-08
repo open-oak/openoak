@@ -134,6 +134,7 @@ model KanbanCard {
   description      String
   dueDate          String
   color            String?
+  checklist        Json @default("[]")
   contentVersion   Int @default(1)
   placementVersion Int @default(1)
   createdAt        DateTime @default(now())
@@ -152,6 +153,7 @@ model KanbanCardTrash {
   description      String
   dueDate          String
   color            String?
+  checklist        Json @default("[]")
   contentVersion   Int
   placementVersion Int
   createdAt        DateTime

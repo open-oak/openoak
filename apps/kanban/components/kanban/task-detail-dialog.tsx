@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { CardChecklist } from "./card-checklist";
 import { ConfirmDialog } from "./confirm-dialog";
 
 const taskPriorities: { id: TaskColorId | null; label: string }[] = [
@@ -39,10 +40,12 @@ export function TaskDetailDialog({
   onUpdate,
   onDelete,
   onMoveWithinList,
+  onChecklistChange,
   recoverable = false,
   archived,
 }: {
   recoverable?: boolean;
+  onChecklistChange?: (taskId: string, items: NonNullable<Task["checklist"]>) => boolean;
   archived?: { at: string; busy: boolean; onRestore: () => void; onDelete?: () => void; returnFocus: () => void };
   task: Task | null;
   lists: KanbanList[];
@@ -55,11 +58,12 @@ export function TaskDetailDialog({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
 
+  const needsTitleFocus = !!task && !archived && !task.title.trim();
   useEffect(() => {
-    if (!task || task.title.trim()) return;
+    if (!needsTitleFocus) return;
     const frame = window.requestAnimationFrame(() => titleRef.current?.focus());
     return () => window.cancelAnimationFrame(frame);
-  }, [task]);
+  }, [needsTitleFocus, task?.id]);
 
   if (!task) return null;
 
@@ -104,6 +108,10 @@ export function TaskDetailDialog({
                 placeholder="Add notes, links, or context"
               />
             </label>
+
+            {(onChecklistChange || (archived && !!task.checklist?.length)) && (
+              <CardChecklist key={task.id} items={task.checklist ?? []} onChange={onChecklistChange && ((items) => onChecklistChange(task.id, items))} />
+            )}
 
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="grid gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">

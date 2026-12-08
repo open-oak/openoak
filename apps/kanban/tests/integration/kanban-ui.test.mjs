@@ -52,6 +52,32 @@ try {
     await page.locator('[data-task-id="1"]').waitFor();
     await page.evaluate(async () => { await Promise.race([navigator.serviceWorker.ready, new Promise((_, reject) => setTimeout(() => reject(new Error("Offline shell failed to install")), 15000))]); });
     await page.locator('[data-task-id="1"]').click();
+    const checklist = page.getByRole("region", { name: "Checklist" });
+    for (const text of ["First step", "Second step"]) {
+      await checklist.getByRole("textbox", { name: "New checklist item", exact: true }).fill(text);
+      await checklist.getByRole("button", { name: "Add item", exact: true }).click();
+    }
+    await checklist.getByRole("button", { name: "Edit checklist item 1", exact: true }).click();
+    await checklist.getByRole("textbox", { name: "Edit checklist item", exact: true }).fill("Revised first step");
+    await checklist.getByRole("button", { name: "Save item", exact: true }).click();
+    await checklist.getByRole("checkbox", { name: "Revised first step" }).check();
+    const move = checklist.getByRole("button", { name: "Move checklist item 2 earlier", exact: true });
+    await move.focus();
+    await page.keyboard.press("Enter");
+    assert.deepEqual(await checklist.locator("li label").allTextContents(), ["Second step", "Revised first step"]);
+    await checklist.getByRole("button", { name: "Delete checklist item 1", exact: true }).click();
+    await page.getByRole("button", { name: "Close task details", exact: true }).click();
+    const progress = page.locator('[data-task-id="1"]').getByTitle("Checklist progress");
+    await progress.waitFor();
+    assert.match(await progress.innerText(), /1\/1$/);
+    await page.waitForFunction(() => Object.keys(localStorage).some((key) => key.startsWith("open-kanban-modular:") && JSON.parse(localStorage.getItem(key)).queue.length === 0));
+    console.log(device + ": add, edit, check, keyboard reorder, delete and card progress: PASS");
+    if (process.env.KANBAN_UI_CHECKLIST_ONLY === "1") {
+      assert.deepEqual(errors, []);
+      await context.close();
+      continue;
+    }
+    await page.locator('[data-task-id="1"]').click();
     const notes = page.getByPlaceholder("Add notes, links, or context");
     await notes.fill("Draft survives remote refresh");
     await page.waitForFunction(() => document.body.textContent.includes("Synced"));

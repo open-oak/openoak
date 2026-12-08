@@ -57,7 +57,10 @@ export function captureIntent(state: BoardState, action: BoardAction, boardKey: 
       const previous = must(board.tasks.find((task) => task.id === taskId));
       const task = must(changedBoard?.tasks.find((task) => task.id === taskId));
       intent.draft = task;
-      if (action.type === "updateTask" && !("listId" in action.updates) && !("order" in action.updates)) {
+      if (action.type === "updateTask" && action.updates.checklist) {
+        intent.fields = { type: "card.updateChecklist", cardId: taskId, checklist: action.updates.checklist };
+        intent.before = { checklist: previous.checklist ?? [] };
+      } else if (action.type === "updateTask" && !("listId" in action.updates) && !("order" in action.updates)) {
         const keys = Object.keys(action.updates).filter((key) => ["title", "description", "dueDate", "color"].includes(key));
         intent.fields = { type: "card.update", cardId: taskId, changes: pick(task, keys) };
         intent.before = pick(previous, keys);
@@ -90,6 +93,9 @@ export function prepareIntent(intent: EditIntent, loaded: LoadedBoard | undefine
     case "list.update": actual = pick(must(list), Object.keys(intent.before)); versions = { expectedMetadataVersion: must(list).metadataVersion }; break;
     case "list.move": actual = { listIds: must(board).lists.map((list) => list.id) }; versions = { expectedListOrderVersion: must(summary).listOrderVersion }; break;
     case "card.create": versions = { expectedOrderVersion: must(list).orderVersion }; break;
+    case "card.updateChecklist":
+      actual = { checklist: must(card).checklist ?? [] };
+      versions = { expectedContentVersion: must(card).contentVersion }; break;
     case "card.update": actual = pick(must(card), Object.keys(intent.before)); versions = { expectedContentVersion: must(card).contentVersion }; break;
     case "card.archive":
     case "card.delete": actual = { card: must(board).tasks.find((task) => task.id === fields.cardId) }; versions = { expectedContentVersion: must(card).contentVersion, expectedPlacementVersion: must(card).placementVersion }; break;

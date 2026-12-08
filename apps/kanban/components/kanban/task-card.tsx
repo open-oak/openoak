@@ -118,7 +118,7 @@ export function TaskCard({
       <div className="task-card-title">
         <p className={cn(!task.title.trim() && "task-card-title-placeholder")}>{displayTitle}</p>
       </div>
-      {(task.description || task.dueDate) && (
+      {(task.description || task.dueDate || !!task.checklist?.length) && (
         <div className="task-meta">
           {due && (
             <span
@@ -131,6 +131,12 @@ export function TaskCard({
             >
               <Calendar className="task-meta-icon" aria-hidden="true" />
               {due.label}
+            </span>
+          )}
+          {!!task.checklist?.length && (
+            <span className="task-meta-item" title="Checklist progress">
+              <span className="sr-only">Checklist progress </span>
+              {task.checklist.filter((item) => item.checked).length}/{task.checklist.length}
             </span>
           )}
           {task.description && (

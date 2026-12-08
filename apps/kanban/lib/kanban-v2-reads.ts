@@ -4,7 +4,9 @@ import { kanbanPool, requireBoard, withKanbanRead, accessibleBoardSql } from "./
 
 type PageInput = { limit?: number; cursor?: string };
 type CardsInput = PageInput & { boardKey: string; listId?: string; query?: string; ids?: string[] };
-type CardRecord = { boardKey: string; boardId: string; id: string; listId: string; order: number; title: string; description: string; dueDate: string; color: "green" | "yellow" | "red" | null; contentVersion: number; placementVersion: number; url: string; archivedAt?: string; deletionId?: string };
+import type { ChecklistItem } from "./kanban-checklist.ts";
+
+type CardRecord = { boardKey: string; boardId: string; id: string; listId: string; order: number; title: string; description: string; checklist: ChecklistItem[]; dueDate: string; color: "green" | "yellow" | "red" | null; contentVersion: number; placementVersion: number; url: string; archivedAt?: string; deletionId?: string };
 type DetailRequired = { kind: "detail_required"; boardKey: string; id: string; cursor: string };
 
 function page<T>(rows: T[], limit: number, metadata: Record<string, unknown>, cursor: (row: T) => string) {
@@ -72,14 +74,14 @@ const cardColumns = 'c."boardKey",c."id",c."listId",c."position" AS "order",c."t
 async function fullCard(client: PoolClient, ownerId: string, boardKey: string, id: string, archived = false): Promise<CardRecord> {
   const board = await requireBoard(client, ownerId, boardKey);
   // Authorization is board-scoped; this fetch reads only the requested card.
-  const result = await client.query(`SELECT ${cardColumns},c."description",b."id" AS "boardId"${archived ? ",c.\"deletionId\",(c.\"deletedAt\" AT TIME ZONE 'UTC') AS \"archivedAt\"" : ""} FROM "${archived ? "KanbanCardTrash" : "KanbanCard"}" c JOIN "KanbanBoard" b USING ("boardKey") WHERE c."boardKey"=$1 AND c."id"=$2 `, [boardKey, id]);
+  const result = await client.query(`SELECT ${cardColumns},c."description",c."checklist",b."id" AS "boardId"${archived ? ",c.\"deletionId\",(c.\"deletedAt\" AT TIME ZONE 'UTC') AS \"archivedAt\"" : ""} FROM "${archived ? "KanbanCardTrash" : "KanbanCard"}" c JOIN "KanbanBoard" b USING ("boardKey") WHERE c."boardKey"=$1 AND c."id"=$2 `, [boardKey, id]);
   if (!result.rows[0]) throw new KanbanError("not_found", "Card not found.");
   const row = result.rows[0];
   return { ...row, ...(archived ? { archivedAt: row.archivedAt.toISOString() } : {}), boardId: board.id, url: kanbanBoardUrl(board.id, row.id) };
 }
 
 function detailCursor(ownerId: string, epoch: number, card: CardRecord, offset: number) {
-  return encodeReadCursor(scopeDigest([ownerId, epoch, card.boardKey, card.id, "detail", ...(card.deletionId ? [card.deletionId] : [])]), `${card.contentVersion}:${card.placementVersion}`, [offset]);
+  return encodeReadCursor(scopeDigest([ownerId, epoch, card.boardKey, card.id, "detail-with-checklist", ...(card.deletionId ? [card.deletionId] : [])]), `${card.contentVersion}:${card.placementVersion}`, [offset]);
 }
 
 function detailEntry(ownerId: string, epoch: number, card: CardRecord): ({ kind: "card"; card: CardRecord } | DetailRequired) {
@@ -106,7 +108,7 @@ async function cardsPage(ownerId: string, input: CardsInput, details: boolean, d
     const stamp = String(board.revision);
     const scope = scopeDigest([ownerId, epoch, input.boardKey, input.listId ?? null, query, input.ids ? [...input.ids].sort() : null, details ? "details" : "summaries"]);
     const after = afterKey(decodeReadCursor(input.cursor, scope, stamp), ["number", "string", "number", "string"]);
-    const rows = (await client.query(`SELECT ${cardColumns},${details ? 'c."description"' : 'left(c."description",240) AS "descriptionExcerpt"'}, l."position" AS "listPosition" FROM "KanbanCard" c JOIN "KanbanList" l ON l."boardKey"=c."boardKey" AND l."id"=c."listId" WHERE c."boardKey"=$1 AND ($2::text IS NULL OR c."listId"=$2) AND ($3='' OR strpos(lower(c."title" || E'\\n' || c."description"),lower($3))>0) AND ($4::text[] IS NULL OR c."id"=ANY($4)) AND ($5::int IS NULL OR (l."position",l."id",c."position",c."id")>($5,$6,$7,$8)) ORDER BY l."position",l."id",c."position",c."id" LIMIT $9`, [input.boardKey, input.listId ?? null, query, input.ids ?? null, after?.[0] ?? null, after?.[1] ?? null, after?.[2] ?? null, after?.[3] ?? null, limit + 1])).rows;
+    const rows = (await client.query(`SELECT ${cardColumns},${details ? 'c."description",c."checklist"' : 'left(c."description",240) AS "descriptionExcerpt"'}, l."position" AS "listPosition" FROM "KanbanCard" c JOIN "KanbanList" l ON l."boardKey"=c."boardKey" AND l."id"=c."listId" WHERE c."boardKey"=$1 AND ($2::text IS NULL OR c."listId"=$2) AND ($3='' OR strpos(lower(c."title" || E'\\n' || c."description"),lower($3))>0) AND ($4::text[] IS NULL OR c."id"=ANY($4)) AND ($5::int IS NULL OR (l."position",l."id",c."position",c."id")>($5,$6,$7,$8)) ORDER BY l."position",l."id",c."position",c."id" LIMIT $9`, [input.boardKey, input.listId ?? null, query, input.ids ?? null, after?.[0] ?? null, after?.[1] ?? null, after?.[2] ?? null, after?.[3] ?? null, limit + 1])).rows;
     const entries = rows.map(({ listPosition, ...row }) => {
       const card = { ...row, boardId: board.id, url: kanbanBoardUrl(board.id, row.id) };
       return { key: [listPosition, row.listId, row.order, row.id] as (string | number)[], value: details ? detailEntry(ownerId, epoch, card as CardRecord) : { ...card, descriptionExcerpt: row.descriptionExcerpt.slice(0, 240) } };
@@ -127,7 +129,7 @@ export function readV2CardDetails(ownerId: string, input: CardsInput, database: 
 export async function readV2DetailChunk(ownerId: string, input: { boardKey: string; id: string; cursor: string; archived?: boolean }, database: Pool = kanbanPool()) {
   return withKanbanRead(database, ownerId, async (client, epoch) => {
     const card = await fullCard(client, ownerId, input.boardKey, input.id, input.archived);
-    const scope = scopeDigest([ownerId, epoch, card.boardKey, card.id, "detail", ...(card.deletionId ? [card.deletionId] : [])]);
+    const scope = scopeDigest([ownerId, epoch, card.boardKey, card.id, "detail-with-checklist", ...(card.deletionId ? [card.deletionId] : [])]);
     const after = afterKey(decodeReadCursor(input.cursor, scope, `${card.contentVersion}:${card.placementVersion}`), ["number"]);
     const offset = after?.[0] as number;
     const json = JSON.stringify(card);

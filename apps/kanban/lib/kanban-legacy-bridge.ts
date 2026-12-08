@@ -68,6 +68,16 @@ export async function mutateLegacyKanbanDocument(ownerId: string, expectedRevisi
       // Check ambiguous identities before cleaning can discard duplicate data.
       prepareLegacyDocument({ ...mutation.state, revision: expectedRevision });
       const desired = { boards: cleanBoards(mutation.state.boards), activeBoardId: mutation.state.activeBoardId };
+      // Old clients may omit modular fields when they submit the whole document.
+      const currentBoards = new Map((snapshot.document as BoardState).boards.map((board) => [board.id, board]));
+      for (const board of desired.boards) {
+        const saved = new Map(currentBoards.get(board.id)?.tasks.map((task) => [task.id, task.checklist]));
+        for (const task of board.tasks) {
+          const checklist = saved.get(task.id);
+          if (checklist?.length) task.checklist = checklist;
+          else delete task.checklist;
+        }
+      }
       if (!desired.boards.length || !desired.boards.some((board) => board.id === desired.activeBoardId)) throw new KanbanError("invalid", "A compatible document needs a valid active board.");
       await applyLegacyDiff(client, ownerId, state.migrationEpoch, desired);
       const projected = await readShadowDocument(client, ownerId);
@@ -136,7 +146,10 @@ async function reconcileBoard(client: PoolClient, key: string, desired: Board, r
       const list = (await client.query('SELECT "orderVersion" FROM "KanbanList" WHERE "boardKey"=$1 AND "id"=$2', [key, task.listId])).rows[0];
       await run({ type: "card.create", cardId: task.id, listId: task.listId, title, description, dueDate, color, expectedOrderVersion: list.orderVersion });
       current = (await client.query('SELECT "contentVersion","placementVersion","listId","position" FROM "KanbanCard" WHERE "boardKey"=$1 AND "id"=$2', [key, task.id])).rows[0];
-    } else await run({ type: "card.update", cardId: task.id, expectedContentVersion: current.contentVersion, changes: { title, description, dueDate, color } });
+      if (task.checklist?.length) await run({ type: "card.updateChecklist", cardId: task.id, expectedContentVersion: current.contentVersion, checklist: task.checklist });
+    } else {
+      await run({ type: "card.update", cardId: task.id, expectedContentVersion: current.contentVersion, changes: { title, description, dueDate, color, checklist: task.checklist ?? [] } });
+    }
     if (current.listId !== task.listId || current.position !== task.order) {
       const lists = (await client.query('SELECT "id","orderVersion" FROM "KanbanList" WHERE "boardKey"=$1 AND "id"=ANY($2::text[])', [key, [current.listId, task.listId]])).rows;
       await run({ type: "card.move", cardId: task.id, expectedPlacementVersion: current.placementVersion, sourceListId: current.listId, destinationListId: task.listId, index: task.order, expectedOrderVersions: Object.fromEntries(lists.map((list) => [list.id, list.orderVersion])) });

@@ -143,6 +143,14 @@ test('shared-board MCP membership covers catalogue, chunks, writes, receipts and
   const operation={contractVersion:2,operationId:randomUUID(),epoch:catalog.epoch,boardKey,type:'card.update',cardId:'1',expectedContentVersion:card.contentVersion,changes:{title:'Member MCP edit'}};
   assert.equal((await call('kanban_v2_apply_operation',{operation},'mcp-editor',['openoak:write'])).structuredContent.status,'applied');
   assert.equal((await call('kanban_v2_apply_operation',{operation},'mcp-editor',['openoak:write'])).structuredContent.status,'duplicate');
+  const checklist = [{ id: "verify", text: "Verify the shared board", checked: true }];
+  const checklistOperation = { contractVersion: 2, operationId: randomUUID(), epoch: catalog.epoch, boardKey,
+    type: "card.updateChecklist", cardId: "1", expectedContentVersion: card.contentVersion + 1, checklist };
+  assert.equal((await call("kanban_v2_apply_operation", { operation: checklistOperation }, "mcp-editor")).structuredContent.error.code, "insufficient_scope");
+  assert.equal((await call("kanban_v2_apply_operation", { operation: checklistOperation }, "mcp-editor", ["openoak:write"])).structuredContent.status, "applied");
+  const ownerCard = (await call("kanban_v2_get_card", { boardKey, id: "1" })).structuredContent.result.card;
+  assert.deepEqual(ownerCard.checklist, checklist);
+  assert.equal((await call("kanban_v2_apply_operation", { operation: { ...checklistOperation, operationId: randomUUID() } }, "mcp-editor", ["openoak:write"])).structuredContent.error.code, "conflict");
   const deletion={...operation,operationId:randomUUID(),type:'board.delete',expectedRevision:1};delete deletion.cardId;delete deletion.expectedContentVersion;delete deletion.changes;
   assert.equal((await call('kanban_v2_apply_operation',{operation:deletion},'mcp-editor',['openoak:write'])).structuredContent.error.code,'not_found');
   await changeBoardSharing('mcp-owner',boardKey,'remove','mcp-editor',database.pool);
@@ -151,6 +159,8 @@ test('shared-board MCP membership covers catalogue, chunks, writes, receipts and
     ['kanban_v2_read_detail_chunk',{boardKey,id:'0',cursor:large.cursor},['openoak:read']],
     ['kanban_v2_get_changes',{boardKey,sinceRevision:1},['openoak:read']],
     ['kanban_v2_apply_operation',{operation},['openoak:write']],
+    ["kanban_v2_apply_operation", { operation: checklistOperation }, ["openoak:write"]],
+    ["kanban_v2_apply_operation", { operation: { ...checklistOperation, operationId: randomUUID(), expectedContentVersion: ownerCard.contentVersion } }, ["openoak:write"]],
   ]) assert.equal((await call(name,args,'mcp-editor',scopes)).structuredContent.error.code,'not_found');
   assert.equal((await call('kanban_v2_list_boards',{},'mcp-editor')).structuredContent.items.some(board=>board.boardKey===boardKey),false);
 });

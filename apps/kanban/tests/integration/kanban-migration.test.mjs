@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
+import { readFile, readdir } from "node:fs/promises";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import test, { before, after } from "node:test";
@@ -37,7 +38,7 @@ before(async () => {
     });
   }
   // Catch a CLI that exits 0 without actually executing the migration.
-  assert.equal((await pool.query('SELECT count(*)::int AS count FROM "_prisma_migrations" WHERE finished_at IS NOT NULL')).rows[0].count, 6);
+  assert.equal((await pool.query('SELECT count(*)::int AS count FROM "_prisma_migrations" WHERE finished_at IS NOT NULL')).rows[0].count, 7);
   await promisify(execFile)("npx", ["prisma", "migrate", "diff", "--config", "prisma.config.ts", "--from-config-datasource", "--to-schema", "prisma/kanban.prisma", "--exit-code"], {
     cwd, env: { ...process.env, KANBAN_DATABASE_URL: url.toString(), KANBAN_DIRECT_URL: url.toString() }, timeout: 60000,
   }).catch((error) => { throw new Error(error.stdout || error.message); });
@@ -422,4 +423,38 @@ test("legacy rollback requires recovering Trash first", async () => {
   await pool.query('DELETE FROM "KanbanCard" WHERE "boardKey"=$1 AND "id"=$2', [board.boardKey, "1"]);
   await assert.rejects(rollbackOwner(pool, owner), /cards in Trash/);
   assert.equal((await pool.query('SELECT "storageMode" FROM "KanbanTransition" WHERE "ownerId"=$1', [owner])).rows[0].storageMode, "modular");
+});
+
+test("the checklist migration preserves prior active and archived rows", async () => {
+  const priorSchema = schema + "_upgrade";
+  await admin.query(`CREATE SCHEMA "${priorSchema}"`);
+  const upgrade = new pg.Pool({ ...postgresConnectionConfig(database.toString()), options: `-c search_path=${priorSchema}`, max: 1 });
+  const dir = new URL("../../prisma/kanban-migrations/", import.meta.url);
+  const checklistMigration = "202612080001_card_checklists";
+  try {
+    for (const name of (await readdir(dir)).filter((name) => /^[0-9]/.test(name) && name < checklistMigration).sort()) {
+      await upgrade.query(await readFile(new URL(name + "/migration.sql", dir), "utf8"));
+    }
+    await upgrade.query(`
+      INSERT INTO "KanbanBoardIdentity" ("boardKey","ownerId","id") VALUES ('board','owner','board');
+      INSERT INTO "KanbanBoard" ("boardKey","ownerId","id","name","theme","wallpaper","wallpaperBlur","position","updatedAt")
+      VALUES ('board','owner','board','Board','default','none',false,0,NOW());
+      INSERT INTO "KanbanTransition" ("ownerId","storageMode") VALUES ('owner','modular');
+      INSERT INTO "KanbanList" ("boardKey","id","name","color","icon","position","updatedAt")
+      VALUES ('board','list','List','blue','circle',0,NOW());
+      INSERT INTO "KanbanCard" ("boardKey","id","listId","position","title","description","dueDate","updatedAt")
+      VALUES ('board','active','list',0,'Active','Notes','',NOW()), ('board','archived','list',1,'Archived','Notes','',NOW());
+      DELETE FROM "KanbanCard" WHERE "id"='archived';
+    `);
+    await upgrade.query(await readFile(new URL(checklistMigration + "/migration.sql", dir), "utf8"));
+    assert.deepEqual((await upgrade.query('SELECT "id","title","checklist" FROM "KanbanCard"')).rows, [
+      { id: "active", title: "Active", checklist: [] },
+    ]);
+    assert.deepEqual((await upgrade.query('SELECT "id","title","checklist" FROM "KanbanCardTrash"')).rows, [
+      { id: "archived", title: "Archived", checklist: [] },
+    ]);
+  } finally {
+    await upgrade.end();
+    await admin.query(`DROP SCHEMA "${priorSchema}" CASCADE`);
+  }
 });

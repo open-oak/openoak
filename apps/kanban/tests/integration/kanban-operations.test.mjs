@@ -317,3 +317,22 @@ test("Delete all archive is owner-only, revision guarded, atomic, bounded and re
   assert.equal((await listV2Trash("bulk-archive-other", { boardKey: otherKey }, pool)).items.length, 1);
   await snapshot(owner);
 });
+
+test("the rollback checkpoint and a legacy client preserve modular checklists", async () => {
+  const owner = "checklist-bridge";
+  const key = await account(owner, true);
+  const checklist = [{ id: "step", text: "Save through the legacy bridge", checked: true }];
+  const operation = op(key, "card.updateChecklist", { cardId: "1", expectedContentVersion: 1, checklist });
+  assert.equal((await apply(owner, operation)).status, "applied");
+  const noOp = op(key, "card.updateChecklist", { cardId: "1", expectedContentVersion: 2, checklist });
+  assert.equal((await apply(owner, noOp)).status, "no_op");
+  const legacy = await readLegacyKanbanDocument(owner, pool);
+  assert.deepEqual(legacy.boards[0].tasks[0].checklist, checklist);
+  const changed = await mutateLegacyKanbanDocument(owner, legacy.revision, (state) => {
+    state.boards[0].tasks[0].title = "Title from an old client";
+    delete state.boards[0].tasks[0].checklist;
+    return { state, result: {} };
+  }, pool);
+  assert.equal(changed.document.boards[0].tasks[0].title, "Title from an old client");
+  assert.deepEqual(changed.document.boards[0].tasks[0].checklist, checklist);
+});
