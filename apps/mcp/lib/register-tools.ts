@@ -544,7 +544,7 @@ const tools = [
   defineTool(
     "outline_delete_folder",
     "Delete Outline folder",
-    "Delete an owned folder and safely move its notes back to unfiled Notes. Requires expectedUpdatedAt.",
+    "Delete an owned folder. Its notes become unfiled. Requires expectedUpdatedAt.",
     z.object({ id, expectedUpdatedAt }).strict(),
     "destructive",
     (userId, input) => outlineDeleteFolder(userId, input),
@@ -553,7 +553,7 @@ const tools = [
   defineTool(
     "outline_list_notes",
     "List Outline notes",
-    "List or keyword-filter the authenticated user's notes. Plain-text excerpts show text around the match when a query is given, or the start of the note otherwise. Use outline_get_note for the complete body.",
+    "List owned notes. Search matches a case-insensitive literal substring in the title or stored body. Excerpts show text around the match or the start of the note. Pass nextCursor as cursor for the next page. Use outline_get_note for the full body.",
     z.object({ query: z.string().trim().max(200).optional(), folderId: folderFilterId, limit, cursor }).strict(),
     "read",
     async (userId, input) => {
@@ -684,7 +684,7 @@ const tools = [
   defineTool(
     "outline_update_note",
     "Update Outline note",
-    "Update fields on an owned Outline note. Requires revision or expectedUpdatedAt and returns a conflict instead of overwriting a newer edit.",
+    "Update fields on an owned Outline note. Sending body replaces the entire body. Read the full Markdown with outline_get_note and send the revision or expectedUpdatedAt from that read. On conflict, read again and reconcile the edit.",
     z.object({
       id,
       ...outlineNoteVersion,
