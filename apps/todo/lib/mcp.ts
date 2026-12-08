@@ -399,6 +399,25 @@ export async function todoCreateTask(
   return serializeTask(task, userId, today);
 }
 
+// MCP writes to the Todo database from a separate Next.js deployment.
+async function notifyTodoReminderCache() {
+  const secret = process.env.REMINDER_INVALIDATION_SECRET;
+  if (!secret) return;
+  try {
+    const url = new URL("/api/reminders/dispatch", process.env.TODO_PUBLIC_URL || "https://todo.openoak.org");
+    const result = await fetch(url, {
+      method: "PUT",
+      headers: { authorization: `Bearer ${secret}` },
+      redirect: "error",
+      signal: AbortSignal.timeout(3000),
+    });
+    if (result.status === 204) return;
+  } catch {
+    // The database write has committed. The hourly refresh can pick it up.
+  }
+  console.error("Could not invalidate the Todo reminder cache from MCP.");
+}
+
 export async function todoUpdateTask(
   userId: string,
   input: {
@@ -437,7 +456,7 @@ export async function todoUpdateTask(
     throw new TodoMcpError("invalid", "Provide at least one task field to update.");
   }
 
-  await prisma.$transaction(async (tx) => {
+  const remindersChanged = await prisma.$transaction(async (tx) => {
     await lockTodoTasks(tx, [input.id]);
     const where = { id: input.id, AND: editableTaskWhere(userId) };
     const current = await tx.task.findFirst({ where });
@@ -476,9 +495,14 @@ export async function todoUpdateTask(
         update: personal,
       });
     }
-    if (input.isCompleted) await advanceCompletedRepeat(tx, current, updated);
+    const advanced = input.isCompleted === true && await advanceCompletedRepeat(tx, current, updated);
     await tx.list.updateMany({ where: { id: { in: [current.listId, targetListId] } }, data: { updatedAt: new Date() } });
+    return updated.reminderAt && (
+      advanced || (current.isCompleted && !updated.isCompleted) || (!current.title && updated.title)
+      || current.listId !== targetListId
+    );
   });
+  if (remindersChanged) await notifyTodoReminderCache();
   return todoGetTask(userId, input.id);
 }
 

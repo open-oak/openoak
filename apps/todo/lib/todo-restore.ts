@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Prisma } from "../generated/prisma/client";
 import { prisma } from "./prisma";
+import { invalidateTodoReminderCache } from "./todo-reminder-cache";
 import type { TodoArchive } from "./todo-archive";
 import { lockTodoImport, TASK_BATCH_SIZE, type ImportSummary } from "./todo-import-server";
 
@@ -16,11 +17,15 @@ export function previewTodoRestore(userId: string, archive: TodoArchive) {
   });
 }
 
-export function applyTodoRestore(userId: string, archive: TodoArchive) {
-  return prisma.$transaction(async (tx) => {
+export async function applyTodoRestore(userId: string, archive: TodoArchive) {
+  const summary = await prisma.$transaction(async (tx) => {
     await lockTodoImport(tx, userId);
     return restore(tx, userId, archive, true);
   }, { timeout: 60_000 });
+  if (summary.tasksImported && archive.lists.some(({ tasks }) => tasks.some((task) => task.reminder && !task.isCompleted))) {
+    invalidateTodoReminderCache();
+  }
+  return summary;
 }
 
 async function restore(tx: Prisma.TransactionClient, userId: string, archive: TodoArchive, write: boolean) {

@@ -1,5 +1,6 @@
 "use server";
 
+import { invalidateTodoReminderCache } from "@/lib/todo-reminder-cache";
 import { revalidatePath } from "next/cache";
 import { ensureTodoProfile } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -135,6 +136,7 @@ export async function acceptTodoInvite(token: string) {
 
   try {
     const result = await acceptTodoInviteClaimsForUser(claims, user.id);
+    if (result?.accessLevel === "editor") invalidateTodoReminderCache();
     if (!result) return unavailable;
     revalidateSharingViews(result.listId);
     return { ok: true as const, ...result };

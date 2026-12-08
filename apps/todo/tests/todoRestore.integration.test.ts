@@ -15,7 +15,7 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/lib/auth-server", () => ({
   auth: { api: { getSession: async () => ({ user: { id: current.userId } }) } },
 }));
-vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
 
 const databaseUrl = process.env.TODO_INTEGRATION_DATABASE_URL;
 const schema = `todo_restore_${randomUUID().replaceAll("-", "")}`;

@@ -35,6 +35,7 @@ import { readMyDaySection, type MyDaySection } from "@/lib/my-day-plans";
 import { getMyDayDates, getTodoDay, normalizeTodoTimeZone, type PlannedGroup } from "@/lib/todo-day";
 import { nextRepeatDueDate, parseRepeatRule, type RepeatRule } from "@/lib/todo-recurrence";
 import { carryTaskReminder, parseReminderZone, reminderInstant } from "@/lib/todo-reminder-time";
+import { invalidateTodoReminderCache } from "@/lib/todo-reminder-cache";
 import { advanceCompletedRepeat, lockTodoTasks, repeatTaskPatch } from "@/lib/todo-recurrence-server";
 import type {
   Task,
@@ -139,7 +140,7 @@ async function updateBulkTaskContent(
   taskIds: string[],
   data: Prisma.TaskUpdateManyMutationInput,
 ) {
-  return prisma.$transaction(async (tx) => {
+  const remindersChanged = await prisma.$transaction(async (tx) => {
     if (data.isCompleted === true) await lockTodoTasks(tx, taskIds);
     const tasks = await tx.task.findMany({
       where: { id: { in: taskIds }, ...editableTaskWhere(userId) },
@@ -147,16 +148,20 @@ async function updateBulkTaskContent(
     if (tasks.length !== taskIds.length) throw new Error("One or more tasks are unavailable");
     const updated = await tx.task.updateMany({ where: { id: { in: taskIds }, ...editableTaskWhere(userId) }, data });
     if (updated.count !== tasks.length) throw new Error("One or more tasks are unavailable");
+    let remindersChanged = data.isCompleted === false && tasks.some((task) => task.isCompleted && task.reminderAt);
     if (data.isCompleted === true) {
       for (const task of tasks) {
-        await advanceCompletedRepeat(tx, task, { ...task, isCompleted: true });
+        const advanced = await advanceCompletedRepeat(tx, task, { ...task, isCompleted: true });
+        if (advanced && task.reminderAt) remindersChanged = true;
       }
     }
     await tx.list.updateMany({
       where: { id: { in: Array.from(new Set(tasks.map((task) => task.listId))) } },
       data: { updatedAt: new Date() },
     });
+    return remindersChanged;
   });
+  if (remindersChanged) invalidateTodoReminderCache();
 }
 
 async function updateTaskContent(
@@ -165,7 +170,7 @@ async function updateTaskContent(
   data: { title?: string; notes?: string; isCompleted?: boolean; dueDate?: Date | null; recurrence?: RepeatRule | null },
   skipDueDate?: string,
 ) {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const { dueDate, recurrence, ...content } = data;
     const scheduleChange = dueDate !== undefined || recurrence !== undefined || skipDueDate !== undefined;
     if (scheduleChange || content.isCompleted === true) await lockTodoTasks(tx, [taskId]);
@@ -176,15 +181,20 @@ async function updateTaskContent(
     if (skipDueDate !== undefined) {
       const rule = parseRepeatRule(task.recurrence);
       if (!rule || !task.dueDate || task.isCompleted || task.repeatAdvanced) throw new Error("This occurrence cannot be skipped.");
-      if (task.dueDate.toISOString() !== skipDueDate) return task;
+      if (task.dueDate.toISOString() !== skipDueDate) return { task, remindersChanged: false };
       const nextDue = nextRepeatDueDate(task.dueDate, rule);
       Object.assign(patch, { dueDate: nextDue, ...carryTaskReminder(task, task.dueDate, nextDue, rule.timeZone ?? "UTC") });
     }
     const updated = await tx.task.update({ where, data: { ...content, ...patch } });
     const advanced = content.isCompleted === true && await advanceCompletedRepeat(tx, task, updated);
     await tx.list.update({ where: { id: task.listId }, data: { updatedAt: new Date() } });
-    return advanced ? { ...updated, repeatAdvanced: true } : updated;
+    const remindersChanged = Boolean(updated.reminderAt && (
+      advanced || skipDueDate !== undefined || (task.isCompleted && !updated.isCompleted) || (!task.title && updated.title)
+    ));
+    return { task: advanced ? { ...updated, repeatAdvanced: true } : updated, remindersChanged };
   });
+  if (result?.remindersChanged) invalidateTodoReminderCache();
+  return result?.task ?? null;
 }
 
 async function updateSubtaskContent(
@@ -666,6 +676,7 @@ export async function setTaskReminder(taskId: string, value: { day: string; time
       return updated;
     });
     if (!reminder) return { error: "Task unavailable" };
+    if (reminderAt) invalidateTodoReminderCache();
     revalidateTaskViews();
     return { reminder };
   } catch {
@@ -938,15 +949,16 @@ export async function moveTaskToList(taskId: string, listId: string) {
   try {
     const moved = await prisma.$transaction(async (tx) => {
       const [task, targetList] = await Promise.all([
-        tx.task.findFirst({ where: { id: taskId, ...editableTaskWhere(user.id) }, select: { id: true, listId: true } }),
+        tx.task.findFirst({ where: { id: taskId, ...editableTaskWhere(user.id) }, select: { id: true, listId: true, reminderAt: true } }),
         tx.list.findFirst({ where: { id: listId, ...editableListWhere(user.id) }, select: { id: true } }),
       ]);
       if (!task || !targetList) return false;
       await tx.task.update({ where: { id: task.id }, data: { listId: targetList.id } });
       await tx.list.updateMany({ where: { id: { in: [task.listId, targetList.id] } }, data: { updatedAt: new Date() } });
-      return true;
+      return task;
     });
     if (!moved) return;
+    if (moved.reminderAt && moved.listId !== listId) invalidateTodoReminderCache();
   } catch (error) {
     console.error("moveTaskToList failed:", error);
     revalidateTaskViews();
@@ -1055,10 +1067,10 @@ export async function bulkMoveTasksToList(taskIds: string[], listId: string) {
   if (ids.length === 0) return;
 
   try {
-    await prisma.$transaction(async (tx) => {
+    const remindersChanged = await prisma.$transaction(async (tx) => {
       const [targetList, tasks] = await Promise.all([
         tx.list.findFirst({ where: { id: listId, ...editableListWhere(user.id) }, select: { id: true } }),
-        tx.task.findMany({ where: { id: { in: ids }, ...editableTaskWhere(user.id) }, select: { id: true, listId: true } }),
+        tx.task.findMany({ where: { id: { in: ids }, ...editableTaskWhere(user.id) }, select: { id: true, listId: true, reminderAt: true } }),
       ]);
       if (!targetList || tasks.length !== ids.length) throw new Error("One or more tasks are unavailable");
       await tx.task.updateMany({ where: { id: { in: ids } }, data: { listId } });
@@ -1066,7 +1078,9 @@ export async function bulkMoveTasksToList(taskIds: string[], listId: string) {
         where: { id: { in: Array.from(new Set([...tasks.map((task) => task.listId), listId])) } },
         data: { updatedAt: new Date() },
       });
+      return tasks.some((task) => task.reminderAt && task.listId !== listId);
     });
+    if (remindersChanged) invalidateTodoReminderCache();
   } catch (error) {
     console.error("bulkMoveTasksToList failed:", error);
     revalidateTaskViews();
@@ -1329,7 +1343,8 @@ export async function loadDeletedTasks(cursor?: string) {
 export async function restoreDeletedTask(trashId: string) {
   const user = await ensureUser();
   try {
-    await prisma.$transaction((tx) => restoreTrashedTask(tx, user.id, trashId), { isolationLevel: "Serializable" });
+    const task = await prisma.$transaction((tx) => restoreTrashedTask(tx, user.id, trashId), { isolationLevel: "Serializable" });
+    if (task.reminderAt && !task.isCompleted) invalidateTodoReminderCache();
     revalidateTaskViews();
     return {};
   } catch { return { error: "Could not restore this task. Check your access and try again." }; }

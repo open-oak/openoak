@@ -45,11 +45,13 @@ again with the new key. Test with throwaway keys.
 
 ## Dispatch every minute
 
-Send `POST /api/reminders/dispatch` with
+Call the dispatcher every minute. Send `POST /api/reminders/dispatch` with
 `Authorization: Bearer <REMINDER_DISPATCH_SECRET>`. The route returns
 `401` if the secret is unset, missing, or wrong. It returns `503` if VAPID
-settings are missing. A successful response contains counts for claims,
-sends, retries, failures, and skips.
+settings are missing. If the cached schedule has no due reminders, the route
+returns `{"skipped":"not-due"}` without querying PostgreSQL. Otherwise, a
+successful response contains counts for claims, sends, retries, failures, and
+skips.
 
 Choose one scheduler.
 
@@ -80,7 +82,6 @@ Choose one scheduler.
    import { matchesDispatchSecret } from "@/lib/todo-reminder-dispatch";
    import { POST } from "../dispatch/route";
 
-   export const dynamic = "force-dynamic";
    export const maxDuration = 60;
 
    export async function GET(request: Request) {
@@ -97,11 +98,26 @@ Choose one scheduler.
 
 ## Delivery and recovery
 
-Each call claims up to 24 due device deliveries. Completed tasks and tasks in
-Trash are skipped. A device must have opted in by the time the reminder was
-due. The server discards reminders more than 24 hours late and allows the
-push broker to hold each alert for up to five minutes. It removes subscriptions
-that return HTTP 404 or 410.
+Todo stores the next eligible reminder or retry time in the Next.js Data Cache.
+If no delivery is pending, it stores an empty schedule. Changes that can make
+a reminder eligible invalidate this cache. The dispatcher checks PostgreSQL
+when the cache is empty due to expiration or invalidation, or when a reminder
+is due. An hourly refresh catches missed invalidations. Between checks and
+deliveries, a database such as Neon can sleep.
+
+If you run OpenOak MCP, generate a second random secret and set
+`REMINDER_INVALIDATION_SECRET` on both Todo and MCP. Set MCP's `TODO_PUBLIC_URL`
+to the Todo deployment. MCP uses this secret to refresh Todo's schedule when
+it changes a task and makes a reminder eligible. If the secret is unset or the
+request fails, the hourly check picks up changes from MCP.
+
+Each call claims and sends batches until no deliveries are due or the
+dispatcher reaches its 40-second work budget. It finishes the last batch
+before returning. Completed tasks and tasks in Trash are skipped. A device
+must have opted in by the time the reminder was due. The server discards
+reminders more than 24 hours late and allows the push broker to hold each
+alert for up to five minutes. It removes subscriptions that return HTTP 404
+or 410.
 
 The server claims each task, reminder time, and device combination before
 contacting the push broker. It retries HTTP 429 or 503 at most twice, after one

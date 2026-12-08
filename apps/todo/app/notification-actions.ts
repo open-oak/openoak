@@ -2,6 +2,7 @@
 
 import { ensureTodoProfile } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { invalidateTodoReminderCache } from "@/lib/todo-reminder-cache";
 import { parsePushSubscription, pushDeviceId, reminderVapid, sendTodoPush } from "@/lib/todo-web-push";
 
 export async function getNotificationSettings(endpoint?: string) {
@@ -22,6 +23,7 @@ export async function enableDeviceNotifications(value: unknown) {
     update: { ...device, id, userId: user.id },
     create: { ...device, id, userId: user.id },
   });
+  invalidateTodoReminderCache();
   return { enabled: true };
 }
 

@@ -4,8 +4,8 @@ import { qualifiedTableName } from "./postgres-identifiers";
 import { prisma, todoDatabaseSchema } from "./prisma";
 import { sendTodoPush, type PushSender } from "./todo-web-push";
 
-const BATCH_SIZE = 24;
-const CONCURRENCY = 6;
+const BATCH_SIZE = 6;
+const DISPATCH_BUDGET_MS = 40_000;
 const MAX_ATTEMPTS = 3;
 const MAX_AGE = 24 * 60 * 60 * 1000;
 
@@ -30,6 +30,32 @@ export function pushOutcome(statusCode: number | null, attempts: number, now: Da
 
 const table = (name: string) => Prisma.raw(qualifiedTableName(todoDatabaseSchema, name));
 
+// Keep the cached lookup and claims on the same eligibility rules. In
+// particular, reminders without an eligible device must not wake the DB.
+function eligibleTargets(oldest: Date) {
+  return Prisma.sql`
+    FROM ${table("Task")} t
+    JOIN ${table("List")} l ON l.id = t."listId"
+    JOIN ${table("TodoPushSubscription")} s ON s."userId" = t."reminderUserId"
+    LEFT JOIN ${table("ListMember")} m ON m."listId" = l.id AND m."userId" = s."userId"
+    LEFT JOIN ${table("TodoReminderDelivery")} d
+      ON d."taskId" = t.id AND d."reminderAt" = t."reminderAt" AND d."deviceId" = s.id
+    WHERE t."reminderAt" >= ${oldest}
+      AND s."createdAt" <= t."reminderAt" AND NOT t."isCompleted" AND t.title <> ''
+      AND (l."ownerId" = s."userId" OR (l.kind = 'CUSTOM' AND m.id IS NOT NULL))
+  `;
+}
+
+export async function readNextTodoReminder() {
+  const checkedAt = Date.now();
+  const [{ dueAt }] = await prisma.$queryRaw<Array<{ dueAt: Date | null }>>`
+    SELECT MIN(CASE WHEN d.status = 'retry' THEN d."nextAttemptAt" ELSE t."reminderAt" END) AS "dueAt"
+    ${eligibleTargets(new Date(checkedAt - MAX_AGE))}
+    AND (d."taskId" IS NULL OR d.status = 'retry')
+  `;
+  return { checkedAt, dueAt: dueAt?.getTime() ?? null };
+}
+
 async function claimTargets(now: Date, oldest: Date) {
   const delivery = table("TodoReminderDelivery");
   // One atomic statement claims the due device deliveries. If overlapping
@@ -37,15 +63,9 @@ async function claimTargets(now: Date, oldest: Date) {
   return prisma.$queryRaw<Array<Target & { attempts: number }>>`
     WITH due AS (
       SELECT t.id AS "taskId", t."reminderAt", s.id AS "deviceId"
-      FROM ${table("Task")} t
-      JOIN ${table("List")} l ON l.id = t."listId"
-      JOIN ${table("TodoPushSubscription")} s ON s."userId" = t."reminderUserId"
-      LEFT JOIN ${table("ListMember")} m ON m."listId" = l.id AND m."userId" = s."userId"
-      LEFT JOIN ${delivery} d ON d."taskId" = t.id AND d."reminderAt" = t."reminderAt" AND d."deviceId" = s.id
-      WHERE t."reminderAt" BETWEEN ${oldest} AND ${now}
-        AND s."createdAt" <= t."reminderAt" AND NOT t."isCompleted" AND t.title <> ''
-        AND (l."ownerId" = s."userId" OR (l.kind = 'CUSTOM' AND m.id IS NOT NULL))
-        AND (d."taskId" IS NULL OR (d.status = 'retry' AND d."nextAttemptAt" <= ${now}))
+      ${eligibleTargets(oldest)}
+      AND t."reminderAt" <= ${now}
+      AND (d."taskId" IS NULL OR (d.status = 'retry' AND d."nextAttemptAt" <= ${now}))
       ORDER BY t."reminderAt", t.id, s.id LIMIT ${BATCH_SIZE}
       FOR UPDATE OF t SKIP LOCKED
     ),
@@ -111,10 +131,15 @@ async function deliver(target: Target & { attempts: number }, send: PushSender) 
 
 export async function dispatchTodoReminders(send = sendTodoPush, now = new Date()) {
   const oldest = new Date(+now - MAX_AGE);
-  const claims = await claimTargets(now, oldest);
-  const counts = { claimed: claims.length, sent: 0, retry: 0, failed: 0, skipped: 0 };
-  for (let offset = 0; offset < claims.length; offset += CONCURRENCY) {
-    const results = await Promise.allSettled(claims.slice(offset, offset + CONCURRENCY).map((target) => deliver(target, send)));
+  const deadline = performance.now() + DISPATCH_BUDGET_MS;
+  const counts = { claimed: 0, sent: 0, retry: 0, failed: 0, skipped: 0 };
+  // Claim only one group at a time so each committed claim can start
+  // delivery immediately, including the last batch before the deadline.
+  while (performance.now() < deadline) {
+    const claims = await claimTargets(now, oldest);
+    if (!claims.length) break;
+    counts.claimed += claims.length;
+    const results = await Promise.allSettled(claims.map((target) => deliver(target, send)));
     for (const result of results) {
       if (result.status === "rejected") {
         // Do not log subscription data or task text.
