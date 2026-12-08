@@ -38,6 +38,7 @@ import { DesktopNoteActions } from "./notes/desktop-note-actions";
 import { Editor, type NoteDownload } from "./notes/editor";
 import { MobileOverlay } from "./notes/mobile-overlay";
 import { MobileTopBar } from "./notes/mobile-top-bar";
+import { NoteSwitcher, recordRecentNote } from "./notes/note-switcher";
 import { NotesSidebar } from "./notes/notes-sidebar";
 import { SettingsMenu } from "./notes/settings-menu";
 import { useNoteSaving } from "./notes/use-note-saving";
@@ -104,6 +105,9 @@ export function NotesApp({
   const [query, setQuery] = useState("");
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const switcherTriggerRef = useRef<HTMLElement | null>(null);
+  const recentStorageKey = `open-outline:recent-notes:${email ?? ""}`;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [appearanceAnchor, setAppearanceAnchor] = useState<{ top: number; right: number } | null>(null);
@@ -239,6 +243,28 @@ export function NotesApp({
   }, [notes]);
 
   const wallpaperImage = getWallpaperImage(settings.wallpaper, settings.wallpaperBlur);
+
+  const openSwitcher = useCallback((trigger: EventTarget | null) => {
+    switcherTriggerRef.current = trigger instanceof HTMLElement ? trigger : null;
+    setSwitcherOpen(true);
+  }, []);
+
+  useEffect(() => {
+    const id = selectedNote?.id;
+    if (id && !id.startsWith("temp-")) recordRecentNote(recentStorageKey, id);
+  }, [recentStorageKey, selectedNote?.id]);
+
+  useEffect(() => {
+    const onShortcut = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey ||
+          event.isComposing || event.key.toLowerCase() !== "p") return;
+      if (settingsOpen || appearanceOpen || deleteTarget || folderDeleteTarget) return;
+      event.preventDefault();
+      if (!switcherOpen) openSwitcher(document.activeElement);
+    };
+    window.addEventListener("keydown", onShortcut, true);
+    return () => window.removeEventListener("keydown", onShortcut, true);
+  }, [appearanceOpen, deleteTarget, folderDeleteTarget, openSwitcher, settingsOpen, switcherOpen]);
 
   const rememberOverlayTrigger = useCallback(() => {
     if (document.activeElement instanceof HTMLElement) overlayReturnFocusRef.current = document.activeElement;
@@ -825,6 +851,7 @@ export function NotesApp({
             glass={settings.glassEnabled}
             collapsed={sidebarCollapsed}
             onQueryChange={setQuery}
+            onOpenNote={openSwitcher}
             onSelect={handleSelectNote}
             onPreviousPage={showPreviousPage}
             onNextPage={showNextPage}
@@ -919,6 +946,7 @@ export function NotesApp({
               glass={settings.glassEnabled}
               collapsed={false}
               onQueryChange={setQuery}
+              onOpenNote={openSwitcher}
               onSelect={(id) => {
                 handleSelectNote(id);
                 requestClose();
@@ -950,6 +978,26 @@ export function NotesApp({
             />
           )}
         </MobileOverlay>
+      )}
+
+      {switcherOpen && (
+        <NoteSwitcher
+          storageKey={recentStorageKey}
+          onClose={() => setSwitcherOpen(false)}
+          returnFocus={() => {
+            const trigger = switcherTriggerRef.current;
+            if (trigger?.isConnected) trigger.focus();
+          }}
+          onSelect={(note) => {
+            setSwitcherOpen(false);
+            if (mobileSidebarOpen) {
+              setMobileSidebarOpen(false);
+              restoreOverlayTrigger();
+            }
+            if (note.folderId !== selectedFolderId || query) handleSelectFolder(note.folderId);
+            handleSelectNote(note.id);
+          }}
+        />
       )}
 
       {settingsOpen && (

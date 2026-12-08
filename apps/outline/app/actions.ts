@@ -6,6 +6,7 @@ import { moveNoteToTrash, restoreTrashedNote } from "@/lib/note-recovery";
 import {
   ensureNotesProfile,
   getNoteExcerpts,
+  getNoteSwitchOptions,
   getNotesPageForProfile,
   isAccentColor,
   isColorMode,
@@ -28,6 +29,7 @@ import type {
   NoteItem,
   NotesPage,
   NotesSettings,
+  NoteSwitchOption,
   WallpaperId,
 } from "@/lib/types";
 
@@ -46,6 +48,20 @@ export async function loadNotesPage(input: {
   } catch (error) {
     unstable_rethrow(error);
     console.error("loadNotesPage failed:", error);
+    return { ok: false, error: "Could not load notes." };
+  }
+}
+
+export async function loadNoteSwitchOptions(input: {
+  query?: string;
+  recentIds?: string[];
+}): Promise<ActionResult<NoteSwitchOption[]>> {
+  try {
+    const { profile } = await ensureNotesProfile();
+    return { ok: true, data: await getNoteSwitchOptions(profile.id, input) };
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("loadNoteSwitchOptions failed:", error);
     return { ok: false, error: "Could not load notes." };
   }
 }

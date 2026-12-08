@@ -75,8 +75,11 @@ Larger collections keep their stored order without renumbering unseen notes.
 
 - Reorder notes by dragging (a line shows where the note will land), with the
   arrow buttons on each row, or with `Alt`+`Up`/`Down` while a note is focused.
-- Search: `Escape` clears it; results show a count; the empty state differs for
-  "no notes yet" and "no matches".
+- Select Open note or press `Ctrl+P` (`Cmd+P` on Mac) to find a note by title.
+  The empty field lists notes you opened on this device, followed by recently
+  updated notes. Use the arrow keys to select a result and press Enter to open it.
+- Search notes by title or body. Results highlight the first visible body
+  match when available. Press Escape in the search field to clear it.
 - Dialogs close on `Escape`, keep focus inside while open, and return focus to
   whatever opened them.
 - Each note has its own colour, set in the editor footer and shown in the

@@ -25,6 +25,7 @@ import {
   outlineGetNote,
   outlineListFolders,
   outlineListNotes,
+  noteSearchSnippet,
   outlineUpdateFolder,
   outlineUpdateNote,
 } from "@openoak/outline/mcp";
@@ -456,14 +457,14 @@ const tools = [
   defineTool(
     "outline_list_notes",
     "List Outline notes",
-    "List or keyword-filter the authenticated user's notes. Bodies are returned as canonical Markdown excerpts; use outline_get_note for the complete body.",
+    "List or keyword-filter the authenticated user's notes. Plain-text excerpts show text around the match when a query is given, or the start of the note otherwise. Use outline_get_note for the complete body.",
     z.object({ query: z.string().trim().max(200).optional(), folderId: folderFilterId, limit, cursor }).strict(),
     "read",
     async (userId, input) => {
       const page = await outlineListNotes(userId, input);
       return {
         ...page,
-        items: page.items.map(({ body, ...note }) => ({ ...note, excerpt: noteExcerpt(body) })),
+        items: page.items.map(({ body, ...note }) => ({ ...note, excerpt: noteSearchSnippet(body, input.query ?? "").text })),
       };
     },
     (result) => summaryCount(result, "note"),

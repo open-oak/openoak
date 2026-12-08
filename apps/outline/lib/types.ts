@@ -1,3 +1,5 @@
+import type { NoteSnippet } from "./note-snippet";
+
 export type ColorMode = "auto" | "light" | "dark";
 export type AccentColor = "default" | "green" | "blue" | "purple" | "coral" | "gold";
 export type WallpaperId = "none" | "wp1" | "wp2" | "wp3" | "wp4" | "wp5" | "wp6" | "wp7" | "wp8" | "wp9" | "wp10";
@@ -17,6 +19,7 @@ export interface NoteItem {
   body: string | null;
   /** Short plain-text preview available in list metadata. */
   excerpt: string;
+  snippet?: NoteSnippet;
   color: AccentColor;
   sortOrder: number;
   folderId: string | null;
@@ -59,3 +62,5 @@ export interface NotesAppData {
 export type ActionResult<T = undefined> =
   | { ok: true; data: T }
   | { ok: false; error: string };
+
+export type NoteSwitchOption = Pick<NoteItem, "id" | "title" | "folderId" | "folderName">;

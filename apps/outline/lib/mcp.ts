@@ -264,3 +264,5 @@ export async function outlineDeleteNote(userId: string, input: { id: string; exp
     return { id: input.id, deleted: true, alreadyAbsent: false };
   }, { isolationLevel: "Serializable" });
 }
+
+export { noteSearchSnippet } from "./note-snippet";

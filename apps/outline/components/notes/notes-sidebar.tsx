@@ -54,6 +54,7 @@ export function NotesSidebar({
   collapsed,
   draggingId,
   onQueryChange,
+  onOpenNote,
   onSelect,
   onSelectFolder,
   onPreviousPage,
@@ -88,6 +89,7 @@ export function NotesSidebar({
   collapsed: boolean;
   draggingId: string | null;
   onQueryChange: (value: string) => void;
+  onOpenNote: (trigger: HTMLElement) => void;
   onSelect: (id: string) => void;
   onSelectFolder: (folderId: string | null | undefined) => void;
   onPreviousPage: () => void;
@@ -391,7 +393,12 @@ export function NotesSidebar({
               {visibleNotes.map((note) => {
                 const active = note.id === selectedId;
                 const edge = dropEdge(note.id);
-                const excerpt = filtering && note.folderName ? `${note.folderName} · ${noteExcerpt(note)}` : noteExcerpt(note);
+                const snippet = filtering ? note.snippet : undefined;
+                const text = snippet?.text || noteExcerpt(note);
+                const match = snippet?.match;
+                const excerpt = match ? (
+                  <>{text.slice(0, match.start)}<mark className="rounded-sm bg-amber-300 text-black">{text.slice(match.start, match.end)}</mark>{text.slice(match.end)}</>
+                ) : text;
                 return (
                   <article key={note.id} role="listitem" {...noteDragProps(note)} className={cn("notes-list-item", nested ? "notes-folder-child" : "rounded-2xl", draggingId === note.id && "opacity-45", edge === "before" && "notes-drop-before", edge === "after" && "notes-drop-after")}>
                     {nested && <span className="notes-folder-connector" aria-hidden="true">
@@ -404,7 +411,7 @@ export function NotesSidebar({
                     ) : (
                       <div className={cn("flex w-full items-stretch gap-1 rounded-2xl transition", nested && "ring-1 ring-inset ring-border/70", active ? "bg-[var(--notes-accent)] text-[var(--notes-accent-text)] shadow-sm ring-1 ring-border/70" : "hover:bg-muted/70")}>
                         <button type="button" onClick={() => onSelect(note.id)} onKeyDown={(event) => noteKeyDown(event, note.id)} aria-current={active ? "true" : undefined} className="flex min-w-0 flex-1 items-start gap-3 rounded-2xl px-3 py-3 text-left outline-none">
-                          <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{displayTitle(note)}</span><span className={cn("mt-1 block truncate text-xs leading-5", active ? "text-current/76" : "text-muted-foreground")}>{excerpt}</span></span>
+                          <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{displayTitle(note)}</span><span className={cn("mt-1 block text-xs leading-5", filtering ? "line-clamp-2 break-words" : "truncate", active ? "text-current/76" : "text-muted-foreground")}>{filtering && note.folderName ? `${note.folderName} · ` : null}{excerpt}</span></span>
                         </button>
                       </div>
                     )}
@@ -446,6 +453,18 @@ export function NotesSidebar({
               {filtering && <button type="button" className="notes-mini-button shrink-0" onClick={() => onQueryChange("")} aria-label="Clear search" title="Clear search"><X className="size-3.5" /></button>}
             </div>
           )}
+          <button
+            type="button"
+            onClick={(event) => onOpenNote(event.currentTarget)}
+            className={cn("mt-2", collapsed
+              ? "notes-icon-button mx-auto !size-8"
+              : "notes-secondary-button w-full")}
+            aria-label="Open note"
+            aria-keyshortcuts="Control+P Meta+P"
+            title={collapsed ? "Open note" : undefined}
+          >
+            {collapsed ? <FileText className="size-4.5" aria-hidden /> : "Open note"}
+          </button>
           <div className={cn("mt-3", collapsed ? "flex flex-col items-center gap-2" : "flex gap-2")}>
             <button
               type="button"

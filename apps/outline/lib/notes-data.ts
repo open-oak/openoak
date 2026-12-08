@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { Prisma } from "@/generated/prisma/client";
 import { auth } from "@/lib/auth-server";
 import { prisma } from "@/lib/prisma";
-import { noteSearchFilter } from "@/lib/note-search";
+import { literalNoteMatch, noteSearchFilter } from "@/lib/note-search";
 import {
   decodeNoteCursor,
   encodeNoteCursor,
@@ -20,9 +20,11 @@ import type {
   NotesAppData,
   NotesPage,
   NotesSettings,
+  NoteSwitchOption,
   WallpaperId,
 } from "@/lib/types";
 import { loginUrl, usesSharedAuth } from "@/lib/auth-mode";
+import { noteSearchSnippet } from "@/lib/note-snippet";
 import { excerptFromNoteBody } from "@/lib/notes-view";
 import { qualifiedPostgresTable } from "@/lib/postgres-connection";
 
@@ -178,6 +180,43 @@ export const ensureNotesProfile = cache(async () => {
   return { profile, session };
 });
 
+const SWITCHER_LIMIT = 12;
+const SWITCHER_SELECT = {
+  id: true,
+  title: true,
+  folderId: true,
+  folder: { select: { name: true } },
+} as const;
+
+export async function getNoteSwitchOptions(
+  profileId: string,
+  input: { query?: string; recentIds?: string[] },
+): Promise<NoteSwitchOption[]> {
+  const query = normalizeNoteQuery(input.query);
+  const recentIds = query || !Array.isArray(input.recentIds) ? [] :
+    [...new Set(input.recentIds.slice(0, SWITCHER_LIMIT).filter((id) => typeof id === "string" && id.length <= 500))];
+  const where = { ownerId: profileId, ...(query ? { title: literalNoteMatch(query) } : {}) };
+  const [recent, latest] = await Promise.all([
+    recentIds.length ? prisma.note.findMany({
+      where: { ownerId: profileId, id: { in: recentIds } },
+      select: SWITCHER_SELECT,
+    }) : [],
+    prisma.note.findMany({
+      where: { ...where, id: { notIn: recentIds } },
+      orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+      take: SWITCHER_LIMIT,
+      select: SWITCHER_SELECT,
+    }),
+  ]);
+
+  const byId = new Map(recent.map((note) => [note.id, note]));
+  const ordered = recentIds.flatMap((id) => byId.get(id) ?? []);
+  return ordered.concat(latest).slice(0, SWITCHER_LIMIT).map(({ folder, ...note }) => ({
+    ...note,
+    folderName: folder?.name ?? null,
+  }));
+}
+
 export async function getNotesPageForProfile(
   profileId: string,
   input: { cursor?: string; query?: string; folderId?: string | null } = {},
@@ -204,10 +243,20 @@ export async function getNotesPageForProfile(
   ]);
   const allNotesCount = folderData.unfiledCount
     + folderData.folders.reduce((count, folder) => count + folder.noteCount, 0);
-  const excerpts = await getNoteExcerpts(notes.map((note) => note.id));
+  const ids = notes.map((note) => note.id);
+  const bodies = query && ids.length ? await prisma.note.findMany({
+    where: { ownerId: profileId, id: { in: ids } },
+    select: { id: true, body: true },
+  }) : [];
+  const snippets = new Map(bodies.map(({ id, body }) => [id, noteSearchSnippet(body, query)]));
+  const excerpts = query ? new Map<string, string>() : await getNoteExcerpts(ids);
 
   return {
-    items: notes.map((note) => serializeNoteSummary(note, excerpts.get(note.id) ?? "")),
+    items: notes.map((note) => {
+      const snippet = snippets.get(note.id);
+      const summary = serializeNoteSummary(note, snippet?.text ?? excerpts.get(note.id) ?? "");
+      return snippet ? { ...summary, snippet } : summary;
+    }),
     totalCount,
     nextCursor:
       offset + notes.length < totalCount ? encodeNoteCursor(offset + notes.length) : null,
