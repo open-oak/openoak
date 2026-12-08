@@ -175,6 +175,7 @@ test("connection status validates and returns no account identity or private con
   assert.equal(response.status, 200);
   const payload = await response.json();
   assert.deepEqual(payload.result.structuredContent.products, ["outline", "kanban", "todo"]);
+  assert.deepEqual(JSON.parse(payload.result.content[0].text), payload.result.structuredContent);
   assert.deepEqual(payload.result.structuredContent.scopes, ["openoak:read", "openoak:write"]);
   assert.equal(payload.result.structuredContent.status, "connected");
   assert.equal(payload.result.structuredContent.userId, undefined);
@@ -244,7 +245,7 @@ test("modern requests reject routing header and body mismatches", async () => {
     { "mcp-name": "todo_get_task" },
   );
   assert.ok(response.status >= 400);
-  assert.doesNotMatch(await response.text(), /OpenOak is connected/);
+  assert.equal((await response.json()).result, undefined);
 });
 
 test("the MCP handler is mounted only at the dedicated domain root", () => {

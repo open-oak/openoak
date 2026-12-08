@@ -1,5 +1,5 @@
 import type { McpServer, ServerContext, ToolAnnotations } from "@modelcontextprotocol/server";
-import { listV2Boards, listV2Lists, listV2Cards, getV2Card, readV2CardDetails, readV2DetailChunk, getV2Changes, listV2Trash, listV2Archive, kanbanV2ReadSchemas, KANBAN_V2_SUMMARY, applyKanbanOperation, kanbanOperationSchema, kanbanOperationResultSchema } from "@openoak/kanban/mcp-v2";
+import { listV2Boards, listV2Lists, listV2Cards, getV2Card, readV2CardDetails, readV2DetailChunk, getV2Changes, listV2Trash, listV2Archive, kanbanV2ReadSchemas, applyKanbanOperation, kanbanOperationSchema, kanbanOperationResultSchema } from "@openoak/kanban/mcp-v2";
 import {
   kanbanCreateBoard,
   kanbanCreateCard,
@@ -257,10 +257,6 @@ export const OPENOAK_OUTPUT_SCHEMAS = {
 } as const;
 
 export type OpenOakToolName = keyof typeof OPENOAK_OUTPUT_SCHEMAS;
-function summaryCount(result: Record<string, unknown>, singular: string, plural = `${singular}s`) {
-  const count = Array.isArray(result.items) ? result.items.length : typeof result.count === "number" ? result.count : 0;
-  return `${count} ${count === 1 ? singular : plural}.`;
-}
 
 type ToolKind = "read" | "create" | "update" | "destructive";
 
@@ -271,7 +267,6 @@ function defineTool<T extends z.ZodRawShape>(
   inputSchema: z.ZodObject<T>,
   kind: ToolKind,
   operation: (userId: string, input: z.output<z.ZodObject<T>>, context: ServerContext) => Promise<unknown>,
-  summarize: (result: Record<string, unknown>) => string,
 ) {
   const readOnly = kind === "read";
   const requiredScope: OpenOakScope = readOnly ? "openoak:read" : "openoak:write";
@@ -294,7 +289,6 @@ function defineTool<T extends z.ZodRawShape>(
           requiredScope,
           context,
           (userId) => operation(userId, input, context),
-          summarize,
         ),
       );
     },
@@ -371,7 +365,6 @@ const tools = [
       ),
       products: ["outline", "kanban", "todo"] as const,
     }),
-    () => "OpenOak is connected.",
   ),
 
   defineTool(
@@ -414,7 +407,6 @@ const tools = [
       const items = fairMerge([outlineItems, kanbanItems, todoItems], input.limit);
       return { query: input.query, items, count: items.length };
     },
-    (result) => summaryCount(result, "match", "matches"),
   ),
 
   defineTool(
@@ -424,7 +416,6 @@ const tools = [
     z.object({}).strict(),
     "read",
     (userId) => outlineListFolders(userId),
-    (result) => summaryCount(result, "folder"),
   ),
   defineTool(
     "outline_create_folder",
@@ -433,7 +424,6 @@ const tools = [
     z.object({ name: z.string().trim().min(1).max(80) }).strict(),
     "create",
     async (userId, input) => compactFolderMutation(await outlineCreateFolder(userId, input)),
-    (result) => `Created folder ${String(result.id)}.`,
   ),
   defineTool(
     "outline_update_folder",
@@ -442,7 +432,6 @@ const tools = [
     z.object({ id, expectedUpdatedAt, name: z.string().trim().min(1).max(80) }).strict(),
     "update",
     async (userId, input) => compactFolderMutation(await outlineUpdateFolder(userId, input)),
-    (result) => `Updated folder ${String(result.id)}.`,
   ),
   defineTool(
     "outline_delete_folder",
@@ -451,7 +440,6 @@ const tools = [
     z.object({ id, expectedUpdatedAt }).strict(),
     "destructive",
     (userId, input) => outlineDeleteFolder(userId, input),
-    (result) => result.alreadyAbsent ? "The folder was already absent." : `Deleted folder ${String(result.id)} and unfiled ${String(result.movedNoteCount)} notes.`,
   ),
   defineTool(
     "outline_list_notes",
@@ -466,7 +454,6 @@ const tools = [
         items: page.items.map(({ body, ...note }) => ({ ...note, excerpt: noteExcerpt(body) })),
       };
     },
-    (result) => summaryCount(result, "note"),
   ),
   defineTool(
     "outline_get_note",
@@ -475,7 +462,6 @@ const tools = [
     z.object({ id }).strict(),
     "read",
     (userId, input) => outlineGetNote(userId, input.id as string),
-    (result) => `Read note ${String(result.id)}.`,
   ),
   defineTool(
     "outline_create_note",
@@ -489,7 +475,6 @@ const tools = [
     }).strict(),
     "create",
     async (userId, input) => compactEntityMutation(await outlineCreateNote(userId, input)),
-    (result) => `Created note ${String(result.id)}.`,
   ),
   defineTool(
     "outline_update_note",
@@ -505,7 +490,6 @@ const tools = [
     }).strict(),
     "update",
     async (userId, input) => compactEntityMutation(await outlineUpdateNote(userId, input as Parameters<typeof outlineUpdateNote>[1])),
-    (result) => `Updated note ${String(result.id)}.`,
   ),
   defineTool(
     "outline_delete_note",
@@ -514,7 +498,6 @@ const tools = [
     z.object({ id, expectedUpdatedAt }).strict(),
     "destructive",
     (userId, input) => outlineDeleteNote(userId, input as Parameters<typeof outlineDeleteNote>[1]),
-    (result) => result.alreadyAbsent ? "The note was already absent." : `Moved note ${String(result.id)} to Trash.`,
   ),
 
   defineTool(
@@ -522,63 +505,54 @@ const tools = [
     "List modular Kanban boards",
     "Read bounded board summaries with stable board keys and the configured doneListId. Cursors restart explicitly if records change. Available after this account's modular cutover.",
     kanbanV2ReadSchemas.boards.input, "read", (userId, input) => listV2Boards(userId, input),
-    () => KANBAN_V2_SUMMARY,
   ),
   defineTool(
     "kanban_v2_list_lists",
     "List modular Kanban lists",
     "Read bounded list metadata, ordering versions and counts for one authorized board without card content.",
     kanbanV2ReadSchemas.lists.input, "read", (userId, input) => listV2Lists(userId, input),
-    () => KANBAN_V2_SUMMARY,
   ),
   defineTool(
     "kanban_v2_list_cards",
     "List modular Kanban cards",
     "Read compact card summaries for one board with optional list, keyword and ID filters. Does not read the account aggregate. Use detail pages for complete descriptions.",
     kanbanV2ReadSchemas.cards.input, "read", (userId, input) => listV2Cards(userId, input),
-    () => KANBAN_V2_SUMMARY,
   ),
   defineTool(
     "kanban_v2_get_card",
     "Get modular Kanban card",
     "Read one complete card with independent content and placement versions. Set archived=true for an archived card; use the same flag for detail chunks. An oversized legacy card returns detail_required; follow its cursor with kanban_v2_read_detail_chunk.",
     kanbanV2ReadSchemas.card.input, "read", (userId, input) => getV2Card(userId, input),
-    () => KANBAN_V2_SUMMARY,
   ),
   defineTool(
     "kanban_v2_read_card_details",
     "Read complete Kanban card details",
     "Read up to 50 complete cards, bounded by response bytes as well as count. Follow nextCursor until absent. Resolve detail_required entries with detail chunks; descriptions are never silently truncated. Restart from the first page on restart_read.",
     kanbanV2ReadSchemas["card-details"].input, "read", (userId, input) => readV2CardDetails(userId, input),
-    () => KANBAN_V2_SUMMARY,
   ),
   defineTool(
     "kanban_v2_read_detail_chunk",
     "Read oversized Kanban detail chunk",
     "Follow the cursor for one oversized legacy card. Concatenate jsonFragment strings in sequence and parse the completed JSON. Reauthorization and card versions are checked on every chunk; restart_read means discard the old partial result.",
     kanbanV2ReadSchemas["detail-chunks"].input, "read", (userId, input) => readV2DetailChunk(userId, input),
-    () => KANBAN_V2_SUMMARY,
   ),
   defineTool(
     "kanban_v2_get_changes",
     "Read modular Kanban changes",
     "Read bounded identity/deletion markers since a board revision, or continue a large operation's refreshCursor. Refetch affected items through detail/list reads. Restart a stale page cursor.",
     kanbanV2ReadSchemas.changes.input, "read", (userId, input) => getV2Changes(userId, input),
-    () => KANBAN_V2_SUMMARY,
   ),
   defineTool(
     "kanban_v2_list_archive",
     "Search archived Kanban cards",
     "Read paginated archived cards, optionally searching title and content with query. Read a complete archived card with kanban_v2_get_card archived=true, and pass archived=true for its detail chunks. Restore with card.restore and the current deletionId; choose destinationListId when needed. Only the owner can permanently delete using card.purge with confirmPermanent=true.",
     kanbanV2ReadSchemas.archive.input, "read", (userId, input) => listV2Archive(userId, input),
-    () => KANBAN_V2_SUMMARY,
   ),
   defineTool(
     "kanban_v2_list_trash",
     "Read archived Kanban cards (compatibility)",
     "Compatibility alias for archive reads. New clients should use kanban_v2_list_archive. Use deletionId with card.restore or owner-only card.purge. Restore appends to the original list, or the first remaining list when the original is gone. Board deletion also permanently removes its archive.",
     kanbanV2ReadSchemas.trash.input, "read", (userId, input) => listV2Trash(userId, input),
-    () => KANBAN_V2_SUMMARY,
   ),
   defineTool(
     "kanban_v2_apply_operation",
@@ -586,7 +560,6 @@ const tools = [
     "Apply one strictly validated board/list/card operation with a stable operationId and the epoch/item versions from v2 reads. Retry the exact same payload/ID after a lost response. Changed payloads need new IDs; conflicts never overwrite unseen edits. Set changes.doneListId on board.update to choose a list, or pass null to clear it. card.archive retains a card in Archive indefinitely; card.delete is a compatibility alias for archiving; card.restore requires its current deletionId. card.purge permanently deletes an archived card and requires the owner plus confirmPermanent=true. archive.purge deletes all archived cards atomically for the owner with confirmPermanent=true and the expectedRevision from an unfiltered archive read; a changed board rejects the deletion. Board deletion remains permanent, including its archive. Profile selection is web-only.",
     z.object({ operation: kanbanOperationSchema.refine((operation) => operation.type !== "profile.selectBoard", "Profile selection is web-only.") }).strict(),
     "destructive", (userId, input) => applyKanbanOperation(userId, input.operation),
-    () => KANBAN_V2_SUMMARY,
   ),
   defineTool(
     "kanban_list_boards",
@@ -595,7 +568,6 @@ const tools = [
     z.object({ limit, cursor }).strict(),
     "read",
     (userId, input) => kanbanListBoards(userId, input),
-    (result) => summaryCount(result, "board"),
   ),
   defineTool(
     "kanban_get_board",
@@ -604,7 +576,6 @@ const tools = [
     z.object({ id }).strict(),
     "read",
     (userId, input) => kanbanGetBoard(userId, input.id as string),
-    (result) => `Read board ${String((result.board as Record<string, unknown> | undefined)?.id ?? "")}.`,
   ),
   defineTool(
     "kanban_list_cards",
@@ -619,7 +590,6 @@ const tools = [
     }).strict(),
     "read",
     (userId, input) => kanbanListCards(userId, input),
-    (result) => summaryCount(result, "card"),
   ),
   defineTool(
     "kanban_get_card",
@@ -628,7 +598,6 @@ const tools = [
     z.object({ boardId: id, id }).strict(),
     "read",
     (userId, input) => kanbanGetCard(userId, input.boardId as string, input.id as string),
-    (result) => `Read card ${String((result.card as Record<string, unknown> | undefined)?.id ?? "")}.`,
   ),
   defineTool(
     "kanban_create_board",
@@ -637,7 +606,6 @@ const tools = [
     z.object({ name: z.string().trim().min(1).max(160), expectedRevision }).strict(),
     "create",
     (userId, input) => kanbanCreateBoard(userId, input as Parameters<typeof kanbanCreateBoard>[1]),
-    (result) => `Created board ${String(result.id)}.`,
   ),
   defineTool(
     "kanban_update_board",
@@ -653,7 +621,6 @@ const tools = [
     }).strict(),
     "update",
     (userId, input) => kanbanUpdateBoard(userId, input as Parameters<typeof kanbanUpdateBoard>[1]),
-    (result) => `Updated board ${String(result.id)}.`,
   ),
   defineTool(
     "kanban_delete_board",
@@ -662,7 +629,6 @@ const tools = [
     z.object({ id, expectedRevision }).strict(),
     "destructive",
     (userId, input) => kanbanDeleteBoard(userId, input as Parameters<typeof kanbanDeleteBoard>[1]),
-    (result) => result.alreadyAbsent ? "The board was already absent." : `Deleted board ${String(result.id)}.`,
   ),
 
   defineTool(
@@ -678,7 +644,6 @@ const tools = [
     }).strict(),
     "create",
     (userId, input) => kanbanCreateList(userId, input as Parameters<typeof kanbanCreateList>[1]),
-    (result) => `Created list ${String(result.id)}.`,
   ),
   defineTool(
     "kanban_update_list",
@@ -694,7 +659,6 @@ const tools = [
     }).strict(),
     "update",
     (userId, input) => kanbanUpdateList(userId, input as Parameters<typeof kanbanUpdateList>[1]),
-    (result) => `Updated list ${String(result.id)}.`,
   ),
   defineTool(
     "kanban_delete_list",
@@ -703,7 +667,6 @@ const tools = [
     z.object({ boardId: id, id, expectedRevision }).strict(),
     "destructive",
     (userId, input) => kanbanDeleteList(userId, input as Parameters<typeof kanbanDeleteList>[1]),
-    (result) => result.alreadyAbsent ? "The list was already absent." : `Deleted list ${String(result.id)}.`,
   ),
 
   defineTool(
@@ -721,7 +684,6 @@ const tools = [
     }).strict(),
     "create",
     (userId, input) => kanbanCreateCard(userId, input as Parameters<typeof kanbanCreateCard>[1]),
-    (result) => `Created card ${String(result.id)}.`,
   ),
   defineTool(
     "kanban_update_card",
@@ -738,7 +700,6 @@ const tools = [
     }).strict(),
     "update",
     (userId, input) => kanbanUpdateCard(userId, input as Parameters<typeof kanbanUpdateCard>[1]),
-    (result) => `Updated card ${String(result.id)}.`,
   ),
   defineTool(
     "kanban_move_card",
@@ -747,7 +708,6 @@ const tools = [
     z.object({ boardId: id, id, listId: id, index: z.number().int().nonnegative().optional(), expectedRevision }).strict(),
     "update",
     (userId, input) => kanbanMoveCard(userId, input as Parameters<typeof kanbanMoveCard>[1]),
-    (result) => `Moved card ${String(result.id)}.`,
   ),
   defineTool(
     "kanban_delete_card",
@@ -756,7 +716,6 @@ const tools = [
     z.object({ boardId: id, id, expectedRevision }).strict(),
     "destructive",
     (userId, input) => kanbanDeleteCard(userId, input as Parameters<typeof kanbanDeleteCard>[1]),
-    (result) => result.alreadyAbsent ? "The card was already absent." : `Deleted card ${String(result.id)}.`,
   ),
 
   defineTool(
@@ -766,7 +725,6 @@ const tools = [
     z.object({ limit, cursor }).strict(),
     "read",
     (userId, input) => todoListLists(userId, input),
-    (result) => summaryCount(result, "list"),
   ),
   defineTool(
     "todo_create_list",
@@ -779,7 +737,6 @@ const tools = [
     }).strict(),
     "create",
     async (userId, input) => compactEntityMutation(await todoCreateList(userId, input as Parameters<typeof todoCreateList>[1])),
-    (result) => `Created list ${String(result.id)}.`,
   ),
   defineTool(
     "todo_update_list",
@@ -794,7 +751,6 @@ const tools = [
     }).strict(),
     "update",
     async (userId, input) => compactEntityMutation(await todoUpdateList(userId, input as Parameters<typeof todoUpdateList>[1])),
-    (result) => `Updated list ${String(result.id)}.`,
   ),
   defineTool(
     "todo_delete_list",
@@ -808,7 +764,6 @@ const tools = [
     }).strict(),
     "destructive",
     (userId, input) => todoDeleteList(userId, input as Parameters<typeof todoDeleteList>[1]),
-    (result) => result.alreadyAbsent ? "The list was already absent." : `Deleted list ${String(result.id)}.`,
   ),
 
   defineTool(
@@ -831,7 +786,6 @@ const tools = [
       const page = await todoListTasks(userId, input);
       return { ...page, items: page.items.map((task) => compactTodoTask(task)) };
     },
-    (result) => summaryCount(result, "task"),
   ),
   defineTool(
     "todo_get_task",
@@ -840,7 +794,6 @@ const tools = [
     z.object({ id }).strict(),
     "read",
     (userId, input) => todoGetTask(userId, input.id as string),
-    (result) => `Read task ${String(result.id)}.`,
   ),
   defineTool(
     "todo_create_task",
@@ -858,7 +811,6 @@ const tools = [
     }).strict(),
     "create",
     async (userId, input) => compactTaskMutation(await todoCreateTask(userId, input as Parameters<typeof todoCreateTask>[1])),
-    (result) => `Created task ${String(result.id)}.`,
   ),
   defineTool(
     "todo_update_task",
@@ -878,7 +830,6 @@ const tools = [
     }).strict(),
     "update",
     async (userId, input) => compactTaskMutation(await todoUpdateTask(userId, input as Parameters<typeof todoUpdateTask>[1])),
-    (result) => `Updated task ${String(result.id)}.`,
   ),
   defineTool(
     "todo_delete_task",
@@ -887,7 +838,6 @@ const tools = [
     z.object({ id, expectedUpdatedAt, expectedSubtaskCount: z.number().int().nonnegative() }).strict(),
     "destructive",
     (userId, input) => todoDeleteTask(userId, input as Parameters<typeof todoDeleteTask>[1]),
-    (result) => result.alreadyAbsent ? "The task was already absent." : `Moved task ${String(result.id)} to Trash.`,
   ),
 
   defineTool(
@@ -897,7 +847,6 @@ const tools = [
     z.object({ taskId: id, title: z.string().trim().min(1).max(500), isCompleted: z.boolean().optional() }).strict(),
     "create",
     async (userId, input) => compactSubtaskMutation(await todoCreateSubtask(userId, input as Parameters<typeof todoCreateSubtask>[1])),
-    (result) => `Created subtask ${String(result.id)}.`,
   ),
   defineTool(
     "todo_update_subtask",
@@ -911,7 +860,6 @@ const tools = [
     }).strict(),
     "update",
     async (userId, input) => compactSubtaskMutation(await todoUpdateSubtask(userId, input as Parameters<typeof todoUpdateSubtask>[1])),
-    (result) => `Updated subtask ${String(result.id)}.`,
   ),
   defineTool(
     "todo_delete_subtask",
@@ -920,7 +868,6 @@ const tools = [
     z.object({ id, expectedUpdatedAt }).strict(),
     "destructive",
     (userId, input) => todoDeleteSubtask(userId, input as Parameters<typeof todoDeleteSubtask>[1]),
-    (result) => result.alreadyAbsent ? "The subtask was already absent." : `Deleted subtask ${String(result.id)}.`,
   ),
 ];
 
