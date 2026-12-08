@@ -4,7 +4,7 @@ Connect your assistant from [AI connections setup](https://openoak.org/mcp/) in 
 
 ## Find and read a note
 
-1. Call `outline_list_notes` with `{"query":"garden plan","limit":10}`. Search matches a case-insensitive substring in the title or stored body. Escape PostgreSQL wildcard characters `%` and `_` with a backslash for a literal match (for example, `{"query":"50\\% shade"}`).
+1. Call `outline_list_notes` with `{"query":"garden plan","limit":10}`. Search matches a case-insensitive substring in the title or stored body. Characters such as `%` and `_` match literally.
 2. If the result includes `nextCursor`, pass its value as `cursor` on the next call. Keep the query, folder filter, and limit the same. Stop when you find the note or the result has no `nextCursor`.
 3. Pick the note by its ID. Ask the user which note to use if several match. Call `outline_get_note` with `{"id":"note-garden"}`. The list gives a plain-text excerpt of up to 240 characters from the start of each note. Use the full Markdown `body` and its version from that read for edits.
 
