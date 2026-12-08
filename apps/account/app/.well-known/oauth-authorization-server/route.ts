@@ -7,9 +7,6 @@ const metadata = oauthProviderAuthServerMetadata(auth);
 export async function GET(request: Request) {
   const response = await metadata(request);
   const document = await response.json() as Record<string, unknown>;
-  // Codex 0.143–0.146 drops `iss` from its loopback callback before validating it.
-  // Keep sending `iss`, but temporarily avoid requiring affected clients to preserve it.
-  delete document.authorization_response_iss_parameter_supported;
   const headers = new Headers(response.headers);
   headers.set("Access-Control-Allow-Origin", "*");
   headers.set("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");

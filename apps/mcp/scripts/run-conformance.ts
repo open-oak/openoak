@@ -1,105 +1,110 @@
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
-import { spawn } from "node:child_process";
-import { createRequire } from "node:module";
-import { createMcpHandler } from "mcp-handler";
+import { pipeline } from "node:stream/promises";
+import { fileURLToPath } from "node:url";
 
-process.env.DATABASE_URL ||= "postgresql://openoak_test:openoak_test@127.0.0.1:5432/openoak_test";
+const port = 3962;
+const hostname = "127.0.0.1";
+const url = `http://${hostname}:${port}`;
+const token = "openoak-conformance";
+process.env.MCP_RESOURCE_URL = url;
+process.env.ACCOUNT_ISSUER_URL = "https://account.example.test";
+process.env.MCP_ALLOWED_ORIGINS = url;
+process.env.MCP_ALLOWED_HOSTS = `${hostname}:${port}`;
+process.env.MCP_RATE_LIMIT_MODE = "observe";
+// The fixture has no product data. Use an unreachable synthetic DB address.
+process.env.DATABASE_URL = "postgresql://conformance:conformance@127.0.0.1:1/conformance";
+process.env.OUTLINE_DATABASE_URL = process.env.DATABASE_URL;
+process.env.TODO_DATABASE_URL = process.env.DATABASE_URL;
+process.env.KANBAN_DATABASE_URL = process.env.DATABASE_URL;
 
-const { registerOpenOakTools } = await import("../lib/register-tools");
-const { forbiddenMcpRequest, validateMcpRequestTarget } = await import("../lib/http-security");
-
-const transport = createMcpHandler(registerOpenOakTools, {
-  serverInfo: { name: "openoak-conformance", version: "0.1.0" },
-  cacheHints: {
-    "server/discover": { ttlMs: 300_000, cacheScope: "public" },
-    "tools/list": { ttlMs: 300_000, cacheScope: "public" },
-  },
-  verboseLogs: false,
+const { createMcpRequestHandler } = await import("../lib/mcp-request-handler");
+const route = await import("../app/route");
+const metadata = await import("../app/.well-known/oauth-protected-resource/route");
+const handle = createMcpRequestHandler((_request, bearerToken) => {
+  if (bearerToken !== token) return undefined;
+  return {
+    token,
+    clientId: "conformance",
+    scopes: ["openoak:read", "openoak:write"],
+    expiresAt: Math.floor(Date.now() / 1000) + 3600,
+    resource: new URL(url),
+    extra: { userId: "synthetic-conformance-user" },
+  };
 });
 
-function requestUrl(request: IncomingMessage) {
-  const host = request.headers.host || "localhost";
-  return `http://${host}${request.url || "/"}`;
-}
-
-function toWebRequest(request: IncomingMessage) {
-  const method = request.method || "GET";
-  const init: RequestInit & { duplex?: "half" } = {
-    method,
-    headers: request.headers as HeadersInit,
-  };
-  if (!(method === "GET" || method === "HEAD")) {
-    init.body = Readable.toWeb(request) as ReadableStream;
-    init.duplex = "half";
-  }
-  return new Request(requestUrl(request), init);
-}
-
-async function writeResponse(response: Response, target: ServerResponse) {
-  target.statusCode = response.status;
-  response.headers.forEach((value, name) => target.setHeader(name, value));
-  if (!response.body) {
-    target.end();
-    return;
-  }
-  Readable.fromWeb(response.body as never).pipe(target);
-}
-
 const server = createServer(async (incoming, outgoing) => {
+  const abort = new AbortController();
+  outgoing.on("close", () => abort.abort());
   try {
-    const request = toWebRequest(incoming);
-    const validation = validateMcpRequestTarget(request);
-    if (!validation.ok) {
-      await writeResponse(forbiddenMcpRequest(validation.reason), outgoing);
-      return;
+    const method = incoming.method || "GET";
+    const init: RequestInit & { duplex?: "half" } = {
+      method,
+      signal: abort.signal,
+    };
+    // Headers accepts pairs, including repeated incoming header fields.
+    init.headers = Object.entries(incoming.headersDistinct).flatMap(([name, values]) =>
+      (values ?? []).map((value): [string, string] => [name, value]));
+    if (method === "POST") {
+      init.body = Readable.toWeb(incoming) as ReadableStream;
+      init.duplex = "half";
     }
-    if (request.method === "GET") {
-      await writeResponse(new Response(null, { status: 204 }), outgoing);
-      return;
+    const request = new Request(`${url}${incoming.url || "/"}`, init);
+    const path = new URL(request.url).pathname;
+    const response = path === "/" ? await (method === "OPTIONS" ? route.OPTIONS(request) : handle(request))
+      : path === "/.well-known/oauth-protected-resource" && method === "GET" ? metadata.GET()
+        : new Response(null, { status: 404 });
+    outgoing.statusCode = response.status;
+    response.headers.forEach((value, name) => outgoing.setHeader(name, value));
+    if (response.body) {
+      await pipeline(Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]), outgoing);
+    } else {
+      outgoing.end();
     }
-    await writeResponse(await transport(request), outgoing);
   } catch (error) {
+    if (abort.signal.aborted) return;
     console.error(error);
-    outgoing.statusCode = 500;
+    if (!outgoing.headersSent) outgoing.statusCode = 500;
     outgoing.end();
   }
 });
 
-await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-const address = server.address();
-if (!address || typeof address === "string") throw new Error("Could not start the conformance server.");
-const url = `http://127.0.0.1:${address.port}`;
-process.env.MCP_ALLOWED_HOSTS = `127.0.0.1:${address.port},localhost:${address.port}`;
-process.env.MCP_ALLOWED_ORIGINS = `http://127.0.0.1:${address.port},http://localhost:${address.port}`;
-
 const require = createRequire(import.meta.url);
-const mode = process.argv[2] === "next" ? "next" : "stable";
-const packageName = mode === "next"
-  ? "@modelcontextprotocol/conformance-2026"
-  : "@modelcontextprotocol/conformance";
+const modern = process.argv[2] === "next";
+const packageName = modern ? "@modelcontextprotocol/conformance-2026" : "@modelcontextprotocol/conformance";
 const packageRoot = dirname(require.resolve(`${packageName}/package.json`));
-const executable = join(packageRoot, "dist/index.js");
-const scenarios = mode === "next"
+const preload = fileURLToPath(new URL("./conformance-auth.mjs", import.meta.url));
+const full = process.argv[3] === "--full";
+const revision = modern ? "2026-07-28" : "2025-11-25";
+const smokeScenarios = modern
   ? ["server-stateless", "tools-list", "dns-rebinding-protection", "caching"]
   : ["server-initialize", "ping", "tools-list", "dns-rebinding-protection"];
-
-let failed = false;
+const selection = full
+  ? [modern ? ["--requirements", revision] : ["--spec-version", revision]]
+  : smokeScenarios.map((scenario) => [
+    "--spec-version", revision, "--scenario", scenario, ...(modern ? ["--force"] : []),
+  ]);
+const extraArgs = process.argv.slice(full ? 4 : 3);
+await new Promise<void>((resolve, reject) => {
+  server.once("error", reject);
+  server.listen(port, hostname, resolve);
+});
 try {
-  for (const scenario of scenarios) {
-    const args = [executable, "server", "--url", url, "--scenario", scenario];
-    args.push("--spec-version", mode === "stable" ? "2025-11-25" : "2026-07-28");
-    if (mode === "next") args.push("--force");
-    const exitCode = await new Promise<number>((resolve) => {
-      const child = spawn(process.execPath, args, { stdio: "inherit" });
-      child.on("error", () => resolve(1));
-      child.on("exit", (code) => resolve(code ?? 1));
+  for (const flags of selection) {
+    const child = spawn(process.execPath, [
+      "--import", preload, join(packageRoot, "dist/index.js"), "server", "--url", url,
+      ...flags, ...extraArgs,
+    ], { stdio: "inherit" });
+    const status = await new Promise<number>((resolve, reject) => {
+      child.once("error", reject);
+      child.once("exit", (code) => resolve(code ?? 1));
     });
-    if (exitCode !== 0) failed = true;
+    if (status !== 0) process.exitCode = 1;
   }
 } finally {
+  server.closeAllConnections();
   await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 }
-
-if (failed) process.exitCode = 1;
