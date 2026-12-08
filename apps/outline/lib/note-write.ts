@@ -2,6 +2,7 @@ import type { Prisma } from "../generated/prisma/client";
 import { RICH_TEXT_PREFIX } from "./note-markdown";
 import { storedNoteBodyToMarkdown } from "./note-markdown-server";
 import { NoteBodyLimitError, checkNoteBody } from "./note-validation";
+import { replaceNoteLinks } from "./note-links";
 import type { NoteConflict } from "./types";
 
 export type NoteVersion = { revision: number; updatedAt?: Date } | { revision?: undefined; updatedAt: Date };
@@ -76,6 +77,8 @@ export async function writeNote(
     const { id: noteId, ...snapshot } = committed;
     await tx.noteTrash.create({ data: { ...snapshot, noteId } });
     await tx.note.delete({ where });
+  } else {
+    await replaceNoteLinks(tx, committed);
   }
   const noteFolder = committed.folderId
     ? await tx.folder.findUnique({ where: { id: committed.folderId }, select: folder.select })

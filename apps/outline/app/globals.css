@@ -615,7 +615,7 @@ textarea:focus-visible {
 }
 
 .notes-editor-content a {
-  color: var(--notes-accent);
+  color: color-mix(in oklab, var(--foreground) 80%, var(--notes-accent));
   text-decoration: underline;
   text-underline-offset: 0.18em;
 }

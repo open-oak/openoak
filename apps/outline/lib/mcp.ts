@@ -7,6 +7,7 @@ export { listNoteEdits, outlineUndoEdit } from "./note-edit-receipts";
 import { createOwnedNote } from "./note-create";
 import { parseDailyDate } from "./daily-date";
 import { openDailyNote } from "./daily-notes";
+import { findNoteBacklinks } from "./note-links";
 import { prepareNoteBody, writeNote, type NoteChanges, type NoteVersion } from "./note-write";
 import type { NoteConflict } from "./types";
 import { prisma } from "./prisma";
@@ -205,7 +206,7 @@ export async function outlineOpenDailyNote(userId: string, input: { date: string
 export async function outlineGetNote(userId: string, id: string) {
   const note = await prisma.note.findFirst({ where: { id, ownerId: userId }, include: { folder: { select: { id: true, name: true } } } });
   if (!note) throw new OutlineMcpError("not_found", "Note not found.");
-  return serializeNote(note);
+  return { ...await serializeNote(note), backlinks: await findNoteBacklinks(prisma, userId, id) };
 }
 
 type CreateNoteInput = { title?: string; body?: string; color?: string; folderId?: string | null };

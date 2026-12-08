@@ -1,7 +1,7 @@
 import { Prisma } from "../generated/prisma/client";
 import { dailyNoteTitle } from "./daily-date";
 import { folderNameKey } from "./folder-validation";
-import { MAX_NOTE_SORT_ORDER } from "./note-validation";
+import { createOwnedNote } from "./note-create";
 import { prepareNoteBody } from "./note-write";
 import { prisma } from "./prisma";
 
@@ -33,18 +33,12 @@ export async function openDailyNote(ownerId: string, dailyDate: Date, create = f
           update: {},
           select: { id: true },
         });
-        const maximum = await tx.note.aggregate({ where: { ownerId }, _max: { sortOrder: true } });
-        const created = await tx.note.create({
-          data: {
-            ownerId,
-            dailyDate,
-            folderId: folder.id,
-            title: dailyNoteTitle(dailyDate),
-            body: await prepareNoteBody(profile.dailyNoteTemplate),
-            color: profile.accentColor,
-            sortOrder: Math.min((maximum._max.sortOrder ?? -1) + 1, MAX_NOTE_SORT_ORDER),
-          },
-          include,
+        const created = await createOwnedNote(tx, ownerId, {
+          dailyDate,
+          folderId: folder.id,
+          title: dailyNoteTitle(dailyDate),
+          body: await prepareNoteBody(profile.dailyNoteTemplate),
+          color: profile.accentColor,
         });
         return { status: "found", note: created } as const;
       }, { isolationLevel: "RepeatableRead" });
