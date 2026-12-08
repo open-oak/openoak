@@ -49,6 +49,7 @@ async function call(name, args, userId = "mcp-owner", scopes = ["openoak:read"])
   assert.ok(Buffer.byteLength(text) <= 65536, `actual MCP HTTP body: ${Buffer.byteLength(text)} bytes`);
   const payload = JSON.parse(text);
   assert.equal(payload.error, undefined, text);
+  assert.deepEqual(JSON.parse(payload.result.content[0].text), payload.result.structuredContent);
   return payload.result;
 }
 
@@ -64,7 +65,6 @@ test("actual MCP transport traverses 88 full cards with bounded detail and chunk
   do {
     const result = await call("kanban_v2_read_card_details", { boardKey, limit: 50, ...(cursor ? { cursor } : {}) });
     assert.equal(result.isError, undefined);
-    assert.ok(result.content[0].text.length < 100);
     for (const entry of result.structuredContent.items) {
       if (entry.kind === "card") received.push(entry.card);
       else {

@@ -87,6 +87,21 @@ Apply the Outline note-links migration before running this MCP version.
 See the [Outline README](../outline/README.md#index-existing-notes) for
 backfill and rollback instructions.
 
+## Requests and tool results
+
+Send one JSON-RPC message per POST for both `2025-11-25` and `2026-07-28`.
+JSON arrays receive HTTP 400 with JSON-RPC error `-32600` before any message runs.
+
+OpenOak tool results include the same data in `structuredContent` and in a JSON
+text block. A successful `outline_get_note` returns the complete Markdown body
+in both forms. The serialized tool result can use up to 512 KiB by default, including both
+forms and their JSON escaping. Kanban v2 limits the same result to 65,000 bytes
+and uses pages and chunks to fit. These limits exclude the transport wrapper.
+
+An oversized result returns `isError: true` with code `too_large`. Use a smaller
+page or a filter where available. To read an oversized Outline note, open it in
+OpenOutline.
+
 ## Deployment gates
 
 Set the variables in `.env.example`, deploy Account with its additive OAuth

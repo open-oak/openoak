@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import type { CallToolResult } from "@modelcontextprotocol/server";
+import { OPENOAK_OUTPUT_SCHEMAS } from "../lib/register-tools";
 import { runTool } from "../lib/tool-runtime";
+
+function textResult(result: CallToolResult): unknown {
+  const block = result.content[0];
+  assert.equal(block.type, "text");
+  return JSON.parse(block.text);
+}
 
 function context(scopes: string[]) {
   return {
@@ -27,12 +35,12 @@ test("enforces write scope before invoking a mutation", async () => {
       called = true;
       return {};
     },
-    () => "updated",
   );
   assert.equal(called, false);
   assert.equal(result.isError, true);
   const structured = result.structuredContent as { error: { code: string } };
   assert.equal(structured.error.code, "insufficient_scope");
+  assert.deepEqual(textResult(result), result.structuredContent);
 });
 
 test("returns structured content while logs remain content-free", async () => {
@@ -45,12 +53,10 @@ test("returns structured content while logs remain content-free", async () => {
       "openoak:write",
       context(["openoak:write"]),
       async (userId) => ({ id: "note-1", title: "private title", body: "private body", userId }),
-      () => "Created note note-1.",
     );
     assert.equal(result.isError, undefined);
     assert.equal((result.structuredContent as { id: string }).id, "note-1");
-    assert.equal(result.content[0].type, "text");
-    assert.equal(result.content[0].type === "text" ? result.content[0].text : "", "Created note note-1.");
+    assert.deepEqual(textResult(result), result.structuredContent);
   } finally {
     console.info = originalInfo;
   }
@@ -70,7 +76,6 @@ test("preserves safe conflict details without exposing unexpected errors", async
         details: { currentUpdatedAt: "2026-08-13T10:00:00.000Z" },
       });
     },
-    () => "updated",
   );
   assert.equal((conflict.structuredContent as { error: { code: string } }).error.code, "conflict");
 
@@ -81,11 +86,42 @@ test("preserves safe conflict details without exposing unexpected errors", async
     async () => {
       throw new Error("database password appeared here");
     },
-    () => "read",
   );
   assert.equal(
     (unexpected.structuredContent as { error: { message: string } }).error.message,
     "The OpenOak operation could not be completed.",
   );
   assert.doesNotMatch(JSON.stringify(unexpected), /database password/);
+});
+
+const note = {
+  id: "note-1",
+  title: "Test note",
+  body: "# Heading\n\n- [ ] Review café notes 🌳\n".repeat(2_000),
+  color: "default",
+  sortOrder: 0,
+  folder: null,
+  createdAt: "2026-08-13T10:00:00.000Z",
+  updatedAt: "2026-08-13T10:00:00.000Z",
+  url: "https://outline.openoak.org/?note=note-1",
+};
+
+test("a text-only client gets the complete Outline body and all output fields", async () => {
+  const result = await runTool("outline_get_note", "openoak:read", context(["openoak:read"]), async () => note);
+  assert.equal(result.isError, undefined);
+  const fromText = OPENOAK_OUTPUT_SCHEMAS.outline_get_note.parse(textResult(result));
+  assert.deepEqual(fromText, note);
+  assert.deepEqual(result.structuredContent, note);
+});
+
+test("rejects a note when the combined encoded byte size exceeds the budget", async () => {
+  // Either copy alone fits. JSON escaping and multibyte characters make the combined result too large.
+  const body = '\n"漢'.repeat(40_000);
+  const oversized = { ...note, body };
+  assert.ok(Buffer.byteLength(JSON.stringify(oversized)) < 512 * 1024);
+  const result = await runTool("outline_get_note", "openoak:read", context(["openoak:read"]), async () => oversized);
+  assert.equal(result.isError, true);
+  assert.deepEqual(textResult(result), result.structuredContent);
+  assert.equal((result.structuredContent as { error: { code: string } }).error.code, "too_large");
+  assert.doesNotMatch(JSON.stringify(result), /漢/);
 });

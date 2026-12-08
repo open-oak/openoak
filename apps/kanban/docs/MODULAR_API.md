@@ -39,8 +39,9 @@ board revisions/order. Changes invalidate an affected cursor with `restart_read`
 Chunk continuations bind the card's content and placement versions. Reauthorize
 on every call; cursors grant no access and are not a bearer credential.
 
-The service packs the full MCP result, including its compact text block, to at
-most 65,000 bytes, reserving room below 65,536 bytes for the transport wrapper.
+The service packs the full MCP result to at most 65,000 bytes, including both
+structured data and its JSON text copy. This leaves room for the transport
+wrapper below 65,536 bytes.
 HTTP JSON is smaller. Oversized existing descriptions use Unicode-safe chunks;
 oversized metadata that cannot represent a continuation fails with `too_large`.
 Descriptions are never silently truncated on the detail path.

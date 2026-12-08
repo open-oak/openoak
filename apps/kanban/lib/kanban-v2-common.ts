@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 
 export const KANBAN_RESULT_BYTES = 65_000; // Room for the outer JSON-RPC envelope.
-export const KANBAN_V2_SUMMARY = "OpenKanban v2 result.";
 export type KanbanErrorCode = "invalid" | "not_found" | "conflict" | "operation_id_reused" | "too_large" | "restart_read" | "upgrade_required";
 
 export class KanbanError extends Error {
@@ -15,7 +14,7 @@ export class KanbanError extends Error {
 }
 
 export function v2Envelope(value: unknown) {
-  return { content: [{ type: "text", text: KANBAN_V2_SUMMARY }], structuredContent: value };
+  return { content: [{ type: "text", text: JSON.stringify(value) }], structuredContent: value };
 }
 
 export function fitsV2Result(value: unknown) {

@@ -1,6 +1,8 @@
 import {
   type AuthInfo,
   bearerAuthChallengeResponse,
+  INVALID_REQUEST,
+  isJsonContentType,
   OAuthError,
   OAuthErrorCode,
 } from "@modelcontextprotocol/server";
@@ -34,24 +36,35 @@ const transport = createMcpHandler(registerOpenOakTools, {
 
 const resourceMetadataUrl = `${mcpAuthConfig.resource}/.well-known/oauth-protected-resource`;
 
-async function requestedTool(request: Request) {
-  if (request.method !== "POST" || !(request.headers.get("content-type") || "").includes("application/json")) return null;
+async function readJsonBody(request: Request) {
+  if (request.method !== "POST" || !isJsonContentType(request.headers.get("content-type"))) return null;
   try {
-    const body = await request.clone().json() as { method?: unknown; params?: { name?: unknown; arguments?: unknown } };
-    const bodyMethod = typeof body.method === "string" ? body.method : null;
-    const bodyName = typeof body.params?.name === "string" ? body.params.name : null;
-    const headerMethod = request.headers.get("mcp-method");
-    const headerName = request.headers.get("mcp-name");
-    if (headerMethod && headerMethod !== bodyMethod) return null;
-    if (headerName && headerName !== bodyName) return null;
-    return bodyMethod === "tools/call" && bodyName ? { name: bodyName, args: body.params?.arguments } : null;
+    return await request.clone().json() as unknown;
   } catch {
     return null;
   }
 }
 
+function requestedTool(request: Request, body: unknown) {
+  const message = body as { method?: unknown; params?: { name?: unknown; arguments?: unknown } } | null;
+  if (message?.method !== "tools/call" || typeof message.params?.name !== "string") return null;
+  const headerMethod = request.headers.get("mcp-method");
+  const headerName = request.headers.get("mcp-name");
+  if (headerMethod && headerMethod !== message.method) return null;
+  if (headerName && headerName !== message.params.name) return null;
+  return { name: message.params.name, args: message.params.arguments };
+}
+
 async function scopeAwareTransport(request: Request) {
-  const tool = await requestedTool(request);
+  const body = await readJsonBody(request);
+  if (Array.isArray(body)) {
+    return Response.json({
+      jsonrpc: "2.0",
+      id: null,
+      error: { code: INVALID_REQUEST, message: "Invalid Request: JSON-RPC batches are not supported." },
+    }, { status: 400 });
+  }
+  const tool = requestedTool(request, body);
   const toolName = tool?.name;
   const toolScope = tool && getOpenOakToolScope(tool.name, tool.args);
   if (toolScope === "openoak:write" && !request.auth?.scopes.includes(toolScope)) {
@@ -72,11 +85,7 @@ async function scopeAwareTransport(request: Request) {
       }));
     }
     if (!rateLimit.allowed) {
-      return Response.json({
-        jsonrpc: "2.0",
-        id: null,
-        error: { code: -32029, message: "Too many requests. Try again shortly." },
-      }, {
+      return new Response("Too many requests. Try again shortly.", {
         status: 429,
         headers: {
           "Cache-Control": "no-store",

@@ -13,7 +13,7 @@ import { cleanBoards, starterBoards } from "../../lib/kanban-data.ts";
 import { createKanbanBackup, parseKanbanBackup } from "../../lib/kanban-backup.ts";
 import { postgresConnectionConfig } from "../../lib/postgres-connection.ts";
 import { listV2Boards, listV2Lists, listV2Cards, getV2Card, readV2CardDetails, readV2DetailChunk } from "../../lib/kanban-v2-reads.ts";
-import { v2Envelope } from "../../lib/kanban-v2-common.ts";
+import { KANBAN_RESULT_BYTES, v2Envelope } from "../../lib/kanban-v2-common.ts";
 import { kanbanReadResponse } from "../../lib/kanban-v2-http.ts";
 import { kanbanV2ReadSchemas } from "../../lib/kanban-v2-schemas.ts";
 
@@ -310,7 +310,7 @@ roadmap.tasks = Array.from({ length: 88 }, (_, index) => ({
   id: `card-${String(index).padStart(3, "0")}`, title: `Roadmap ${index}`, description: '"\\\n🌳'.repeat(index === 0 ? 20000 : 1000), dueDate: "2026-10-12", color: "green", listId: "todo", order: index,
 }));
 function bounded(result) {
-  assert.ok(Buffer.byteLength(JSON.stringify(v2Envelope(result))) <= 65536);
+  assert.ok(Buffer.byteLength(JSON.stringify(v2Envelope(result))) <= KANBAN_RESULT_BYTES);
   assert.ok(Buffer.byteLength(JSON.stringify(result)) <= 65536);
 }
 
@@ -323,10 +323,20 @@ test("v2 reads traverse all 88 complete details and reconstruct an oversized Uni
   roadmapKey = boards.items[0].boardKey;
   const lists = await listV2Lists("roadmap", { boardKey: roadmapKey }, pool);
   kanbanV2ReadSchemas.lists.output.parse(lists);
-  const summaries = await listV2Cards("roadmap", { boardKey: roadmapKey, limit: 50 }, pool);
-  kanbanV2ReadSchemas.cards.output.parse(summaries);
-  assert.equal(summaries.items.length, 50);
-  assert.equal(summaries.items[0].description, undefined);
+  const summaryIds = [];
+  let summaryCursor;
+  do {
+    const summaries = await listV2Cards("roadmap", { boardKey: roadmapKey, limit: 50, cursor: summaryCursor }, pool);
+    bounded(summaries);
+    kanbanV2ReadSchemas.cards.output.parse(summaries);
+    assert.ok(summaries.items.length > 0 && summaries.items.length <= 50);
+    for (const summary of summaries.items) {
+      assert.equal(summary.description, undefined);
+      summaryIds.push(summary.id);
+    }
+    summaryCursor = summaries.nextCursor;
+  } while (summaryCursor);
+  assert.deepEqual(summaryIds, roadmap.tasks.map((card) => card.id));
   const recovered = [];
   let cursor;
   let pageCount = 0;
