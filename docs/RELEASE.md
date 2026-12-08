@@ -8,9 +8,12 @@ requires a sibling repository. See [self-hosting](SELF_HOSTING.md).
 
 1. Open a pull request to `main` and wait for the required CI and migration
    checks.
-2. Review the Vercel Preview. Preview migrations remain disabled until its
-   database is proven isolated.
-3. Merge the pull request. Vercel deploys each affected project from `main`.
+2. Merge the pull request. Vercel does not deploy automatically: Git-triggered
+   preview and production deployments are off in each `vercel.json`.
+3. When the maintainer decides to release, deploy the affected projects from
+   `main`, for example `scripts/deploy-production.sh apps/todo websites/opentodo`.
+   Append `-- --global-config <dir>` to use a non-default Vercel login. As a
+   fallback, use Create Deployment for `main` in the Vercel project dashboard.
    Database-owning projects apply their own additive migrations before build.
 4. Confirm the GitHub Production health workflow and the relevant Vercel
    deployment are green.
