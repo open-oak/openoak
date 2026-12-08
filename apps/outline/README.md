@@ -102,3 +102,18 @@ it starts the document. Otherwise the file name supplies the title. Import
 converts content to the editor's supported Markdown. Note colors and folder
 information are outside the file format. Repeat imports are marked as
 duplicates. Choose **Import as copy** to keep an independent copy.
+
+### Restore a JSON backup
+
+In **Settings**, choose **Restore from backup** and select an OpenOutline
+version 1 JSON export up to 32 MiB. Select **Preview restore** to see what the
+backup adds and which items are already present. Select **Confirm restore** to
+apply the changes. Select **Also restore appearance** to use the backup's
+appearance settings.
+
+Matching folder names merge. Existing notes with the same ID are kept, including
+notes already in Trash. A restore to a different account assigns new IDs to
+added notes. A same-account restore keeps available note IDs. If a folder is
+missing from the backup, its notes are restored as unfiled. Active notes are
+appended to the existing notes. Deleted notes return to Trash. A retry of the
+same confirmation returns the result of the original restore.

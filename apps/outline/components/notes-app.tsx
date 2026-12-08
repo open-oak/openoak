@@ -960,6 +960,11 @@ export function NotesApp({
           folders={folders}
           selectedFolderId={selectedFolderId ?? null}
           onRestore={() => { pageCache.invalidate(); void fetchNotesPage(pageCursors[pageIndex], pageIndex, query, selectedFolderId); }}
+          onBackupRestore={(restoredSettings) => {
+            setSettings(restoredSettings);
+            pageCache.invalidate();
+            void fetchNotesPage(undefined, 0, query, selectedFolderId, true);
+          }}
           onClose={() => { setSettingsOpen(false); restoreOverlayTrigger(); }}
         />
       )}

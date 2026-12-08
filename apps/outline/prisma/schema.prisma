@@ -76,6 +76,7 @@ model NotesProfile {
   notes              Note[]
   folders            Folder[]
   trash              NoteTrash[]
+  backupRestores     BackupRestore[]
 }
 
 model Folder {
@@ -127,4 +128,13 @@ model NoteTrash {
   folder    Folder?      @relation(fields: [folderId], references: [id], onDelete: SetNull)
 
   @@index([ownerId, deletedAt, id])
+}
+
+model BackupRestore {
+  ownerId      String
+  operationId  String
+  summary      Json
+  owner        NotesProfile @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@id([ownerId, operationId])
 }
