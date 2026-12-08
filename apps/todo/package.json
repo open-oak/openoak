@@ -19,7 +19,8 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:quick-add": "node tests/integration/quick-add-browser.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",

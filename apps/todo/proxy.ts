@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 import { authCookiePrefix, loginUrl, usesSharedAuth } from "@/lib/auth-mode";
+import { boundQuickAddRedirect } from "@/lib/quick-add";
 import { secureRequest } from "@/lib/secure-request";
 
 export function proxy(request: NextRequest) {
@@ -18,9 +19,11 @@ export function proxy(request: NextRequest) {
 
   if (!sessionCookie) {
     const destination = loginUrl(request.url);
+    const returnUrl = new URL(request.url);
+    boundQuickAddRedirect(returnUrl);
     destination.searchParams.set(
       "redirect",
-      usesSharedAuth ? request.url : `${request.nextUrl.pathname}${request.nextUrl.search}`,
+      usesSharedAuth ? returnUrl.href : `${returnUrl.pathname}${returnUrl.search}`,
     );
     return security.redirect(destination);
   }

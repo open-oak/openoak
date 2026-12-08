@@ -47,3 +47,15 @@ when an app returns to the foreground with a connection.
 
 The marketing websites retain their separate landing-page manifests. MCP is a
 backend service and has no installable UI.
+
+## OpenTodo quick add
+
+Open `/?add=<URL-encoded text>&list=<optional list ID>` to review a task
+before saving. An unavailable list falls back to Tasks. A link within the text
+stays in the task title, up to 255 characters.
+
+OpenTodo installed from Chrome on Android can receive text and links from the
+share sheet. The composer uses shared text, or the shared title if the text is
+empty, and appends a separately shared URL when space allows. iOS does not
+support receiving shares in installed PWAs. On platforms that support launcher
+shortcuts, New task opens a blank composer and My Day opens the daily list.
