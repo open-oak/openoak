@@ -76,6 +76,7 @@ model NotesProfile {
   notes              Note[]
   folders            Folder[]
   trash              NoteTrash[]
+  editReceipts       NoteEditReceipt[]
 }
 
 model Folder {
@@ -129,4 +130,27 @@ model NoteTrash {
   folder    Folder?      @relation(fields: [folderId], references: [id], onDelete: SetNull)
 
   @@index([ownerId, deletedAt, id])
+}
+
+// Delete triggers retain receipts while a note moves between Note and
+// NoteTrash. The owner relation also removes receipts on account deletion.
+model NoteEditReceipt {
+  id               String       @id @default(cuid())
+  ownerId          String
+  clientId         String
+  operationId      String
+  inputHash        String
+  noteId           String
+  tool             String
+  previousRevision Int?
+  revision         Int
+  noteUpdatedAt    DateTime
+  noteUrl          String
+  appliedAt        DateTime
+  summary          String
+  previousBody     String?
+  owner            NotesProfile @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@unique([ownerId, clientId, operationId])
+  @@index([ownerId, noteId, revision])
 }

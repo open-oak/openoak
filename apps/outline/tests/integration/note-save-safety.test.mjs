@@ -10,7 +10,7 @@ import { createMcpHandler } from "mcp-handler";
 import { chromium } from "playwright";
 import { createOutlineTestDatabase } from "../helpers/database.mjs";
 
-const db = await createOutlineTestDatabase("impl_1a");
+const db = await createOutlineTestDatabase(process.env.OUTLINE_TEST_SCHEMA_PREFIX ?? "impl_1a");
 const port = process.env.OUTLINE_TEST_PORT ?? "3900";
 const origin = `http://localhost:${port}`;
 const env = {
@@ -197,6 +197,36 @@ try {
   assert.equal(restored.revision, deleted.revision + 1);
   await assert.rejects(outlineUpdateNote(ownerId, { id: note.id, revision: shortened.revision, body: "Before Trash" }),
     { code: "conflict" });
+
+  // The actual browser autosave and the agent edit start on the same revision.
+  await loser.goto(url);
+  await body(loser).waitFor();
+  let agentRace;
+  const raceSave = async (route) => {
+    if (route.request().postData()?.includes('"body":"Browser race."')) {
+      agentRace ??= callTool(ownerId, "outline_append_to_note", {
+        id: note.id, revision: restored.revision, operationId: "browser-agent-race", markdown: "Agent race.",
+      });
+    }
+    await route.continue();
+  };
+  await loser.route("**/*", raceSave);
+  await save(loser, "Browser race.");
+  await loser.unroute("**/*", raceSave);
+  assert.ok(agentRace);
+  const agentResult = await agentRace;
+  const raceWinner = await read();
+  assert.equal(raceWinner.revision, restored.revision + 1);
+  if (agentResult.error) {
+    assert.equal(agentResult.error.code, "conflict");
+    assert.equal(agentResult.error.details.current.revision, raceWinner.revision);
+    assert.equal(raceWinner.body, "Browser race.");
+  } else {
+    assert.equal(agentResult.status, "applied");
+    assert.equal(raceWinner.body, shortened.body + "\n\nAgent race.");
+    await conflict(loser).waitFor();
+    assert.equal(await body(loser).innerText(), "Browser race.");
+  }
 
   await loser.goto(`${origin}/?note=${otherNote.id}`);
   const rejectSave = async (route) => {
