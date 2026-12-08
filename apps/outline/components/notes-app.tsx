@@ -9,18 +9,18 @@ import {
   getNote,
   openToday,
   loadNotesPage,
+  moveNote,
   moveNoteToFolder,
   renameFolder,
-  reorderNotes,
   updateNote,
   updateSettings,
 } from "@/app/actions";
 import { useVisualViewport } from "@/hooks/use-visual-viewport";
 import {
+  dropEdgeFor,
   excerptFromNoteBody,
+  isTempNote,
   mergeServerNote,
-  moveNoteAmongVisible,
-  moveNoteToTarget,
   sortNotes,
   type SavePatch,
   type SaveState,
@@ -28,6 +28,7 @@ import {
 import { cn } from "@/lib/utils";
 import { folderMoveRemainsVisible } from "@/lib/folder-view";
 import { folderNameKey } from "@/lib/folder-validation";
+import type { NoteMove } from "@/lib/note-order";
 import type { FolderItem, NoteItem, NotesPage, NotesSettings } from "@/lib/types";
 import { MAX_NOTE_BODY_LENGTH, NOTE_BODY_LIMIT_MESSAGE } from "@/lib/note-validation";
 import type { NoteSaveStatus } from "@/lib/note-save-queue";
@@ -142,6 +143,7 @@ export function NotesApp({
   const [message, setMessage] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<NoteItem | null>(null);
   const [folderDeleteTarget, setFolderDeleteTarget] = useState<FolderItem | null>(null);
+  const [reordering, setReordering] = useState(false);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [autoFocusTitleFor, setAutoFocusTitleFor] = useState<string | null>(null);
   const [desktopActionsInside, setDesktopActionsInside] = useState(false);
@@ -156,6 +158,7 @@ export function NotesApp({
   const settingsSaveVersionRef = useRef(0);
   const sidebarStorageReadyRef = useRef(false);
   const createInFlightRef = useRef(false);
+  const reorderInFlightRef = useRef(false);
   const overlayReturnFocusRef = useRef<HTMLElement | null>(null);
   const mainShellRef = useRef<HTMLDivElement>(null);
   const editorPanelRef = useRef<HTMLElement>(null);
@@ -267,7 +270,6 @@ export function NotesApp({
   const noteLoading = !selectedFolderIsEmpty && Boolean(
     selectedId && !selectedNote && noteErrorId !== selectedId,
   );
-  const visibleNotesRef = useRef(notes);
   const openNoteId = selectedNote?.id;
 
   useEffect(() => {
@@ -277,10 +279,6 @@ export function NotesApp({
     url.searchParams.set("note", openNoteId);
     window.history.replaceState(null, "", url);
   }, [openNoteId]);
-
-  useEffect(() => {
-    visibleNotesRef.current = notes;
-  }, [notes]);
 
   const wallpaperImage = getWallpaperImage(settings.wallpaper, settings.wallpaperBlur);
 
@@ -347,11 +345,26 @@ export function NotesApp({
       search: string,
       folderId: string | null | undefined,
       resetHistory = false,
+      refreshOrder = false,
     ) => {
       const request = ++pageRequestRef.current;
       const key = notesPageKey(cursor, search, folderId);
       const applyPage = (data: NotesPage) => {
-        setNotes(sortNotes(data.items));
+        setNotes((current) => {
+          if (!refreshOrder) return data.items;
+          // Keep the sidebar metadata for drafts while refreshing their ranks.
+          const localById = new Map(current.map((note) => [note.id, note]));
+          return data.items.map((note) => {
+            const local = localById.get(note.id);
+            return local ? { ...local, sortOrder: note.sortOrder } : note;
+          });
+        });
+        if (refreshOrder) {
+          setActiveNote((current) => {
+            const summary = data.items.find((note) => note.id === current?.id);
+            return current && summary ? { ...current, sortOrder: summary.sortOrder } : current;
+          });
+        }
         setTotalCount(data.totalCount);
         setAllNotesCount(data.allNotesCount);
         setUnfiledCount(data.unfiledCount);
@@ -374,7 +387,7 @@ export function NotesApp({
         return;
       }
       const version = pageCache.version;
-      setListLoading(true);
+      if (!refreshOrder) setListLoading(true);
       setPageError(null);
       let result;
       try {
@@ -599,38 +612,6 @@ export function NotesApp({
     saveQueue.retry(id, patch);
   }
 
-  const persistOrder = useCallback(
-    (ordered: NoteItem[]) => {
-      setSaveState("saving");
-      const ids = ordered.map((note) => note.id);
-      startTransition(async () => {
-        const result = await pageCache.mutate(() => reorderNotes(ids));
-        if (!result.ok) {
-          setError(result.error);
-          return;
-        }
-        setNotes(result.data);
-        const activeSummary = result.data.find(
-          (note) => note.id === activeNoteRef.current?.id,
-        );
-        if (activeSummary) {
-          setActiveNote((current) =>
-            current
-              ? {
-                  ...current,
-                  sortOrder: activeSummary.sortOrder,
-                  updatedAt: activeSummary.updatedAt,
-                }
-              : current,
-          );
-        }
-        setSaveState("saved");
-        setMessage(null);
-      });
-    },
-    [pageCache, setError, startTransition]
-  );
-
   const adjustFolderCount = useCallback((folderId: string | null, delta: number) => {
     if (folderId === null) {
       setUnfiledCount((current) => Math.max(0, current + delta));
@@ -673,23 +654,16 @@ export function NotesApp({
     return null;
   }, [pageCache]);
 
-  const showCreatedNote = useCallback((note: NoteItem) => {
-    setNotes((current) => {
-      const summary = { ...note, body: null };
-      const next = query.trim() === "" && current.length < pageSize
-        ? sortNotes([...current, summary])
-        : current;
-      notesRef.current = next;
-      return next;
-    });
-    if (query.trim() === "") setTotalCount((current) => current + 1);
-    setAllNotesCount((current) => current + 1);
-    adjustFolderCount(note.folderId, 1);
+  const showCreatedNote = useCallback((note: NoteItem, refreshPage = true) => {
+    if (refreshPage) {
+      void fetchNotesPage(pageCursors[pageIndex], pageIndex, query, selectedFolderId, false, true);
+    }
     noteRequestRef.current++;
     setActiveNote(note);
     setSelectedId(note.id);
+    setCheckedDraftId(note.id);
     setSaveState("saved");
-  }, [adjustFolderCount, pageSize, query]);
+  }, [fetchNotesPage, pageCursors, pageIndex, query, selectedFolderId]);
 
   function handleOpenAiEdits(id: string, trigger: HTMLButtonElement | null) {
     if (activeNoteRef.current?.id !== id) return;
@@ -743,6 +717,7 @@ export function NotesApp({
     }
     if (createInFlightRef.current) return;
     createInFlightRef.current = true;
+    const request = pageRequestRef.current;
     setSaveState("saving");
     setMessage(null);
 
@@ -755,7 +730,7 @@ export function NotesApp({
           return;
         }
 
-        showCreatedNote(result.data);
+        showCreatedNote(result.data, request === pageRequestRef.current);
         setAutoFocusTitleFor(result.data.id);
       } catch (error) {
         console.error("createNote request failed:", error);
@@ -814,31 +789,71 @@ export function NotesApp({
     }
   }, [adjustFolderCount, deviceDrafts, fetchNotesPage, pageCache, pageCursors, pageIndex, query, saveQueue, selectedFolderId, setError]);
 
-  const moveNote = useCallback(
-    (id: string, direction: -1 | 1) => {
-      const current = notesRef.current;
-      // Move past the neighbour the user can actually see: with a search
-      // filter active the sidebar shows a subset of the notes.
-      const ordered = moveNoteAmongVisible(current, visibleNotesRef.current, id, direction);
-      if (ordered === current) return;
-      setNotes(ordered);
-      persistOrder(ordered);
-    },
-    [persistOrder]
-  );
+  const reorderEnabled = !query.trim() && !listLoading;
 
-  const handleDropOnNote = useCallback(
-    (targetId: string) => {
-      if (!draggingId) return;
-      const current = notesRef.current;
-      const ordered = moveNoteToTarget(current, draggingId, targetId);
-      setDraggingId(null);
-      if (ordered === current) return;
-      setNotes(ordered);
-      persistOrder(ordered);
-    },
-    [draggingId, persistOrder]
-  );
+  const persistMove = useCallback(async (
+    id: string,
+    edge: NoteMove["edge"],
+    anchorId?: string,
+    boundaryCursor?: { cursor: string | undefined },
+  ) => {
+    if (!reorderEnabled || reorderInFlightRef.current || isTempNote(id) ||
+        (anchorId && isTempNote(anchorId))) return;
+    reorderInFlightRef.current = true;
+    setReordering(true);
+    setPageError(null);
+    const request = pageRequestRef.current;
+
+    try {
+      if (boundaryCursor) {
+        const adjacent = await loadNotesPage({ cursor: boundaryCursor.cursor, folderId: selectedFolderId });
+        if (request !== pageRequestRef.current) return;
+        if (!adjacent.ok) {
+          setPageError(adjacent.error);
+          return;
+        }
+        anchorId = (edge === "before" ? adjacent.data.items.at(-1) : adjacent.data.items[0])?.id;
+      }
+
+      if (!anchorId || anchorId === id) return;
+      const input = { id, anchorId, edge };
+      const result = await pageCache.mutate(() => moveNote(input));
+      if (request !== pageRequestRef.current) return;
+      if (!result.ok) {
+        setPageError(result.error);
+        return;
+      }
+      await fetchNotesPage(pageCursors[pageIndex], pageIndex, "", selectedFolderId, false, true);
+    } catch (error) {
+      console.error("moveNote request failed:", error);
+      if (request === pageRequestRef.current) setPageError("Could not reorder notes. Try again.");
+    } finally {
+      reorderInFlightRef.current = false;
+      setReordering(false);
+    }
+  }, [fetchNotesPage, pageCache, pageCursors, pageIndex, reorderEnabled, selectedFolderId]);
+
+  const handleMove = useCallback((id: string, direction: -1 | 1) => {
+    const current = notesRef.current;
+    const index = current.findIndex((note) => note.id === id);
+    if (index < 0) return;
+    const edge = direction < 0 ? "before" : "after";
+    const neighbour = current[index + direction];
+    if (neighbour) {
+      void persistMove(id, edge, neighbour.id);
+    } else if (direction < 0 && pageIndex > 0) {
+      void persistMove(id, edge, undefined, { cursor: pageCursors[pageIndex - 1] });
+    } else if (direction > 0 && nextCursor) {
+      void persistMove(id, edge, undefined, { cursor: nextCursor });
+    }
+  }, [nextCursor, pageCursors, pageIndex, persistMove]);
+
+  const handleDropOnNote = useCallback((targetId: string) => {
+    if (!draggingId) return;
+    const edge = dropEdgeFor(notesRef.current, draggingId, targetId);
+    setDraggingId(null);
+    if (edge) void persistMove(draggingId, edge, targetId);
+  }, [draggingId, persistMove]);
 
   const handleMoveNoteToFolder = useCallback(async (noteId: string, folderId: string | null) => {
     const local = activeNoteRef.current?.id === noteId
@@ -954,8 +969,6 @@ export function NotesApp({
     [setError, startTransition]
   );
 
-  const reorderEnabled =
-    selectedFolderId === undefined && query.trim() === "" && pageIndex === 0 && totalCount === notes.length;
   const actionsInside = desktopActionsInside && Boolean(selectedNote);
 
   const noteMenuActions = {
@@ -1026,6 +1039,7 @@ export function NotesApp({
             hasPrevious={pageIndex > 0}
             hasNext={Boolean(nextCursor)}
             reorderEnabled={reorderEnabled}
+            reordering={reordering}
             glass={settings.glassEnabled}
             collapsed={sidebarCollapsed}
             onQueryChange={setQuery}
@@ -1039,7 +1053,7 @@ export function NotesApp({
             onRenameFolder={handleRenameFolder}
             onDeleteFolderRequest={(folder) => { rememberOverlayTrigger(); setFolderDeleteTarget(folder); }}
             onSelectFolder={handleSelectFolder}
-            onMove={moveNote}
+            onMove={handleMove}
             draggingId={draggingId}
             onDragStart={setDraggingId}
             onDropOnNote={handleDropOnNote}
@@ -1164,6 +1178,7 @@ export function NotesApp({
               hasPrevious={pageIndex > 0}
               hasNext={Boolean(nextCursor)}
               reorderEnabled={reorderEnabled}
+              reordering={reordering}
               glass={settings.glassEnabled}
               collapsed={false}
               onQueryChange={setQuery}
@@ -1190,7 +1205,7 @@ export function NotesApp({
                 setFolderDeleteTarget(folder);
               }}
               onSelectFolder={handleSelectFolder}
-              onMove={moveNote}
+              onMove={handleMove}
               draggingId={draggingId}
               onDragStart={setDraggingId}
               onDropOnNote={handleDropOnNote}

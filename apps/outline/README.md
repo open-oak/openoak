@@ -83,9 +83,6 @@ and opens OpenOutline on this device, the app checks which stored draft
 accounts were deleted and removes their drafts. Clearing this site's browser
 data also removes drafts.
 
-Note order is sent as a complete list of IDs. The server rejects a partial list
-because renumbering part of a collection can give two notes the same position.
-
 ## AI connection edits
 
 MCP clients can append Markdown, add Markdown at the end of a heading
@@ -109,14 +106,13 @@ browser content visibility, and selecting a note fetches its body on demand.
 Search runs on PostgreSQL and returns the same bounded page contract instead of
 filtering an unbounded browser snapshot.
 
-Manual reordering is available while the complete collection fits on one page.
-Larger collections keep their stored order without renumbering unseen notes.
+Reorder notes on any page. Each move sets a rank next to one other note.
+If the gap between ranks runs out, OpenOutline spreads the ranks out again
+in one transaction. New and restored notes go at the end of the global order.
 
 
 ## Interaction notes
 
-- Reorder notes by dragging (a line shows where the note will land), with the
-  arrow buttons on each row, or with `Alt`+`Up`/`Down` while a note is focused.
 - Press Enter in the title to move to the start of the note body.
 - Press Ctrl/Cmd+K to add or edit a link. Clear the URL to remove the link.
 - Open **Note options** to copy or delete a note, see its details, or find keyboard shortcuts.
@@ -129,6 +125,14 @@ Larger collections keep their stored order without renumbering unseen notes.
   updated notes. Use the arrow keys to select a result and press Enter to open it.
 - Search notes by title or body. Results highlight the first visible body
   match when available. Press Escape in the search field to clear it.
+- Drag a note onto another note on the same page. A line shows where it will
+  land. Use **Move up**, **Move down**, or `Alt`+`Up`/`Down` on a focused
+  note to move it one position, including onto the previous or next page.
+- Reorder in All Notes, Unsorted Notes, or a folder. A folder move places the
+  note next to its visible neighbour in the global order. Clear search to
+  reorder, and wait for a new note to appear in the sidebar before moving it.
+- Search: `Escape` clears it; results show a count; the empty state differs for
+  "no notes yet" and "no matches".
 - Dialogs close on `Escape`, keep focus inside while open, and return focus to
   whatever opened them.
 - In **Note options**, choose **Theme & background** to set the appearance

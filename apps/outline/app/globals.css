@@ -458,6 +458,27 @@ body:has(.notes-root) .pwa-offline-notice {
   border-radius: 0.7rem;
 }
 
+.notes-reorder-button {
+  min-height: 1.75rem;
+  border-radius: 0.5rem;
+  padding-inline: 0.4rem;
+  font-size: 0.75rem;
+  text-align: left;
+}
+
+.notes-reorder-button[aria-disabled="true"] {
+  opacity: 0.5;
+}
+
+.notes-reorder-button:not([aria-disabled="true"]):hover {
+  background: color-mix(in oklab, currentColor 12%, transparent);
+}
+
+.notes-reorder-button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
 .notes-segment {
   min-height: 2.45rem;
   border: 1px solid var(--border);

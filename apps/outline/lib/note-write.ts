@@ -2,6 +2,7 @@ import type { Prisma } from "../generated/prisma/client";
 import { RICH_TEXT_PREFIX } from "./note-markdown";
 import { storedNoteBodyToMarkdown } from "./note-markdown-server";
 import { NoteBodyLimitError, checkNoteBody } from "./note-validation";
+import { lockNoteOrder } from "./note-order";
 import { replaceNoteLinks } from "./note-links";
 import type { NoteConflict } from "./types";
 
@@ -38,6 +39,7 @@ export async function writeNote(
   },
 ) {
   const { id, ownerId, expected, trash, migrateLegacyBody } = input;
+  if (trash) await lockNoteOrder(tx, ownerId);
   const where = { id, ownerId };
   const existing = await tx.note.findFirst({ where });
   if (!existing) return { ok: false, missing: true } as const;

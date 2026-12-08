@@ -8,6 +8,7 @@ import { centralPrisma } from "@/lib/central-prisma";
 import { hasDraftOwnerReceipt } from "@/lib/note-draft-owner";
 import type { DraftOwner } from "@/lib/note-draft-store";
 import { prisma } from "@/lib/prisma";
+import { lockNoteOrder, moveNoteInOrder, type NoteMove } from "@/lib/note-order";
 import { restoreTrashedNote } from "@/lib/note-recovery";
 import {
   ensureNotesProfile,
@@ -19,7 +20,6 @@ import {
   isWallpaperId,
   serializeNote,
   serializeFolder,
-  serializeNoteSummary,
   serializeSettings,
 } from "@/lib/notes-data";
 import { cleanFolderName, folderNameKey } from "@/lib/folder-validation";
@@ -162,18 +162,23 @@ export async function createNote(input?: {
   try {
     const { profile } = await ensureNotesProfile();
     const folderId = input?.folderId ?? null;
-    if (folderId) {
-      const folder = await prisma.folder.findFirst({ where: { id: folderId, ownerId: profile.id }, select: { id: true } });
-      if (!folder) return { ok: false, error: "Folder not found." };
-    }
     const body = await prepareNoteBody(input?.body ?? "");
-    const note = await prisma.$transaction((tx) => createOwnedNote(tx, profile.id, {
-      title: input?.title ?? "Untitled note",
-      body,
-      color: isAccentColor(input?.color) ? input.color : "default",
-      folderId,
-    }));
-    return { ok: true, data: serializeNote(note) };
+    const note = await prisma.$transaction(async (tx) => {
+      await lockNoteOrder(tx, profile.id);
+      if (folderId) {
+        const folder = await tx.folder.findFirst({ where: { id: folderId, ownerId: profile.id }, select: { id: true } });
+        if (!folder) return null;
+      }
+      return createOwnedNote(tx, profile.id, {
+        title: input?.title ?? "Untitled note",
+        body,
+        color: isAccentColor(input?.color) ? input.color : "default",
+        folderId,
+      });
+    }, { isolationLevel: "ReadCommitted" });
+    return note
+      ? { ok: true, data: serializeNote(note) }
+      : { ok: false, error: "Folder not found." };
   } catch (error) {
     unstable_rethrow(error);
     if (error instanceof NoteBodyLimitError) return { ok: false, error: error.message };
@@ -341,55 +346,18 @@ export async function deleteNote(input: {
   }
 }
 
-export async function reorderNotes(noteIds: string[]): Promise<ActionResult<NoteItem[]>> {
+export async function moveNote(input: NoteMove): Promise<ActionResult> {
   const { profile } = await ensureNotesProfile();
-  const uniqueIds = Array.from(new Set(noteIds.filter(Boolean)));
-  if (uniqueIds.length !== noteIds.length) {
-    return { ok: false, error: "Invalid note order." };
-  }
-
-  const owned = await prisma.note.findMany({
-    where: { ownerId: profile.id, id: { in: uniqueIds } },
-    select: { id: true },
-  });
-
-  if (owned.length !== uniqueIds.length) {
-    return { ok: false, error: "Invalid note order." };
-  }
-
-  // The ids must be a complete permutation of this account's notes. A partial
-  // list would renumber only part of the collection and leave two notes sharing
-  // a sortOrder, which shows up later as an order that shuffles on reload.
-  const total = await prisma.note.count({ where: { ownerId: profile.id } });
-  if (uniqueIds.length !== total) {
-    return { ok: false, error: "Note order is out of date. Reload and try again." };
-  }
-  if (total > NOTE_PAGE_SIZE) {
-    return { ok: false, error: "Reordering is available when all notes fit on one page." };
-  }
-
   try {
-    await prisma.$transaction(
-      uniqueIds.map((id, index) =>
-        prisma.note.update({
-          where: { id },
-          data: { sortOrder: index },
-        })
-      )
+    const moved = await prisma.$transaction(
+      (tx) => moveNoteInOrder(tx, profile.id, input),
+      { isolationLevel: "ReadCommitted" },
     );
-
-    const notes = await prisma.note.findMany({
-      where: { ownerId: profile.id },
-      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-      select: NOTE_METADATA_SELECT,
-    });
-    const excerpts = await getNoteExcerpts(notes.map((note) => note.id));
-    return {
-      ok: true,
-      data: notes.map((note) => serializeNoteSummary(note, excerpts.get(note.id) ?? "")),
-    };
+    return moved
+      ? { ok: true, data: undefined }
+      : { ok: false, error: "This move is no longer available. Reload the notes and try again." };
   } catch (error) {
-    console.error("reorderNotes failed:", error);
+    console.error("moveNote failed:", error);
     return { ok: false, error: "Could not reorder notes." };
   }
 }
@@ -453,7 +421,7 @@ export async function loadDeletedNotes(cursor?: string) {
 export async function restoreDeletedNote(trashId: string) {
   const { profile } = await ensureNotesProfile();
   try {
-    await prisma.$transaction((tx) => restoreTrashedNote(tx, profile.id, trashId), { isolationLevel: "Serializable" });
+    await prisma.$transaction((tx) => restoreTrashedNote(tx, profile.id, trashId), { isolationLevel: "ReadCommitted" });
     return {};
   } catch { return { error: "Could not restore this note. Try again." }; }
 }

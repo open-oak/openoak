@@ -5,6 +5,7 @@ import { usesSharedAuth } from "@/lib/auth-mode";
 import { centralPrisma } from "@/lib/central-prisma";
 import { OutlineMcpError } from "@/lib/mcp-note-common";
 import { listNoteEdits, readNoteEditSnapshot, undoWebNoteEdit } from "@/lib/note-edit-receipts";
+import { lockNoteOrder } from "@/lib/note-order";
 import { createOwnedNote } from "@/lib/note-create";
 import { ensureNotesProfile, serializeNote } from "@/lib/notes-data";
 import { prisma } from "@/lib/prisma";
@@ -77,6 +78,7 @@ export async function copyEarlierNoteVersion(receiptId: string): Promise<ActionR
   try {
     const { profile } = await ensureNotesProfile();
     const copy = await prisma.$transaction(async (tx) => {
+      await lockNoteOrder(tx, profile.id);
       const edit = await readNoteEditSnapshot(tx, profile.id, receiptId);
       const note = await tx.note.findFirst({
         where: { id: edit.noteId, ownerId: profile.id },
@@ -89,7 +91,7 @@ export async function copyEarlierNoteVersion(receiptId: string): Promise<ActionR
         title: note.title.slice(0, MAX_NOTE_TITLE_LENGTH - suffix.length) + suffix,
         body: edit.previousBody,
       });
-    }, { isolationLevel: "RepeatableRead" });
+    }, { isolationLevel: "ReadCommitted" });
     return { ok: true, data: serializeNote(copy) };
   } catch (error) {
     return activityError(error, "Could not open the earlier version as a copy.");

@@ -4,6 +4,7 @@ import { withNoteReceipt, recordNoteReceipt } from "./note-edit-receipts";
 export { OutlineMcpError, type OutlineMcpErrorCode } from "./mcp-note-common";
 export { outlineReadNoteBlocks, outlineEditNote, outlinePreviewEdit } from "./mcp-note-edits";
 export { listNoteEdits, outlineUndoEdit } from "./note-edit-receipts";
+import { lockNoteOrder } from "./note-order";
 import { createOwnedNote } from "./note-create";
 import { parseDailyDate } from "./daily-date";
 import { openDailyNote } from "./daily-notes";
@@ -213,6 +214,7 @@ export async function outlineGetNote(userId: string, id: string) {
 type CreateNoteInput = { title?: string; body?: string; color?: string; folderId?: string | null };
 
 async function createNote(db: Prisma.TransactionClient, userId: string, input: CreateNoteInput) {
+  await lockNoteOrder(db, userId);
   await ensureProfile(userId, db);
   const folderId = input.folderId ?? null;
   if (folderId) await ensureOwnedFolder(userId, folderId, db);
@@ -225,7 +227,7 @@ async function createNote(db: Prisma.TransactionClient, userId: string, input: C
 }
 
 export async function outlineCreateNote(userId: string, input: CreateNoteInput) {
-  const note = await prisma.$transaction((tx) => createNote(tx, userId, input));
+  const note = await prisma.$transaction((tx) => createNote(tx, userId, input), { isolationLevel: "ReadCommitted" });
   return serializeNote(note);
 }
 
