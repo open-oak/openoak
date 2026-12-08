@@ -315,7 +315,7 @@ export function Editor({
               value={note.title}
               onChange={(event) => onChange(note.id, { title: event.target.value })}
               onBlur={() => onFlush(note.id)}
-              className="w-full bg-transparent text-2xl font-bold leading-tight outline-none placeholder:text-muted-foreground lg:text-3xl"
+              className="w-full bg-transparent text-2xl font-bold leading-tight text-foreground outline-none placeholder:text-muted-foreground lg:text-3xl"
               placeholder="Untitled note"
               aria-label="Note title"
             />
@@ -354,7 +354,7 @@ export function Editor({
               value={note.title}
               onChange={(event) => onChange(note.id, { title: event.target.value })}
               onBlur={() => onFlush(note.id)}
-              className="min-w-0 flex-1 bg-transparent text-3xl font-bold leading-tight outline-none placeholder:text-muted-foreground"
+              className="min-w-0 flex-1 bg-transparent text-3xl font-bold leading-tight text-foreground outline-none placeholder:text-muted-foreground"
               placeholder="Untitled note"
               aria-label="Note title"
               enterKeyHint="done"

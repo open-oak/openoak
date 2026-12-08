@@ -27,12 +27,13 @@ function fakeTimers() {
   };
 }
 
-function setup({ save } = {}) {
+function setup({ save, canSend } = {}) {
   const clock = fakeTimers();
   const saved = [];
   const queue = createSaveQueue({
     delayMs: 650,
     timers: clock.timers,
+    canSend,
     save:
       save ??
       ((id, patch) => {
@@ -204,7 +205,7 @@ test("rejection retains each failed draft and merges later edits for retry", asy
   queue.queue("a", { title: "Updated" });
   queue.flushAll();
   assert.equal(calls.length, 2);
-  queue.retry("a");
+  queue.reconnect();
   assert.deepEqual(calls[2], { id: "a", patch: { title: "Updated", body: "Later text" } });
   await Promise.resolve();
   assert.equal(queue.failure("a"), undefined);
@@ -240,4 +241,22 @@ test("cancelAll clears everything without sending", () => {
   assert.deepEqual(queue.pendingIds(), []);
   clock.runAll();
   assert.deepEqual(saved, []);
+});
+
+
+test("offline sends wait for reconnect and existing conflicts stay blocked", () => {
+  let online = false;
+  const { queue, clock, saved } = setup({ canSend: () => online });
+  const conflict = { ok: false, conflict: true, current: { revision: 1 } };
+  queue.block("conflict", { body: "Conflicting text" }, conflict);
+  queue.queue("offline", { body: "Offline text" });
+  clock.runAll();
+  queue.flushAll();
+  assert.deepEqual(saved, []);
+  assert.equal(queue.isPending("offline"), true);
+
+  online = true;
+  queue.reconnect();
+  assert.deepEqual(saved, [{ id: "offline", patch: { body: "Offline text" } }]);
+  assert.equal(queue.failure("conflict").reason, conflict);
 });

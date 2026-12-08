@@ -34,6 +34,14 @@ npm run typecheck --workspace=@openoak/outline
 npm run lint --workspace=@openoak/outline -- --max-warnings=0
 ```
 
+The save-safety and offline draft integration tests need a production build,
+Playwright Chromium, and a disposable database in `OUTLINE_TEST_DATABASE_URL`.
+
+```sh
+npm run test:save-safety --workspace=@openoak/outline
+npm run test:offline-drafts --workspace=@openoak/outline
+```
+
 ## Project layout
 
 - `app/` — page, server actions, styles
@@ -47,26 +55,36 @@ npm run lint --workspace=@openoak/outline -- --max-warnings=0
 
 ## Saving
 
-Edits autosave after a short pause. Each note sends one save at a time.
-Later edits wait and merge into the next save. Hiding or closing the tab
-flushes queued saves. A failed save keeps the draft in this tab. Choose
-**Try again** to resend it.
+Edits autosave on a short delay. Each note sends one save at a time.
+Later edits wait and merge into the next request. The app tries to send pending
+edits when you hide or close the tab.
 
-If another tab or an MCP client saved first, the editor keeps your draft and
-shows a conflict. **Load latest** replaces the draft with the saved note.
-**Keep my version** saves your draft against the revision returned with the
-conflict. **Copy my text** copies your draft to the clipboard. Moving a note
-to Trash also checks the revision before saving its recovery snapshot.
+OpenOutline stores pending edits to existing notes in IndexedDB as you type.
+Once the server confirms a save, the app removes the edits it saved. A network
+failure leaves the draft on this device. When the browser reconnects, the
+editor retries pending saves. You can also choose **Try again** after a failed
+save. If local draft storage is unavailable, the editor shows a notice and
+holds unsaved edits in memory.
+
+You can edit an open note when you lose the connection. If you reload or
+close the editor while offline, reconnect and open the note again to recover
+the draft. Opening a note requires a connection and a valid session. If the
+server version changed, choose **Load latest** to discard the local draft,
+**Keep my version** to save it against the latest known revision, or **Copy my
+text** to copy it. Moving a note to Trash also checks the revision before
+saving its recovery snapshot. Creating a note requires a connection.
 
 The body can contain up to 80,000 characters, including Markdown formatting.
 If the body exceeds the limit, shorten your draft and choose **Try again**.
 
-Note order is sent as a complete list of IDs. The server rejects a partial
-list, since renumbering part of a collection can give notes the same position.
+Drafts belong to the account that made them. Signing out leaves those drafts
+on this device and hides them from other accounts. When someone next signs in
+and opens OpenOutline on this device, the app checks which stored draft
+accounts were deleted and removes their drafts. Clearing this site's browser
+data also removes drafts.
 
-The save-safety integration test uses a disposable PostgreSQL schema, a
-production build, and Playwright Chromium. Set `OUTLINE_TEST_DATABASE_URL`,
-then run `npm run test:save-safety --workspace=@openoak/outline`.
+Note order is sent as a complete list of IDs. The server rejects a partial list
+because renumbering part of a collection can give two notes the same position.
 
 ## AI connection edits
 
