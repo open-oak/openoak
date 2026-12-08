@@ -1,5 +1,6 @@
 "use client";
 
+import { buildVersion } from "../../../../shared/build-version";
 import { ChevronLeft, Download, LogOut, Upload } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -73,7 +74,7 @@ export function SettingsPanel({
             </SettingsSection>
 
             <SettingsSection title="About">
-              <ActionRow label="Version" trailing={<span className="version-pill">v1.0</span>} />
+              <ActionRow label="Version" trailing={<span className="version-pill">{buildVersion(process.env.NEXT_PUBLIC_APP_VERSION, process.env.NEXT_PUBLIC_BUILD_REVISION)}</span>} />
               {legalUrl && <ActionRow label="Terms & Privacy" sublabel="Legal information" chevron onClick={() => window.open(legalUrl, "_blank")} />}
               <ActionRow label="Software licenses" sublabel="Open source acknowledgements" chevron onClick={() => setView("licenses")} />
             </SettingsSection>

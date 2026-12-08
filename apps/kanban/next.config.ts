@@ -1,8 +1,11 @@
 import type { NextConfig } from "next";
+import packageJson from "./package.json";
 import { pwaHeaders } from "../../shared/pwa/headers";
 
 const nextConfig: NextConfig = {
   env: {
+    NEXT_PUBLIC_APP_VERSION: packageJson.version,
+    NEXT_PUBLIC_BUILD_REVISION: process.env.VERCEL_GIT_COMMIT_SHA || process.env.OPENOAK_GIT_SHA || "",
     NEXT_PUBLIC_LEGAL_URL:
       process.env.NEXT_PUBLIC_LEGAL_URL || "https://openoak.org/legal/",
   },
