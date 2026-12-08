@@ -25,6 +25,7 @@ const expectedTools = [
   "outline_append_to_note",
   "outline_insert_under_heading",
   "outline_set_checklist_item",
+  "outline_open_daily_note",
   "outline_create_note",
   "outline_update_note",
   "outline_delete_note",

@@ -139,3 +139,14 @@ is still current. For a stale edit, open **AI edits** in the app to recover
 the earlier body as a separate note. A note keeps earlier bodies for its last
 10 recorded AI edits that changed the text. Undo receipts do not use those slots.
 Permanent deletion removes the note's receipts and earlier bodies.
+
+### OpenOutline daily notes
+
+Call `outline_open_daily_note` with a local calendar date such as
+`{"date":"2026-12-08"}`. The client chooses the date for the user's time zone.
+The default call requires `openoak:read` and returns `not_found` if there is
+no note. Set `create: true` to find or create the note with
+`openoak:write`. A successful lookup returns `found` and the note, including
+its Markdown body and revision. The tool returns `trashed` if the date
+belongs to a note in Trash. Restore that note in OpenOutline or permanently
+delete it to free the date.
