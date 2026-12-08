@@ -47,17 +47,26 @@ npm run lint --workspace=@openoak/outline -- --max-warnings=0
 
 ## Saving
 
-Edits autosave on a short debounce, per note. Patches for the same note merge
-into one request; patches for different notes are independent, so deleting one
-note never discards another note's unsaved text. Hiding or closing the tab
-flushes anything still waiting.
+Edits autosave after a short pause. Each note sends one save at a time.
+Later edits wait and merge into the next save. Hiding or closing the tab
+flushes queued saves. A failed save keeps the draft in this tab. Choose
+**Try again** to resend it.
 
-Note order is sent as a complete list of ids — the server rejects a partial one,
-since renumbering part of a collection leaves two notes sharing a position.
-Reordering a note that is still being created is held until its real id arrives.
+If another tab or an MCP client saved first, the editor keeps your draft and
+shows a conflict. **Load latest** replaces the draft with the saved note.
+**Keep my version** saves your draft against the revision returned with the
+conflict. **Copy my text** copies your draft to the clipboard. Moving a note
+to Trash also checks the revision before saving its recovery snapshot.
 
-A failed save is reported in the editor with a retry, not just a tooltip, and
-the text stays queued until it succeeds.
+The body can contain up to 80,000 characters, including Markdown formatting.
+If the body exceeds the limit, shorten your draft and choose **Try again**.
+
+Note order is sent as a complete list of IDs. The server rejects a partial
+list, since renumbering part of a collection can give notes the same position.
+
+The save-safety integration test uses a disposable PostgreSQL schema, a
+production build, and Playwright Chromium. Set `OUTLINE_TEST_DATABASE_URL`,
+then run `npm run test:save-safety --workspace=@openoak/outline`.
 
 ## Large collections
 

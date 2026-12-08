@@ -28,6 +28,8 @@ import { cn } from "@/lib/utils";
 import { folderMoveRemainsVisible } from "@/lib/folder-view";
 import { folderNameKey } from "@/lib/folder-validation";
 import type { FolderItem, NoteItem, NotesPage, NotesSettings } from "@/lib/types";
+import { MAX_NOTE_BODY_LENGTH, NOTE_BODY_LIMIT_MESSAGE } from "@/lib/note-validation";
+import type { NoteSaveStatus } from "@/lib/note-save-queue";
 import { NotesPageCache, notesPageKey } from "@/lib/notes-page-cache";
 import { Background } from "./notes/background";
 import { ConfirmDeleteDialog } from "./notes/confirm-delete-dialog";
@@ -39,6 +41,7 @@ import { Editor, type NoteDownload } from "./notes/editor";
 import { MobileOverlay } from "./notes/mobile-overlay";
 import { MobileTopBar } from "./notes/mobile-top-bar";
 import { NotesSidebar } from "./notes/notes-sidebar";
+import { SaveConflictBanner } from "./notes/save-conflict-banner";
 import { SettingsMenu } from "./notes/settings-menu";
 import { useNoteSaving } from "./notes/use-note-saving";
 
@@ -129,8 +132,11 @@ export function NotesApp({
   const mainShellRef = useRef<HTMLDivElement>(null);
   const editorPanelRef = useRef<HTMLElement>(null);
   const floatingActionsRef = useRef<HTMLDivElement>(null);
-  // Kept so a failed save can be retried instead of silently losing the text.
-  const failedSaveRef = useRef<{ id: string; patch: SavePatch } | null>(null);
+  const draftsRef = useRef(new Map<string, NoteItem>());
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const deletingRef = useRef<string | null>(null);
+  const [noteSaveStatuses, setNoteSaveStatuses] = useState(() => new Map<string, NoteSaveStatus>());
+  const [editorLoad, setEditorLoad] = useState(0);
 
   useEffect(() => {
     notesRef.current = notes;
@@ -344,6 +350,11 @@ export function NotesApp({
     if (activeNote?.id === selectedId && activeNote.body !== null) return;
 
     const request = ++noteRequestRef.current;
+    const draft = draftsRef.current.get(selectedId);
+    if (draft) {
+      setActiveNote(draft);
+      return;
+    }
     void getNote(selectedId)
       .then((result) => {
         if (request !== noteRequestRef.current) return;
@@ -365,10 +376,13 @@ export function NotesApp({
   }, [activeNote?.body, activeNote?.id, selectedId]);
 
   const handleSelectNote = useCallback((id: string) => {
+    if (id !== selectedId) noteRequestRef.current++;
     setNoteErrorId(null);
+    setSaveState("saved");
+    setMessage(null);
     setActiveNote((current) => (current?.id === id ? current : null));
     setSelectedId(id);
-  }, []);
+  }, [selectedId]);
 
   const showNextPage = useCallback(() => {
     if (!nextCursor || listLoading) return;
@@ -381,103 +395,101 @@ export function NotesApp({
     void fetchNotesPage(pageCursors[previousIndex], previousIndex, query, selectedFolderId);
   }, [fetchNotesPage, listLoading, pageCursors, pageIndex, query, selectedFolderId]);
 
-  const persistNotePatch = useCallback(
-    async (id: string, patch: SavePatch) => {
-      setSaveState("saving");
-      const result = await pageCache.mutate(() => updateNote({ id, ...patch }));
+  const persistNotePatch = useCallback(async (id: string, patch: SavePatch) => {
+    const draft = draftsRef.current.get(id);
+    if (!draft) return;
+    if (patch.body !== undefined && patch.body.length > MAX_NOTE_BODY_LENGTH) {
+      return { ok: false, error: NOTE_BODY_LIMIT_MESSAGE } as const;
+    }
+    const result = await pageCache.mutate(() => updateNote({ id, baseRevision: draft.revision, ...patch }));
+    if (!result.ok) return result;
+
+    const local = draftsRef.current.get(id);
+    const merged = local ? mergeServerNote(local, result.data, patch) : result.data;
+    draftsRef.current.set(id, merged);
+    if (activeNoteRef.current?.id === id) {
+      activeNoteRef.current = mergeServerNote(activeNoteRef.current, result.data, patch);
+    }
+    setActiveNote((current) => current?.id === id ? mergeServerNote(current, result.data, patch) : current);
+    setNotes((current) => current.map((note) => note.id === id
+      ? {
+          ...mergeServerNote(note, result.data, patch),
+          excerpt: merged.excerpt,
+        }
+      : note));
+  }, [pageCache]);
+
+  const noteSavingChanged = useCallback((id: string, status: NoteSaveStatus | undefined) => {
+    if (!status) draftsRef.current.delete(id);
+    setNoteSaveStatuses((current) => {
+      const next = new Map(current);
+      if (status) next.set(id, status);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
+  const saveQueue = useNoteSaving(persistNotePatch, noteSavingChanged);
+
+  const selectedSave = selectedId ? noteSaveStatuses.get(selectedId) : undefined;
+  const saveFailure = selectedSave?.kind === "failed" ? selectedSave.reason : undefined;
+  const noteSaveState = saveFailure ? "error"
+    : selectedSave?.kind === "saving" || (deletingId && deletingId === selectedId) ? "saving"
+    : saveState;
+
+  const patchNote = useCallback((id: string, patch: SavePatch) => {
+    if (deletingRef.current === id) return;
+    const active = activeNoteRef.current;
+    const local = draftsRef.current.get(id) ?? (active?.id === id ? active : null);
+    if (!local) return;
+    const next = {
+      ...local,
+      ...patch,
+      ...(patch.body !== undefined ? { excerpt: excerptFromNoteBody(patch.body) } : {}),
+    };
+    draftsRef.current.set(id, next);
+    pageCache.invalidate();
+    setSaveState("saved");
+    setMessage(null);
+    setActiveNote((current) => current?.id === id ? {
+      ...current,
+      ...patch,
+      excerpt: next.excerpt,
+    } : current);
+    setNotes((current) => current.map((note) => note.id === id ? { ...note, ...patch, body: null, excerpt: next.excerpt } : note));
+    saveQueue.queue(id, patch);
+  }, [pageCache, saveQueue]);
+
+  async function loadLatestNote(id: string) {
+    const failure = saveQueue.failure(id)?.reason;
+    const draft = draftsRef.current.get(id);
+    const request = ++noteRequestRef.current;
+    try {
+      const result = await getNote(id);
+      if (request !== noteRequestRef.current || activeNoteRef.current?.id !== id
+        || saveQueue.failure(id)?.reason !== failure || draftsRef.current.get(id) !== draft) return;
       if (!result.ok) {
-        failedSaveRef.current = { id, patch };
-        setError(result.error);
+        setMessage(result.error);
         return;
       }
-
-      failedSaveRef.current = null;
-
-      setActiveNote((current) =>
-        current?.id === id ? mergeServerNote(current, result.data, patch) : current,
-      );
-      setNotes((current) =>
-        current.map((note) =>
-          note.id === id
-            ? {
-                ...note,
-                title: result.data.title,
-                excerpt: result.data.excerpt,
-                color: result.data.color,
-                sortOrder: result.data.sortOrder,
-                updatedAt: result.data.updatedAt,
-              }
-            : note,
-        ),
-      );
-      setSaveState("saved");
-      setMessage(null);
-    },
-    [pageCache, setError]
-  );
-
-  const { queuePatch, flushNote, cancelNote } = useNoteSaving({ save: persistNotePatch });
-
-  const retryFailedSave = useCallback(() => {
-    const failed = failedSaveRef.current;
-    if (!failed) {
-      setSaveState("saved");
-      setMessage(null);
-      return;
-    }
-    // The note may have been deleted since the failure.
-    if (
-      activeNoteRef.current?.id !== failed.id &&
-      !notesRef.current.some((note) => note.id === failed.id)
-    ) {
-      failedSaveRef.current = null;
-      setSaveState("saved");
-      setMessage(null);
-      return;
-    }
-    startTransition(() => {
-      void persistNotePatch(failed.id, failed.patch);
-    });
-  }, [persistNotePatch, startTransition]);
-
-  const queueNoteSave = useCallback(
-    (id: string, patch: SavePatch) => {
-      setSaveState("saving");
-      queuePatch(id, patch);
-    },
-    [queuePatch]
-  );
-
-  const patchNote = useCallback(
-    (id: string, patch: SavePatch) => {
+      saveQueue.cancel(id);
       pageCache.invalidate();
-      setActiveNote((current) =>
-        current?.id === id
-          ? {
-              ...current,
-              ...patch,
-              ...(patch.body !== undefined ? { excerpt: excerptFromNoteBody(patch.body) } : {}),
-              updatedAt: new Date().toISOString(),
-            }
-          : current,
-      );
-      setNotes((current) =>
-        current.map((note) =>
-          note.id === id
-            ? {
-                ...note,
-                ...(patch.title !== undefined ? { title: patch.title } : {}),
-                ...(patch.body !== undefined ? { excerpt: excerptFromNoteBody(patch.body) } : {}),
-                ...(patch.color !== undefined ? { color: patch.color } : {}),
-                updatedAt: new Date().toISOString(),
-              }
-            : note
-        )
-      );
-      queueNoteSave(id, patch);
-    },
-    [pageCache, queueNoteSave]
-  );
+      setActiveNote(result.data);
+      setEditorLoad((version) => version + 1);
+      setSaveState("saved");
+      setMessage(null);
+      void fetchNotesPage(pageCursors[pageIndex], pageIndex, query, selectedFolderId);
+    } catch {
+      if (request === noteRequestRef.current) setMessage("Could not load the latest version. Try again.");
+    }
+  }
+
+  function keepMyVersion(id: string) {
+    const failure = saveQueue.failure(id)?.reason;
+    const draft = draftsRef.current.get(id);
+    if (!failure?.conflict || !draft) return;
+    draftsRef.current.set(id, { ...draft, revision: failure.current.revision });
+    saveQueue.retry(id, { title: draft.title, body: draft.body ?? "" });
+  }
 
   const persistOrder = useCallback(
     (ordered: NoteItem[]) => {
@@ -593,54 +605,52 @@ export function NotesApp({
     })();
   }, [adjustFolderCount, pageCache, pageSize, query, selectedFolderId, setError, settings.accentColor]);
 
-  const handleDelete = useCallback(
-    (note: NoteItem) => {
-      // Include the latest local text in the recovery snapshot before canceling
-      // its save timer. Other notes keep their queued edits.
-      const latest = activeNoteRef.current?.id === note.id ? activeNoteRef.current : note;
-      const draft = typeof latest.body === "string" ? { title: latest.title, body: latest.body } : undefined;
-      cancelNote(note.id);
-      const previous = notesRef.current;
-      const next = previous.filter((item) => item.id !== note.id);
-      setDeleteTarget(null);
-      setNotes(next);
-      setActiveNote(null);
-      setSelectedId(next[0]?.id ?? null);
-      setTotalCount((current) => Math.max(0, current - 1));
-      setAllNotesCount((current) => Math.max(0, current - 1));
-      adjustFolderCount(note.folderId, -1);
-      setSaveState("saving");
-
-      startTransition(async () => {
-        const result = await pageCache.mutate(() => deleteNote(note.id, draft));
-        if (!result.ok) {
-          setNotes(previous);
-          setActiveNote(note);
-          setSelectedId(note.id);
-          setTotalCount((current) => current + 1);
-          setAllNotesCount((current) => current + 1);
-          adjustFolderCount(note.folderId, 1);
+  const handleDelete = useCallback(async (note: NoteItem) => {
+    if (deletingRef.current) return;
+    deletingRef.current = note.id;
+    setDeletingId(note.id);
+    setDeleteTarget(null);
+    const settled = saveQueue.pause(note.id);
+    try {
+      if (settled) await settled;
+      const active = activeNoteRef.current;
+      const local = draftsRef.current.get(note.id);
+      const latest = local ?? (active?.id === note.id ? active : note);
+      const draft = typeof local?.body === "string" ? { title: local.title, body: local.body } : undefined;
+      if (draft && draft.body.length > MAX_NOTE_BODY_LENGTH) {
+        saveQueue.block(note.id, draft, { ok: false, error: NOTE_BODY_LIMIT_MESSAGE });
+        return;
+      }
+      const result = await pageCache.mutate(() => deleteNote({ id: note.id, baseRevision: latest.revision, draft }));
+      if (!result.ok) {
+        if (result.conflict) {
+          draftsRef.current.set(note.id, latest);
+          saveQueue.block(note.id, {}, result);
+        } else {
           setError(result.error);
-          return;
         }
-        setSaveState("saved");
-        setMessage(null);
-        void fetchNotesPage(pageCursors[pageIndex], pageIndex, query, selectedFolderId);
-      });
-    },
-    [
-      cancelNote,
-      pageCache,
-      adjustFolderCount,
-      fetchNotesPage,
-      pageCursors,
-      pageIndex,
-      query,
-      selectedFolderId,
-      setError,
-      startTransition,
-    ]
-  );
+        return;
+      }
+
+      saveQueue.cancel(note.id);
+      const next = notesRef.current.filter((item) => item.id !== note.id);
+      setNotes((current) => current.filter((item) => item.id !== note.id));
+      setActiveNote((current) => current?.id === note.id ? null : current);
+      setSelectedId((id) => id === note.id ? next[0]?.id ?? null : id);
+      setTotalCount((count) => Math.max(0, count - 1));
+      setAllNotesCount((count) => Math.max(0, count - 1));
+      adjustFolderCount(note.folderId, -1);
+      setSaveState("saved");
+      setMessage(null);
+      void fetchNotesPage(pageCursors[pageIndex], pageIndex, query, selectedFolderId);
+    } catch {
+      setError("Could not delete note. Check your connection and try again.");
+    } finally {
+      deletingRef.current = null;
+      setDeletingId(null);
+      saveQueue.resume(note.id);
+    }
+  }, [adjustFolderCount, fetchNotesPage, pageCache, pageCursors, pageIndex, query, saveQueue, selectedFolderId, setError]);
 
   const moveNote = useCallback(
     (id: string, direction: -1 | 1) => {
@@ -845,6 +855,7 @@ export function NotesApp({
 
         <section
           ref={editorPanelRef}
+          inert={Boolean(deletingId && deletingId === selectedId)}
           className={cn(
             "animate-surface-in flex min-h-0 w-full max-w-4xl justify-self-center flex-col overflow-hidden",
             !selectedFolderIsEmpty && "notes-panel notes-editor-panel",
@@ -854,25 +865,39 @@ export function NotesApp({
             selectedNote={selectedNote}
             onDownload={noteLoading ? undefined : downloadNote}
             folders={folders}
-            saveState={saveState}
+            saveState={noteSaveState}
             onOpenSidebar={() => { rememberOverlayTrigger(); setMobileSidebarOpen(true); }}
             onOpenAppearance={handleOpenAppearance}
             onMoveToFolder={handleMoveNoteToFolder}
           />
+          {selectedNote && saveFailure?.conflict && (
+            <SaveConflictBanner
+              key={selectedNote.id}
+              title={selectedNote.title}
+              body={selectedNote.body ?? ""}
+              loadError={message}
+              onLoad={() => { void loadLatestNote(selectedNote.id); }}
+              onKeep={() => keepMyVersion(selectedNote.id)}
+            />
+          )}
           <Editor
             downloadRef={downloadRef}
-            key={selectedNote?.id ?? "empty"}
+            key={`${selectedNote?.id ?? "empty"}-${editorLoad}`}
             note={selectedNote}
             loading={noteLoading}
-            saveState={saveState}
-            message={message}
+            saveState={noteSaveState}
+            message={saveFailure && !saveFailure.conflict ? saveFailure.error : message}
             autoFocusTitleFor={autoFocusTitleFor}
             onChange={patchNote}
-            onFlush={flushNote}
+            onFlush={saveQueue.flush}
             onCreate={handleCreateNote}
             createFolderName={folders.find((folder) => folder.id === selectedFolderId)?.name}
             onDeleteRequest={(note) => { rememberOverlayTrigger(); setDeleteTarget(note); }}
-            onRetry={retryFailedSave}
+            onRetry={saveFailure?.conflict ? undefined : () => {
+              if (selectedId) saveQueue.retry(selectedId);
+              setSaveState("saved");
+              setMessage(null);
+            }}
             onTitleFocused={() => setAutoFocusTitleFor(null)}
             onOpenAppearance={handleOpenAppearance}
             folders={folders}
@@ -887,7 +912,7 @@ export function NotesApp({
           className={cn("absolute right-4 top-4 z-20 hidden md:block", actionsInside && "invisible")}
         >
           <DesktopNoteActions
-            saveState={saveState}
+            saveState={noteSaveState}
             showSaveStatus={Boolean(selectedNote)}
             note={selectedNote}
             onDownload={noteLoading ? undefined : downloadNote}
@@ -976,7 +1001,7 @@ export function NotesApp({
         <ConfirmDeleteDialog
           note={deleteTarget}
           onCancel={() => { setDeleteTarget(null); restoreOverlayTrigger(); }}
-          onConfirm={() => { handleDelete(deleteTarget); restoreOverlayTrigger(); }}
+          onConfirm={async () => { await handleDelete(deleteTarget); restoreOverlayTrigger(); }}
         />
       )}
 

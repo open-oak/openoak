@@ -10,7 +10,8 @@ import { PrismaClient as AccountClient } from "../apps/account/generated/prisma/
 import { PrismaClient as KanbanClient } from "../apps/kanban/generated/kanban/client.ts";
 import { postgresConnectionConfig } from "../apps/account/lib/postgres-connection.ts";
 import { moveTaskToTrash, restoreTrashedTask } from "../apps/todo/lib/task-recovery.ts";
-import { moveNoteToTrash, restoreTrashedNote } from "../apps/outline/lib/note-recovery.ts";
+import { writeNote } from "../apps/outline/lib/note-write.ts";
+import { restoreTrashedNote } from "../apps/outline/lib/note-recovery.ts";
 import { installSuiteAccountLinks, deleteSuiteAccountData } from "../apps/account/lib/account-deletion.ts";
 import { accountTokenIsRevoked } from "../apps/mcp/lib/account-token-state.ts";
 
@@ -19,7 +20,9 @@ const base = new URL(process.env.SUITE_TEST_DATABASE_URL);
 base.searchParams.delete("schema");
 const connection = postgresConnectionConfig(base.toString());
 const admin = new pg.Pool(connection);
-const schemas = Object.fromEntries(["account", "todo", "outline", "kanban"].map((app) => [app, `recovery_${randomUUID().replaceAll("-", "")}_${app}`]));
+const schemaPrefix = process.env.SUITE_TEST_SCHEMA_PREFIX ?? "recovery";
+if (!/^[a-z][a-z0-9_]{0,20}$/.test(schemaPrefix)) throw new Error("Invalid suite test schema prefix.");
+const schemas = Object.fromEntries(["account", "todo", "outline", "kanban"].map((app) => [app, `${schemaPrefix}_${randomUUID().replaceAll("-", "")}_${app}`]));
 const clients = [];
 const created = [];
 const command = promisify(execFile);
@@ -89,14 +92,14 @@ try {
 
   await outline.folder.create({ data: { id: "folder", name: "Folder", nameKey: "folder", ownerId: "owner" } });
   await outline.note.create({ data: { id: "note", title: "Note", body: "# Preserve markdown", ownerId: "owner", folderId: "folder" } });
-  assert.equal(await outline.$transaction((tx) => moveNoteToTrash(tx, "outsider", "note")), false);
-  await outline.$transaction((tx) => moveNoteToTrash(tx, "owner", "note"));
+  assert.equal((await outline.$transaction((tx) => writeNote(tx, { ownerId: "outsider", id: "note", expected: { revision: 0 }, trash: true }))).ok, false);
+  await outline.$transaction((tx) => writeNote(tx, { ownerId: "owner", id: "note", expected: { revision: 0 }, trash: true }));
   const noteTrash = await outline.noteTrash.findUniqueOrThrow({ where: { noteId: "note" } });
   await assert.rejects(outline.$transaction((tx) => restoreTrashedNote(tx, "outsider", noteTrash.id)), /unavailable/);
   await outline.folder.delete({ where: { id: "folder" } });
   const note = await outline.$transaction((tx) => restoreTrashedNote(tx, "owner", noteTrash.id));
   assert.equal(note.folderId, null); assert.equal(note.body, "# Preserve markdown");
-  await outline.$transaction((tx) => moveNoteToTrash(tx, "owner", "note"));
+  await outline.$transaction((tx) => writeNote(tx, { ownerId: "owner", id: "note", expected: { revision: note.revision }, trash: true }));
   await outline.note.create({ data: { id: "other-note", title: "Other person's note", body: "Keep", ownerId: "editor" } });
   console.log("Passed note ownership, folder deletion and exact body recovery checks.");
   await todo.task.create({ data: { id: "other-recovery", title: "Other owner's recovery", listId: "other-list", createdById: "editor", personalStates: { create: [{ userId: "owner", isMyDay: true }, { userId: "editor", isImportant: true }] } } });

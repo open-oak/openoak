@@ -150,14 +150,83 @@ test("isBusy covers both queued and in-flight saves", async () => {
   assert.equal(queue.isBusy(), false);
 });
 
-test("a failing save does not stall the queue", async () => {
-  const { queue } = setup({ save: () => Promise.reject(new Error("offline")) });
+test("later patches merge while the current save is in flight", async () => {
+  let release;
+  const blocked = new Promise((resolve) => { release = resolve; });
+  const calls = [];
+  const { queue, clock } = setup({ save: (id, patch) => {
+    calls.push({ id, patch });
+    if (calls.length === 1) return blocked;
+  } });
 
-  queue.queue("a", { title: "A" });
+  queue.queue("a", { title: "First" });
   queue.flush("a");
-  await Promise.resolve();
-  await Promise.resolve();
+  queue.queue("a", { title: "Second" });
+  clock.runAll();
+  queue.queue("a", { body: "Waiting text" });
+  queue.flush("a");
+  queue.queue("b", { title: "Another note" });
+  queue.flushAll();
+  assert.deepEqual(calls, [
+    { id: "a", patch: { title: "First" } },
+    { id: "b", patch: { title: "Another note" } },
+  ]);
+  assert.equal(queue.isBusy(), true);
 
+  release();
+  await blocked;
+  await Promise.resolve();
+  assert.deepEqual(calls[2], { id: "a", patch: { title: "Second", body: "Waiting text" } });
+  assert.equal(queue.isBusy(), false);
+});
+
+test("rejection retains each failed draft and merges later edits for retry", async () => {
+  let reject;
+  const blocked = new Promise((_, loseConnection) => { reject = loseConnection; });
+  const calls = [];
+  const { queue } = setup({ save: (id, patch) => {
+    calls.push({ id, patch });
+    if (calls.length === 1) return blocked;
+    if (id === "b") return { ok: false, error: "Validation failed" };
+  } });
+
+  queue.queue("a", { title: "Original", body: "Original text" });
+  queue.flush("a");
+  queue.queue("a", { body: "Later text" });
+  queue.queue("b", { title: "Independent draft" });
+  queue.flushAll();
+  reject(new Error("offline"));
+  await blocked.catch(() => {});
+  assert.deepEqual(queue.failure("a").patch, { title: "Original", body: "Later text" });
+  assert.equal(queue.failure("b").reason.error, "Validation failed");
+  assert.equal(queue.isBusy(), true);
+
+  queue.queue("a", { title: "Updated" });
+  queue.flushAll();
+  assert.equal(calls.length, 2);
+  queue.retry("a");
+  assert.deepEqual(calls[2], { id: "a", patch: { title: "Updated", body: "Later text" } });
+  await Promise.resolve();
+  assert.equal(queue.failure("a"), undefined);
+  assert.ok(queue.failure("b"));
+});
+
+test("Trash can wait for an in-flight save without sending the remaining draft", async () => {
+  let release;
+  const blocked = new Promise((resolve) => { release = resolve; });
+  const sent = [];
+  const { queue } = setup({ save: (id, patch) => { sent.push({ id, patch }); return blocked; } });
+  queue.queue("a", { title: "First" });
+  queue.flush("a");
+  queue.queue("a", { body: "Keep for Trash" });
+  const settled = queue.pause("a");
+  queue.flushAll();
+  release();
+  await settled;
+  assert.equal(sent.length, 1);
+  assert.equal(queue.isPending("a"), true);
+  queue.cancel("a");
+  queue.resume("a");
   assert.equal(queue.isBusy(), false);
 });
 

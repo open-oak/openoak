@@ -99,6 +99,7 @@ model Note {
   body      String       @default("")
   color     String       @default("default")
   sortOrder Int          @default(0)
+  revision  Int          @default(0)
   ownerId   String
   folderId  String?
   createdAt DateTime     @default(now())
@@ -118,6 +119,7 @@ model NoteTrash {
   body      String
   color     String
   sortOrder Int
+  revision  Int          @default(0)
   ownerId   String
   folderId  String?
   createdAt DateTime

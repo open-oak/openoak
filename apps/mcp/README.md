@@ -8,16 +8,29 @@ https://mcp.openoak.org
 
 Use that exact URL in MCP clients. There is intentionally no `/mcp` alias. Health checks use `/health`, and OAuth protected-resource discovery uses `/.well-known/oauth-protected-resource`.
 
-The service requires OAuth authorization code + PKCE. Request `openoak:read` for read/search tools and `openoak:write` for mutations. Existing-record mutations must use the `updatedAt` or Kanban `revision` returned by the latest read; conflicts are returned without overwriting newer data.
+The service requires OAuth authorization code + PKCE. Request `openoak:read` for read/search tools and `openoak:write` for mutations. Existing-record mutations must use the `updatedAt` or product `revision` returned by the latest read; conflicts are returned without overwriting newer data.
 
 See [Self-hosting](../../docs/SELF_HOSTING.md#mcp) for the browser suite
 and the current scope of self-host support.
+
+## Outline note writes
+
+Read a note with `outline_get_note`. Pass its `revision` to
+`outline_update_note` or `outline_delete_note`. Clients can still pass
+`expectedUpdatedAt`. If a client passes both values, both must match.
+Create, update and successful Trash results return a revision.
+
+A stale write returns a conflict with the current revision, title, body and
+timestamp in `error.details.current`. Read the latest note and reconcile the
+changes before retrying. Bodies above 80,000 characters return a validation
+error.
 
 ## Deployment gates
 
 Set the variables in `.env.example`, deploy Account with its additive OAuth
 migration first, and then deploy this workspace as its own Vercel project with
-the project root set to `apps/mcp`.
+the project root set to `apps/mcp`. Apply the Outline note revision migration
+before deploying the new Outline and MCP code.
 
 Remote PostgreSQL URLs use certificate and hostname verification by default.
 Set `POSTGRES_SSL_CA` only when the account database uses a private CA;

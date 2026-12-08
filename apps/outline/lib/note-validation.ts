@@ -7,6 +7,19 @@ export function cleanNoteTitle(title: string) {
   return trimmed || "Untitled note";
 }
 
-export function cleanNoteBody(body: string) {
-  return body.slice(0, MAX_NOTE_BODY_LENGTH);
+export const NOTE_BODY_LIMIT_MESSAGE = "A note body has an 80,000 character limit.";
+
+export class NoteBodyLimitError extends Error {
+  constructor() {
+    super(NOTE_BODY_LIMIT_MESSAGE);
+  }
+}
+
+export function checkNoteBody(body: string) {
+  if (body.length > MAX_NOTE_BODY_LENGTH) throw new NoteBodyLimitError();
+  return body;
+}
+
+export function isNoteRevision(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 2_147_483_647;
 }

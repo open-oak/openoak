@@ -36,6 +36,7 @@ import {
   noteBodyToEditorContent,
 } from "@/lib/note-markdown";
 import { formatNoteMarkdown, noteDownloadFilename, noteToOpml } from "@/lib/note-portability";
+import { MAX_NOTE_BODY_LENGTH } from "@/lib/note-validation";
 import type { FolderItem, NoteItem } from "@/lib/types";
 import { DesktopNoteActions } from "./desktop-note-actions";
 
@@ -72,7 +73,7 @@ export function Editor({
   onCreate: () => void;
   createFolderName?: string;
   onDeleteRequest: (note: NoteItem) => void;
-  onRetry: () => void;
+  onRetry?: () => void;
   onTitleFocused: () => void;
   onOpenAppearance: (anchor: { top: number; right: number } | null) => void;
   folders: FolderItem[];
@@ -130,7 +131,7 @@ export function Editor({
         bodyUpdateTimerRef.current = window.setTimeout(() => commitPendingBody(editor), 120);
       },
       onBlur: ({ editor }) => {
-        commitPendingBody(editor);
+        if (pendingBodyEditorRef.current) commitPendingBody(editor);
         const currentNote = activeNoteRef.current;
         if (currentNote) onFlushRef.current(currentNote.id);
       },
@@ -277,7 +278,7 @@ export function Editor({
         {copyMessage}
       </p>
 
-      {saveState === "error" && (
+      {saveState === "error" && onRetry && (
         <div
           role="alert"
           className="flex flex-wrap items-center gap-3 border-b border-red-500/25 bg-red-500/10 px-5 py-3 text-sm text-red-700 dark:text-red-200"
@@ -407,7 +408,12 @@ export function EditorFooter({ note, onDeleteRequest }: { note: NoteItem; onDele
     <footer className="-mx-4 mt-8 border-t border-border/60 px-4 pt-4 md:-mx-8 md:px-8 md:pt-3">
       <div className="grid grid-cols-2 items-center gap-x-3 gap-y-4 text-xs sm:grid-cols-[repeat(4,minmax(0,1fr))_2.75rem] sm:gap-1 sm:whitespace-nowrap sm:text-[13px] md:grid-cols-[repeat(4,minmax(0,1fr))_2rem]">
         <Stat label="Words" value={String(words)} />
-        <Stat label="Characters" value={String(plainText.length)} />
+        <div>
+          <Stat label="Characters" value={String(plainText.length)} />
+          {body.length >= MAX_NOTE_BODY_LENGTH * 0.9 && (
+            <p className="text-center text-xs text-muted-foreground">80,000 character limit</p>
+          )}
+        </div>
         <Stat label="Created" value={formatDate(note.createdAt)} />
         <Stat label="Updated" value={formatDate(note.updatedAt)} />
         <button

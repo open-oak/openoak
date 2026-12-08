@@ -33,5 +33,5 @@ test("Outline restores focus for every close path with a mobile-navigation fallb
   assert.match(app, /onClose=\{\(\) => \{ setSettingsOpen\(false\); restoreOverlayTrigger\(\); \}\}/);
   assert.match(app, /if \(!open\) restoreOverlayTrigger\(\)/);
   assert.match(app, /onCancel=\{\(\) => \{ setDeleteTarget\(null\); restoreOverlayTrigger\(\); \}\}/);
-  assert.match(app, /onConfirm=\{\(\) => \{ handleDelete\(deleteTarget\); restoreOverlayTrigger\(\); \}\}/);
+  assert.match(app, /onConfirm=\{async \(\) => \{ await handleDelete\(deleteTarget\); restoreOverlayTrigger\(\); \}\}/);
 });

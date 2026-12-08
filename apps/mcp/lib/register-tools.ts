@@ -56,6 +56,13 @@ const createFolderId = id.nullable().optional().describe("Folder ID, or null/omi
 const updateFolderId = id.nullable().optional().describe("Folder ID to move the note, null to unfile it, or omitted to leave its folder unchanged.");
 const limit = z.number().int().min(1).max(50).default(20).describe("Page size; defaults to 20 and never exceeds 50.");
 const expectedUpdatedAt = z.string().datetime({ offset: true }).describe("Exact updatedAt value returned by the last read.");
+const noteRevision = z.number().int().min(0).max(2_147_483_647);
+const outlineNoteVersion = {
+  revision: noteRevision.optional().describe("Exact revision returned by the last note read."),
+  expectedUpdatedAt: expectedUpdatedAt.optional(),
+};
+const outlineNoteBody = z.string().describe("Markdown body, up to 80,000 characters.").optional();
+
 const expectedRevision = z.number().int().nonnegative().describe("Exact Kanban document revision returned by the last read.");
 const nullableText = (maximum: number) => z.string().max(maximum).nullable();
 const isoTimestamp = z.string().datetime({ offset: true });
@@ -71,6 +78,7 @@ const folderSummary = z.object({
 const noteFolder = z.object({ id, name: z.string() }).strict().nullable();
 const noteSummary = z.object({
   id,
+  revision: noteRevision,
   title: z.string(),
   excerpt: z.string().max(240),
   color: z.string(),
@@ -215,9 +223,9 @@ export const OPENOAK_OUTPUT_SCHEMAS = {
   outline_delete_folder: deletion.extend({ movedNoteCount: z.number().int().nonnegative() }).strict(),
   outline_list_notes: z.object({ items: z.array(noteSummary), ...nextPage }).strict(),
   outline_get_note: noteDetail,
-  outline_create_note: compactEntityWrite,
-  outline_update_note: compactEntityWrite,
-  outline_delete_note: deletion,
+  outline_create_note: compactEntityWrite.extend({ revision: noteRevision }).strict(),
+  outline_update_note: compactEntityWrite.extend({ revision: noteRevision }).strict(),
+  outline_delete_note: deletion.extend({ revision: noteRevision.optional() }).strict(),
   kanban_v2_list_boards: kanbanV2ReadSchemas.boards.output,
   kanban_v2_list_lists: kanbanV2ReadSchemas.lists.output,
   kanban_v2_list_cards: kanbanV2ReadSchemas.cards.output,
@@ -324,6 +332,10 @@ function fairMerge<T>(groups: T[][], maximum: number) {
     if (!added) break;
   }
   return result;
+}
+
+function compactOutlineNoteMutation(result: { id: string; updatedAt: string; revision: number; url: string }) {
+  return { ...compactEntityMutation(result), revision: result.revision };
 }
 
 function compactEntityMutation(result: { id: string; updatedAt: string; url: string }) {
@@ -471,7 +483,7 @@ const tools = [
   defineTool(
     "outline_get_note",
     "Get Outline note",
-    "Get one owned Outline note, including its complete canonical Markdown body and concurrency timestamp.",
+    "Get one owned Outline note, including its complete canonical Markdown body and revision and timestamp.",
     z.object({ id }).strict(),
     "read",
     (userId, input) => outlineGetNote(userId, input.id as string),
@@ -483,35 +495,35 @@ const tools = [
     "Create an Outline note. The body is stored as unprefixed canonical Markdown.",
     z.object({
       title: z.string().max(160).optional(),
-      body: z.string().max(80_000).optional(),
+      body: outlineNoteBody,
       color: z.enum(["default", "green", "blue", "purple", "coral", "gold"]).optional(),
       folderId: createFolderId,
     }).strict(),
     "create",
-    async (userId, input) => compactEntityMutation(await outlineCreateNote(userId, input)),
+    async (userId, input) => compactOutlineNoteMutation(await outlineCreateNote(userId, input)),
     (result) => `Created note ${String(result.id)}.`,
   ),
   defineTool(
     "outline_update_note",
     "Update Outline note",
-    "Update fields on an owned Outline note. Requires expectedUpdatedAt and returns a conflict instead of overwriting a newer edit.",
+    "Update fields on an owned Outline note. Requires revision or expectedUpdatedAt and returns a conflict instead of overwriting a newer edit.",
     z.object({
       id,
-      expectedUpdatedAt,
+      ...outlineNoteVersion,
       title: z.string().max(160).optional(),
-      body: z.string().max(80_000).optional(),
+      body: outlineNoteBody,
       color: z.enum(["default", "green", "blue", "purple", "coral", "gold"]).optional(),
       folderId: updateFolderId,
     }).strict(),
     "update",
-    async (userId, input) => compactEntityMutation(await outlineUpdateNote(userId, input as Parameters<typeof outlineUpdateNote>[1])),
+    async (userId, input) => compactOutlineNoteMutation(await outlineUpdateNote(userId, input as Parameters<typeof outlineUpdateNote>[1])),
     (result) => `Updated note ${String(result.id)}.`,
   ),
   defineTool(
     "outline_delete_note",
     "Move Outline note to Trash",
-    "Move an owned Outline note to Trash. Requires expectedUpdatedAt; repeating a completed move to Trash is safe.",
-    z.object({ id, expectedUpdatedAt }).strict(),
+    "Move an owned Outline note to Trash. Requires revision or expectedUpdatedAt. Repeating a completed move to Trash is safe.",
+    z.object({ id, ...outlineNoteVersion }).strict(),
     "destructive",
     (userId, input) => outlineDeleteNote(userId, input as Parameters<typeof outlineDeleteNote>[1]),
     (result) => result.alreadyAbsent ? "The note was already absent." : `Moved note ${String(result.id)} to Trash.`,
