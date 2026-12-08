@@ -228,3 +228,15 @@ test uses a production build and Playwright Chromium.
 npm run test:note-link-index --workspace=@openoak/outline
 npm run test:note-link-picker --workspace=@openoak/outline
 ```
+
+## Heading sections
+
+Use the minus or plus button beside a heading to fold or unfold its section.
+A section ends at the next heading of the same or higher level. Use
+`Ctrl/Cmd+.` at the caret to toggle a section. **Note options** has
+**Collapse all** and **Expand all**.
+
+The browser remembers folds for each note on this device. Moving the caret into
+folded text or searching for matching text in the notes sidebar reveals that
+text. `Ctrl/Cmd+F` expands sections before opening the browser's Find bar.
+Saving, copying a note, and exporting use its full content.
