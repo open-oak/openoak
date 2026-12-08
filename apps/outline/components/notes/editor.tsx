@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore, type Ref } from "react";
-import type { Editor as TiptapEditor } from "@tiptap/core";
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent, type Ref } from "react";
+import { Extension, type Editor as TiptapEditor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import Placeholder from "@tiptap/extension-placeholder";
@@ -18,7 +18,6 @@ import {
   Plus,
   Redo2,
   RotateCcw,
-  Trash2,
   Underline,
   Undo2,
   type LucideIcon,
@@ -32,9 +31,6 @@ import {
 import { cn } from "@/lib/utils";
 import {
   displayTitle,
-  formatDate,
-  statisticTextFromNoteBody,
-  wordCount,
   type SavePatch,
   type SaveState,
 } from "@/lib/notes-view";
@@ -44,8 +40,8 @@ import {
 } from "@/lib/note-markdown";
 import { formatNoteMarkdown, noteDownloadFilename, noteToOpml } from "@/lib/note-portability";
 import { noteHref, noteLinkTarget } from "@/lib/note-link-url";
-import { MAX_NOTE_BODY_LENGTH } from "@/lib/note-validation";
 import type { FolderItem, NoteItem } from "@/lib/types";
+import { MAX_NOTE_BODY_LENGTH } from "@/lib/note-validation";
 import { DesktopNoteActions } from "./desktop-note-actions";
 import { NoteBacklinks } from "./note-backlinks";
 import { NoteLinkPicker } from "./note-link-picker";
@@ -56,6 +52,7 @@ export type NoteDownload = (format: "md" | "opml") => void;
 
 export function Editor({
   downloadRef,
+  copyRef,
   note,
   loading,
   saveState,
@@ -77,6 +74,7 @@ export function Editor({
   backlinksRefresh,
 }: {
   downloadRef: Ref<NoteDownload>;
+  copyRef: Ref<() => void>;
   note: NoteItem | null;
   loading: boolean;
   saveState: SaveState;
@@ -133,6 +131,7 @@ export function Editor({
     {
       extensions: [
         ...createNoteEditorExtensions(),
+        LinkShortcut,
         Placeholder.configure({ placeholder: "Start outlining..." }),
       ],
       content: editorContent.content,
@@ -190,12 +189,12 @@ export function Editor({
   }, [commitPendingBody, noteId]);
 
   useEffect(() => {
-    if (!noteId || autoFocusTitleFor !== noteId) return;
+    if (loading || !noteId || autoFocusTitleFor !== noteId) return;
     const target = [desktopTitleRef.current, mobileTitleRef.current].find((input) => input && input.offsetParent !== null);
     target?.focus({ preventScroll: true });
     target?.select();
     onTitleFocused();
-  }, [autoFocusTitleFor, noteId, onTitleFocused]);
+  }, [autoFocusTitleFor, loading, noteId, onTitleFocused]);
 
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -241,8 +240,21 @@ export function Editor({
   }, [loading, note, richEditor]);
   useImperativeHandle(downloadRef, () => downloadNote, [downloadNote]);
 
+  const copyNote = useCallback(async () => {
+    if (loading || !note || !richEditor || richEditor.isDestroyed) return;
+    const text = formatNoteMarkdown(displayTitle(note), richEditor.getMarkdown());
+    setCopyMessage("");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyMessage("Note copied.");
+    } catch {
+      setCopyMessage("Could not copy note.");
+    }
+  }, [loading, note, richEditor]);
+  useImperativeHandle(copyRef, () => copyNote, [copyNote]);
+
   if (!note && loading) {
-    return <div className="flex flex-1" aria-busy="true" />;
+    return <div className="notes-editor-column w-full py-4 md:py-8"><p role="status" className="text-sm text-muted-foreground">Loading note</p></div>;
   }
 
   if (!note) {
@@ -287,23 +299,16 @@ export function Editor({
     setLinkSelection(null);
   }
 
-  async function copyNote() {
-    if (!note || !richEditor || richEditor.isDestroyed) return;
-    const text = formatNoteMarkdown(displayTitle(note), richEditor.getMarkdown());
-    setCopyMessage("");
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopyMessage("Note copied.");
-    } catch {
-      setCopyMessage("Could not copy note.");
+  function handleTitleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (!richEditor || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      richEditor.commands.focus("start");
+    } else if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      setLink(richEditor);
     }
   }
-
-  const copyButton = (
-    <button type="button" className="notes-secondary-button shrink-0" disabled={!richEditor} onClick={copyNote}>
-      Copy note
-    </button>
-  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -315,14 +320,14 @@ export function Editor({
               value={note.title}
               onChange={(event) => onChange(note.id, { title: event.target.value })}
               onBlur={() => onFlush(note.id)}
+              onKeyDown={handleTitleKeyDown}
               className="notes-editor-title w-full bg-transparent outline-none placeholder:text-muted-foreground"
               placeholder="Untitled note"
               aria-label="Note title"
             />
           </div>
-          {copyButton}
           {desktopActionsInside && (
-            <DesktopNoteActions saveState={saveState} note={note} folders={folders} onOpenAppearance={onOpenAppearance} onOpenAiEdits={onOpenAiEdits} onMoveToFolder={onMoveToFolder} onDownload={downloadNote} />
+            <DesktopNoteActions saveState={saveState} note={note} folders={folders} onOpenAppearance={onOpenAppearance} onMoveToFolder={onMoveToFolder} onDownload={downloadNote} onOpenAiEdits={onOpenAiEdits} onCopy={copyNote} onDelete={onDeleteRequest} />
           )}
         </div>
         <FormattingToolbar className="notes-editor-column mt-3 pb-4" editor={richEditor} publicUrl={publicUrl} onPickNote={setLinkSelection} />
@@ -354,19 +359,25 @@ export function Editor({
               value={note.title}
               onChange={(event) => onChange(note.id, { title: event.target.value })}
               onBlur={() => onFlush(note.id)}
+              onKeyDown={handleTitleKeyDown}
               className="notes-editor-title min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
               placeholder="Untitled note"
               aria-label="Note title"
-              enterKeyHint="done"
+              enterKeyHint="next"
             />
-            {copyButton}
           </div>
-          <FormattingToolbar className="mb-4 md:hidden" editor={richEditor} publicUrl={publicUrl} onPickNote={setLinkSelection} />
+          <div aria-live="polite">
+            {noteBody.length >= MAX_NOTE_BODY_LENGTH * 0.9 && (
+              <p className="mb-4 text-sm text-muted-foreground">
+                {noteBody.length.toLocaleString()} of {MAX_NOTE_BODY_LENGTH.toLocaleString()} characters used, including Markdown formatting.
+              </p>
+            )}
+          </div>
           <EditorContent editor={richEditor} className="notes-rich-editor min-h-64 min-w-0 max-w-full flex-1 md:min-h-[calc(100dvh-25rem)]" />
           <NoteBacklinks noteId={note.id} refresh={backlinksRefresh} />
-          <EditorFooter note={note} onDeleteRequest={onDeleteRequest} />
         </div>
       </div>
+      <FormattingToolbar className="notes-editor-column w-full shrink-0 border-t border-border/35 py-1 md:hidden" editor={richEditor} publicUrl={publicUrl} onPickNote={setLinkSelection} mobile />
       {linkSelection && (
         <NoteLinkPicker
           onChoose={chooseLink}
@@ -382,19 +393,42 @@ interface ToolbarAction {
   id: string;
   label: string;
   shortcut?: string;
-  icon: LucideIcon;
+  icon?: LucideIcon;
   active?: boolean;
   disabled?: boolean;
   divider?: boolean;
   run: () => void;
 }
 
-function FormattingToolbar({ className, editor, publicUrl, onPickNote }: {
+function setLink(editor: TiptapEditor) {
+  const previous = editor.getAttributes("link").href as string | undefined;
+  const href = window.prompt("Link URL", previous || "https://");
+  if (href === null) return;
+  const chain = editor.chain().focus().extendMarkRange("link");
+  if (href.trim()) chain.setLink({ href: href.trim() }).run();
+  else chain.unsetLink().run();
+}
+
+const LinkShortcut = Extension.create({
+  name: "noteLinkShortcut",
+  addKeyboardShortcuts() {
+    const openLink = () => {
+      if (this.editor.view.composing) return false;
+      setLink(this.editor);
+      return true;
+    };
+    return { "Ctrl-k": openLink, "Meta-k": openLink };
+  },
+});
+
+function FormattingToolbar({ className, editor, publicUrl, onPickNote, mobile = false }: {
   className?: string;
   editor: TiptapEditor | null;
   publicUrl: string;
   onPickNote: (selection: LinkSelection) => void;
+  mobile?: boolean;
 }) {
+  const [moreOpen, setMoreOpen] = useState(false);
   const state = useEditorState({
     editor,
     selector: ({ editor: current }) => ({
@@ -406,22 +440,13 @@ function FormattingToolbar({ className, editor, publicUrl, onPickNote }: {
       orderedList: current?.isActive("orderedList") ?? false,
       taskList: current?.isActive("taskList") ?? false,
       href: current?.getAttributes("link").href as string | undefined,
+      itemType: current?.isActive("taskItem") ? "taskItem" : "listItem",
+      canIndent: current?.can().sinkListItem(current.isActive("taskItem") ? "taskItem" : "listItem") ?? false,
+      canOutdent: current?.can().liftListItem(current.isActive("taskItem") ? "taskItem" : "listItem") ?? false,
       canUndo: current?.can().chain().undo().run() ?? false,
       canRedo: current?.can().chain().redo().run() ?? false,
     }),
   });
-
-  function setLink() {
-    if (!editor) return;
-    const previous = editor.getAttributes("link").href as string | undefined;
-    const href = window.prompt("Link URL", previous || "https://");
-    if (href === null) return;
-    if (!href.trim()) {
-      editor.chain().focus().unsetLink().run();
-      return;
-    }
-    editor.chain().focus().extendMarkRange("link").setLink({ href: href.trim() }).run();
-  }
 
   const actions: ToolbarAction[] = [
     { id: "bold", label: "Bold", shortcut: "Ctrl+B", icon: Bold, active: state?.bold, run: () => editor?.chain().focus().toggleBold().run() },
@@ -431,39 +456,38 @@ function FormattingToolbar({ className, editor, publicUrl, onPickNote }: {
     { id: "bullet-list", label: "Bulleted list", icon: List, active: state?.bulletList, run: () => editor?.chain().focus().toggleBulletList().run() },
     { id: "numbered-list", label: "Numbered list", icon: ListOrdered, active: state?.orderedList, run: () => editor?.chain().focus().toggleOrderedList().run() },
     { id: "checklist", label: "Checklist", icon: ListChecks, active: state?.taskList, run: () => editor?.chain().focus().toggleTaskList().run() },
-  ];
-  const historyActions: ToolbarAction[] = [
+    { id: "indent", label: "Indent", disabled: !state?.canIndent, run: () => editor?.chain().focus().sinkListItem(state?.itemType ?? "listItem").run() },
+    { id: "outdent", label: "Outdent", disabled: !state?.canOutdent, run: () => editor?.chain().focus().liftListItem(state?.itemType ?? "listItem").run() },
     { id: "undo", label: "Undo", shortcut: "Ctrl+Z", icon: Undo2, disabled: !state?.canUndo, divider: true, run: () => editor?.chain().focus().undo().run() },
     { id: "redo", label: "Redo", shortcut: "Ctrl+Shift+Z", icon: Redo2, disabled: !state?.canRedo, run: () => editor?.chain().focus().redo().run() },
   ];
 
-  function renderButton({ id, label, shortcut, icon: Icon, active, disabled, divider, run }: ToolbarAction) {
-    return (
-      <div key={id} className={cn("flex shrink-0 items-center", divider && "ml-1 border-l border-border/70 pl-2")}>
-        <button
-          type="button"
-          className={cn(
-            "flex size-11 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-35 md:size-8 md:rounded-lg",
-            active && "bg-[var(--notes-accent)] text-[var(--notes-accent-text)] hover:bg-[var(--notes-accent)] hover:text-[var(--notes-accent-text)]"
-          )}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={run}
-          disabled={!editor || disabled}
-          aria-label={label}
-          aria-keyshortcuts={shortcut}
-          aria-pressed={active || undefined}
-          title={shortcut ? `${label} (${shortcut})` : label}
-        >
-          <Icon className="size-4" aria-hidden />
-        </button>
-      </div>
-    );
-  }
+  const renderActions = (items: ToolbarAction[]) => items.map(({ id, label, shortcut, icon: Icon, active, disabled, divider, run }) => (
+    <div key={id} className={cn("flex shrink-0 items-center", divider && !mobile && "ml-1 border-l border-border/70 pl-2")}>
+      <button
+        type="button"
+        className={cn(
+          "flex size-11 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-35 md:size-8 md:rounded-lg",
+          !Icon && "w-auto px-2 text-sm",
+          active && "bg-[var(--notes-accent)] text-[var(--notes-accent-text)] hover:bg-[var(--notes-accent)] hover:text-[var(--notes-accent-text)]"
+        )}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={run}
+        disabled={!editor || disabled}
+        aria-label={label}
+        aria-keyshortcuts={shortcut}
+        aria-pressed={active}
+        title={shortcut ? `${label} (${shortcut})` : label}
+      >
+        {Icon ? <Icon className="size-4" aria-hidden /> : label}
+      </button>
+    </div>
+  ));
 
   return (
-    <div className={cn("notes-format-toolbar flex max-w-full items-center gap-1 overflow-x-auto", className)} role="toolbar" aria-label="Text formatting">
-      {actions.map(renderButton)}
-      <div className="ml-1 shrink-0 border-l border-border/70 pl-2">
+    <div className={cn("notes-format-toolbar flex max-w-full flex-wrap items-center gap-1", className)} role="group" aria-label="Text formatting">
+      {renderActions(mobile ? actions.slice(0, 3) : actions)}
+      <div className={cn("shrink-0", !mobile && "ml-1 border-l border-border/70 pl-2")}>
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <button
@@ -485,7 +509,7 @@ function FormattingToolbar({ className, editor, publicUrl, onPickNote }: {
               const { from, to } = editor.state.selection;
               onPickNote({ from, to, doc: editor.state.doc });
             }}>Link to a note</DropdownMenuItem>
-            <DropdownMenuItem className="min-h-11 md:min-h-0" onSelect={setLink}>
+            <DropdownMenuItem className="min-h-11 md:min-h-0" onSelect={() => { if (editor) setLink(editor); }}>
               {state?.href ? "Edit link URL" : "Link to a URL"}
             </DropdownMenuItem>
             {state?.href && noteLinkTarget(state.href, publicUrl) && (
@@ -501,52 +525,22 @@ function FormattingToolbar({ className, editor, publicUrl, onPickNote }: {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      {historyActions.map(renderButton)}
-    </div>
-  );
-}
-
-// Local dates can differ from the server's dates during hydration.
-const subscribeToHydration = () => () => {};
-
-export function EditorFooter({ note, onDeleteRequest }: { note: NoteItem; onDeleteRequest: (note: NoteItem) => void }) {
-  const hydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
-  const body = note.body ?? "";
-  const plainText = statisticTextFromNoteBody(body);
-  const words = wordCount(body);
-
-  return (
-    <footer className="mt-8 border-t border-border/35 pt-4 md:pt-3">
-      <div className="grid grid-cols-2 items-center gap-x-3 gap-y-4 text-xs sm:grid-cols-[repeat(4,minmax(0,1fr))_2.75rem] sm:gap-1 sm:whitespace-nowrap sm:text-[13px] md:grid-cols-[repeat(4,minmax(0,1fr))_2rem]">
-        <Stat label="Words" value={String(words)} />
-        <div>
-          <Stat label="Characters" value={String(plainText.length)} />
-          {body.length >= MAX_NOTE_BODY_LENGTH * 0.9 && (
-            <p className="text-center text-xs text-muted-foreground">80,000 character limit</p>
-          )}
-        </div>
-        <Stat label="Created" value={hydrated ? formatDate(note.createdAt) : ""} />
-        <Stat label="Updated" value={hydrated ? formatDate(note.updatedAt) : ""} />
+      {mobile && (
         <button
-          className="col-span-2 flex h-11 w-full items-center justify-center gap-2 justify-self-end rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:col-span-1 sm:size-11 md:size-8 md:rounded-md"
           type="button"
-          onClick={() => onDeleteRequest(note)}
-          aria-label="Delete note"
-          title="Delete note"
+          className="h-11 rounded-xl px-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setMoreOpen((open) => !open)}
+          aria-expanded={moreOpen}
         >
-          <Trash2 className="size-4" />
-          <span className="sm:sr-only">Delete note</span>
+          {moreOpen ? "Less" : "More"}
         </button>
-      </div>
-    </footer>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex min-w-0 flex-col items-center gap-0.5 pb-0.5 text-center leading-[1.35] text-muted-foreground">
-      <span>{label}</span>
-      <span className="font-semibold text-foreground">{value}</span>
+      )}
+      {mobile && moreOpen && (
+        <div className="flex basis-full flex-wrap gap-1">
+          {renderActions(actions.slice(3))}
+        </div>
+      )}
     </div>
   );
 }
