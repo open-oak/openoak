@@ -1,6 +1,6 @@
 "use client";
 
-import { Trash2 } from "lucide-react";
+import { Check, Trash2 } from "lucide-react";
 import type { KanbanList } from "@/lib/kanban-data";
 import { cn } from "@/lib/utils";
 import { PopoverContent } from "@/components/ui/popover";
@@ -10,11 +10,15 @@ import { ListIcon } from "./primitives";
 export function ListStyleMenu({
   list,
   canDelete,
+  done,
+  onToggleDone,
   onUpdate,
   onDelete,
 }: {
   list: KanbanList;
   canDelete: boolean;
+  done: boolean;
+  onToggleDone?: () => void;
   onUpdate: (updates: Partial<KanbanList>) => void;
   onDelete: () => void;
 }) {
@@ -56,6 +60,11 @@ export function ListStyleMenu({
           ))}
         </div>
       </div>
+
+      {onToggleDone && <button type="button" className="menu-action" onClick={onToggleDone}>
+        <Check className="size-4" aria-hidden="true" />
+        <span>{done ? "Unmark as Done list" : "Mark as Done list"}</span>
+      </button>}
 
       <button type="button" className="list-style-delete" onClick={onDelete} disabled={!canDelete}>
         <Trash2 className="size-4" aria-hidden="true" />

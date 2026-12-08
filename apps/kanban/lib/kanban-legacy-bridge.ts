@@ -71,7 +71,11 @@ export async function mutateLegacyKanbanDocument(ownerId: string, expectedRevisi
       // Old clients may omit modular fields when they submit the whole document.
       const currentBoards = new Map((snapshot.document as BoardState).boards.map((board) => [board.id, board]));
       for (const board of desired.boards) {
-        const saved = new Map(currentBoards.get(board.id)?.tasks.map((task) => [task.id, task.checklist]));
+        const current = currentBoards.get(board.id);
+        const doneListId = current?.doneListId;
+        if (doneListId !== undefined && board.lists.some((list) => list.id === doneListId)) board.doneListId = doneListId;
+        else delete board.doneListId;
+        const saved = new Map(current?.tasks.map((task) => [task.id, task.checklist]));
         for (const task of board.tasks) {
           const checklist = saved.get(task.id);
           if (checklist?.length) task.checklist = checklist;
@@ -159,6 +163,11 @@ async function reconcileBoard(client: PoolClient, key: string, desired: Board, r
   for (const list of removedLists) {
     const board = (await client.query('SELECT "revision" FROM "KanbanBoard" WHERE "boardKey"=$1', [key])).rows[0];
     await run({ type: "list.delete", listId: list.id, expectedRevision: board.revision });
+  }
+  const settings = (await client.query('SELECT "doneListId","metadataVersion" FROM "KanbanBoard" WHERE "boardKey"=$1', [key])).rows[0];
+  const doneListId = desired.doneListId ?? null;
+  if (settings.doneListId !== doneListId) {
+    await run({ type: "board.update", expectedMetadataVersion: settings.metadataVersion, changes: { doneListId } });
   }
   for (const [index, list] of desired.lists.entries()) {
     const board = (await client.query('SELECT "listOrderVersion" FROM "KanbanBoard" WHERE "boardKey"=$1', [key])).rows[0];

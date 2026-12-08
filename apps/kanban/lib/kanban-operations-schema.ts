@@ -16,8 +16,12 @@ export const kanbanImportedBoardSchema = z.object({
   id, name: z.string().min(1), theme: color, wallpaper: z.enum(["none", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]), wallpaperBlur: z.boolean(),
   lists: z.array(z.object({ id, name: z.string().min(1), color, icon }).strict()).min(1),
   tasks: z.array(importedTask),
+  doneListId: id.optional(),
   archivedTasks: z.array(importedTask.extend({ archivedAt: z.iso.datetime() }).strict()).optional(),
 }).strict().superRefine((board, ctx) => {
+  if (board.doneListId !== undefined && !board.lists.some((list) => list.id === board.doneListId)) {
+    ctx.addIssue({ code: "custom", path: ["doneListId"], message: "Unknown Done list" });
+  }
   const cards = [...board.tasks, ...(board.archivedTasks ?? [])];
   if (new Set(cards.map((card) => card.id)).size !== cards.length) ctx.addIssue({ code: "custom", message: "Duplicate active/archive identities" });
   if (new Set(board.lists.map((list) => list.id)).size !== board.lists.length || new Set(board.tasks.map((card) => card.id)).size !== board.tasks.length) ctx.addIssue({ code: "custom", message: "Duplicate import identities" });
@@ -27,7 +31,7 @@ export const kanbanImportedBoardSchema = z.object({
 
 export const kanbanMcpOperationSchema = z.discriminatedUnion("type", [
   z.object({ ...base, type: z.literal("board.create"), id, name, ...appearance, expectedBoardOrderVersion: version }).strict(),
-  z.object({ ...base, type: z.literal("board.update"), expectedMetadataVersion: version, changes: z.object({ name: name.optional(), ...appearance }).strict().refine((value) => Object.keys(value).length > 0) }).strict(),
+  z.object({ ...base, type: z.literal("board.update"), expectedMetadataVersion: version, changes: z.object({ name: name.optional(), ...appearance, doneListId: id.nullable().optional() }).strict().refine((value) => Object.keys(value).length > 0) }).strict(),
   z.object({ ...base, type: z.literal("board.delete"), expectedRevision: version, replacement: z.object({ id, boardKey: id }).strict().optional() }).strict(),
   z.object({ ...base, type: z.literal("list.create"), listId: id, name, color: color.optional(), icon: icon.optional(), expectedListOrderVersion: version }).strict(),
   z.object({ ...base, type: z.literal("list.update"), listId: id, expectedMetadataVersion: version, changes: z.object({ name: name.optional(), color: color.optional(), icon: icon.optional() }).strict().refine((value) => Object.keys(value).length > 0) }).strict(),

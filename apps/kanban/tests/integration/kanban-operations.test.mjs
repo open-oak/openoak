@@ -318,7 +318,7 @@ test("Delete all archive is owner-only, revision guarded, atomic, bounded and re
   await snapshot(owner);
 });
 
-test("the rollback checkpoint and a legacy client preserve modular checklists", async () => {
+test("the rollback checkpoint and a legacy client preserve modular checklists and the Done list", async () => {
   const owner = "checklist-bridge";
   const key = await account(owner, true);
   const checklist = [{ id: "step", text: "Save through the legacy bridge", checked: true }];
@@ -326,13 +326,20 @@ test("the rollback checkpoint and a legacy client preserve modular checklists", 
   assert.equal((await apply(owner, operation)).status, "applied");
   const noOp = op(key, "card.updateChecklist", { cardId: "1", expectedContentVersion: 2, checklist });
   assert.equal((await apply(owner, noOp)).status, "no_op");
+  const setDone = op(key, "board.update", { expectedMetadataVersion: 1, changes: { doneListId: "doing" } });
+  await assert.rejects(apply(owner, { ...setDone, changes: { doneListId: "missing" } }), { code: "not_found" });
+  assert.equal((await apply(owner, setDone)).status, "applied");
+  await assert.rejects(apply(owner, { ...setDone, operationId: randomUUID(), changes: { doneListId: null } }), { code: "conflict" });
   const legacy = await readLegacyKanbanDocument(owner, pool);
+  assert.equal(legacy.boards[0].doneListId, "doing");
   assert.deepEqual(legacy.boards[0].tasks[0].checklist, checklist);
   const changed = await mutateLegacyKanbanDocument(owner, legacy.revision, (state) => {
     state.boards[0].tasks[0].title = "Title from an old client";
+    delete state.boards[0].doneListId;
     delete state.boards[0].tasks[0].checklist;
     return { state, result: {} };
   }, pool);
   assert.equal(changed.document.boards[0].tasks[0].title, "Title from an old client");
   assert.deepEqual(changed.document.boards[0].tasks[0].checklist, checklist);
+  assert.equal(changed.document.boards[0].doneListId, "doing");
 });

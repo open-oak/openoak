@@ -18,6 +18,8 @@ export type ColumnDropTarget = {
 export function BoardColumn({
   list,
   tasks,
+  done,
+  onToggleDone,
   index,
   glass,
   canDeleteList,
@@ -44,6 +46,8 @@ export function BoardColumn({
 }: {
   list: KanbanList;
   tasks: Task[];
+  done: boolean;
+  onToggleDone?: () => void;
   index: number;
   glass: boolean;
   canDeleteList: boolean;
@@ -102,6 +106,8 @@ export function BoardColumn({
             <ListStyleMenu
               list={list}
               canDelete={canDeleteList}
+              done={done}
+              onToggleDone={onToggleDone}
               onUpdate={(updates) => onUpdateList(list.id, updates)}
               onDelete={() => onDeleteList(list.id)}
             />
@@ -135,6 +141,7 @@ export function BoardColumn({
             <TaskCard
               key={task.id}
               task={task}
+              done={done}
               index={taskIndex}
               total={tasks.length}
               listName={list.name}

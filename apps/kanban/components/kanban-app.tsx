@@ -196,6 +196,11 @@ export function KanbanApp({
     return true;
   };
 
+  const doneListId = modular ? activeBoard.doneListId : undefined;
+  const doneCount = doneListId === undefined ? 0 : (listedTasks[doneListId]?.length ?? 0);
+  const doneProgress = modular && <span className="shrink-0 text-xs">{doneCount} of {activeBoard.tasks.length} done</span>;
+  const setDoneList = (listId: string | null) => dispatch({ type: "setDoneList", listId });
+
   useEffect(() => {
     let active = true;
     queueMicrotask(() => {
@@ -893,7 +898,7 @@ export function KanbanApp({
                 </button>
               )}
             </div>
-            <div className="mobile-topbar-actions">{boardToolbar("size-4", "mobile")}</div>
+            <div className="mobile-topbar-actions">{doneProgress}{boardToolbar("size-4", "mobile")}</div>
           </header>
 
           <nav ref={mobileListTabsRef} className="mobile-list-tabs" aria-label="Board lists">
@@ -1024,6 +1029,7 @@ export function KanbanApp({
               )}
             </div>
             <div className="board-actions">
+              {doneProgress}
               <SyncBadge status={sync.status} />
               {boardToolbar("size-4", "desktop")}
             </div>
@@ -1034,6 +1040,10 @@ export function KanbanApp({
               <BoardColumn
                 key={list.id}
                 list={list}
+                done={doneListId === list.id}
+                onToggleDone={modular ? () => {
+                  if (setDoneList(doneListId === list.id ? null : list.id)) setOpenListStyleMenuId(null);
+                } : undefined}
                 tasks={listedTasks[list.id] || []}
                 index={index}
                 glass={glass}
@@ -1094,6 +1104,7 @@ export function KanbanApp({
         name={name}
         email={email}
         boardCount={ownedBoardCount}
+        doneList={modular ? { id: doneListId, lists: activeBoard.lists, onChange: setDoneList } : undefined}
         onClose={() => setSettingsOpen(false)}
         onDeleteBoard={requestDeleteActiveBoard}
         onExportBoards={() => void exportBoards()}
@@ -1125,6 +1136,7 @@ export function KanbanApp({
 
       <TaskDetailDialog
         recoverable={Boolean(modular)}
+        done={doneListId !== undefined && selectedTask?.listId === doneListId}
         onChecklistChange={modular ? (taskId, checklist) => (dispatch({ type: "updateTask", taskId, updates: { checklist } }) ?? false) : undefined}
         task={selectedTask}
         lists={activeBoard.lists}

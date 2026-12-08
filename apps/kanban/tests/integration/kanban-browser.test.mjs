@@ -80,6 +80,30 @@ test("selected-board loading, offline reload and exactly-once lost-response retr
   assert.equal(writes.at(-1).type, "card.updateChecklist");
   assert.deepEqual((await t.api.completeCard(selected.boardKey, "offline-card")).checklist, updated);
 });
+test("Done list survives offline reload and lost-response replay", async () => {
+  const t = await setup();
+  t.offline(true);
+  assert.equal(t.store.dispatch({ type: "setDoneList", listId: "doing" }), true);
+  await t.store.sync();
+  t.store.stop();
+  const reloaded = t.make();
+  await reloaded.start();
+  assert.equal(t.view().state.boards[0].doneListId, "doing");
+  t.offline(false);
+  t.loseReply();
+  await reloaded.sync();
+  assert.equal(t.view().pending, 1);
+  await reloaded.sync();
+  assert.equal(t.view().pending, 0);
+  const writes = t.requests.filter(({ init }) => init?.method === "POST").map(({ init }) => JSON.parse(init.body));
+  assert.deepEqual(writes.at(-2), writes.at(-1));
+  assert.equal((await t.api.catalog()).boards[0].doneListId, "doing");
+  reloaded.dispatch({ type: "deleteList", listId: "doing" });
+  assert.equal(t.view().state.boards[0].doneListId, undefined);
+  await reloaded.sync();
+  assert.equal((await t.api.catalog()).boards[0].doneListId, null);
+  reloaded.stop();
+});
 test("unrelated remote edits survive while same-field conflicts retain exportable drafts", async () => {
   const t = await setup();
   const { profile, boards } = await t.api.catalog(), board = boards[0];
@@ -152,14 +176,14 @@ test("last-board reset uses stable replacement identity for queued follow-up edi
 
 test("pre-collaboration tabs receive their strict catalogue format; shared access requires a role-aware client", async () => {
   const t = await setup();
-  const legacyBoard = kanbanV2ReadSchemas.boards.output.shape.items.element.omit({ accessLevel: true, shared: true }).strict();
+  const legacyBoard = kanbanV2ReadSchemas.boards.output.shape.items.element.omit({ accessLevel: true, shared: true, doneListId: true }).strict();
   const legacySchema = kanbanV2ReadSchemas.boards.output.extend({ items: z.array(legacyBoard) }).strict();
   const modern = await kanbanReadResponse(t.owner, "boards", new URLSearchParams(), database.pool, true);
   const modernBody = await modern.json();
   // Reproduce the exact reported keys with the cached pre-collaboration contract.
   const rejected = legacySchema.safeParse(modernBody);
   assert.equal(rejected.success, false);
-  assert.deepEqual(rejected.error.issues[0].keys, ["accessLevel", "shared"]);
+  assert.deepEqual(rejected.error.issues[0].keys, ["accessLevel", "shared", "doneListId"]);
   const compatible = await kanbanReadResponse(t.owner, "boards", new URLSearchParams(), database.pool, false);
   assert.equal(compatible.status, 200); legacySchema.parse(await compatible.json());
   const other = randomUUID(); await initializeNewKanbanAccount(other, database.pool);
@@ -230,6 +254,7 @@ test("one-board archive round-trip preserves active and archived content, and cr
   const t = await setup(); const catalog = await t.api.catalog(), board = catalog.boards[0];
   t.store.dispatch({ type: "updateTask", taskId: "2", updates: { title: "Unicode 🪵", description: "Full notes\nhttps://example.test", dueDate: "2026-12-01", color: "green" } });
   t.store.dispatch({ type: "updateBoardAppearance", updates: { wallpaper: "5", wallpaperBlur: true, theme: "purple" } });
+  t.store.dispatch({ type: "setDoneList", listId: "todo" });
   const archivedChecklist = [{ id: "first", text: "Keep on archive", checked: true }];
   const activeChecklist = [{ id: "second", text: "Keep on import", checked: false }];
   t.store.dispatch({ type: "updateTask", taskId: "1", updates: { checklist: archivedChecklist } });
@@ -238,6 +263,7 @@ test("one-board archive round-trip preserves active and archived content, and cr
   const original = await t.store.exportBoards(board.id);
   const parsed = parseKanbanBackup(createKanbanBackup(original.boards, board.id));
   assert.ok(parsed);
+  assert.equal(parsed.boards[0].doneListId, "todo");
   assert.equal(parsed.boards.length, 1); assert.equal(parsed.boards[0].tasks.some((card) => card.id === "1"), false);
   assert.deepEqual(parsed.boards[0].archivedTasks[0].checklist, archivedChecklist);
   assert.deepEqual(parsed.boards[0].tasks.find((card) => card.id === "2").checklist, activeChecklist);

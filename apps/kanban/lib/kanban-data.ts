@@ -44,6 +44,7 @@ export type Board = BoardAppearance & {
   name: string;
   lists: KanbanList[];
   tasks: Task[];
+  doneListId?: string;
   archivedTasks?: ArchivedTask[];
 };
 
@@ -62,6 +63,7 @@ type LegacyBoard = {
   theme?: unknown;
   wallpaper?: unknown;
   wallpaperBlur?: unknown;
+  doneListId?: unknown;
 };
 
 /** Tasks stored before explicit ordering existed carry no `order` field. */
@@ -242,6 +244,8 @@ export function cleanBoards(value: unknown, appearanceFallback: BoardAppearance 
         wallpaperBlur: typeof board.wallpaperBlur === "boolean"
           ? board.wallpaperBlur
           : appearanceFallback.wallpaperBlur,
+        ...(typeof board.doneListId === "string" && lists.some((list) => list.id === board.doneListId)
+          ? { doneListId: board.doneListId } : {}),
         lists,
         tasks,
       };

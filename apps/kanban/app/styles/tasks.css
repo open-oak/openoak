@@ -110,6 +110,16 @@ body[data-card-dragging] .task-card {
   align-items: start;
 }
 
+.task-card-title.task-card-title-done {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.375rem;
+  color: var(--muted-foreground);
+}
+
+.task-card-title-done svg {
+  margin-top: 0.15rem;
+}
+
 .task-card-title p {
   min-height: 2.65rem;
   margin: 0;

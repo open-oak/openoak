@@ -5,8 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MAX_CHECKLIST_ITEMS, MAX_CHECKLIST_TEXT_LENGTH, checklistSchema, type ChecklistItem } from "@/lib/kanban-checklist";
 
-export function CardChecklist({ items, onChange }: {
+export function CardChecklist({ items, done, onChange }: {
   items: ChecklistItem[];
+  done: boolean;
   onChange?: (items: ChecklistItem[]) => boolean;
 }) {
   const titleId = useId();
@@ -37,7 +38,7 @@ export function CardChecklist({ items, onChange }: {
     <section aria-labelledby={titleId} className="space-y-2">
       <div className="flex items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         <h3 id={titleId}>Checklist</h3>
-        <span aria-live="polite">{checked}/{items.length}</span>
+        <span aria-live="polite">{done ? items.length : checked}/{items.length}{done && " · Done list"}</span>
       </div>
       {onChange && <form className="space-y-2" onSubmit={(event) => {
         event.preventDefault();

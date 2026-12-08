@@ -5,6 +5,7 @@ import { ChevronLeft, Download, LogOut, Upload } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import type { KanbanList } from "@/lib/kanban-data";
 import { authClient } from "@/lib/auth-client";
 import { licenses } from "./constants";
 import { ActionRow, SettingsSection } from "./primitives";
@@ -13,6 +14,7 @@ export function SettingsPanel({
   open, name, email,
   boardCount, onClose, canDeleteBoard = true,
   onDeleteBoard,
+  doneList,
   onExportBoards, onImportBoards,
 }: {
   open: boolean;
@@ -21,6 +23,7 @@ export function SettingsPanel({
   boardCount: number; canDeleteBoard?: boolean;
   onClose: () => void;
   onDeleteBoard: () => void;
+  doneList?: { id?: string; lists: KanbanList[]; onChange: (listId: string | null) => void };
   onExportBoards: () => void;
   onImportBoards: () => void;
 }) {
@@ -60,6 +63,13 @@ export function SettingsPanel({
         ) : (
           <div className="kanban-mobile-dialog-body min-h-0 flex-1 overflow-y-auto p-5">
             <SettingsSection title="Board">
+              {doneList && <label className="grid gap-1 px-4 py-3 text-sm">
+                Done list
+                <select className="field" value={doneList.id ?? ""} onChange={(event) => doneList.onChange(event.target.value || null)}>
+                  <option value="">None</option>
+                  {doneList.lists.map((list) => <option key={list.id} value={list.id}>{list.name}</option>)}
+                </select>
+              </label>}
               {canDeleteBoard && <ActionRow label={boardCount > 1 ? "Delete board" : "Reset board"} sublabel={boardCount > 1 ? "Remove the active board" : "Clear the only board"} destructive onClick={onDeleteBoard} />}
             </SettingsSection>
 
