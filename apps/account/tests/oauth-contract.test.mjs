@@ -7,14 +7,6 @@ import test from "node:test";
 const accountRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const packageJson = JSON.parse(readFileSync(join(accountRoot, "package.json"), "utf8"));
 const authSource = readFileSync(join(accountRoot, "lib/auth-server.ts"), "utf8");
-const authorizationMetadataSource = readFileSync(
-  join(accountRoot, "app/.well-known/oauth-authorization-server/route.ts"),
-  "utf8",
-);
-const openIdMetadataSource = readFileSync(
-  join(accountRoot, "app/.well-known/openid-configuration/route.ts"),
-  "utf8",
-);
 const providerDist = dirname(fileURLToPath(import.meta.resolve("@better-auth/oauth-provider")));
 const authorizeBundle = readFileSync(
   join(providerDist, readdirSync(providerDist).find((name) => name.startsWith("authorize-") && name.endsWith(".mjs"))),
@@ -38,10 +30,4 @@ test("default MCP registration requests only identity, refresh, read, and write 
 test("the stable provider supports and returns the exact RFC 9207 issuer", () => {
   assert.match(authorizeBundle, /authorization_response_iss_parameter_supported: true/);
   assert.match(authorizeBundle, /redirectUriWithCode\.searchParams\.set\("iss", getIssuer\(ctx, opts\)\)/);
-});
-
-test("public metadata keeps the temporary Codex issuer compatibility workaround", () => {
-  for (const source of [authorizationMetadataSource, openIdMetadataSource]) {
-    assert.match(source, /delete document\.authorization_response_iss_parameter_supported/);
-  }
 });
