@@ -10,6 +10,7 @@ export function DesktopNoteActions({
   saveState,
   showSaveStatus = true,
   onOpenAppearance,
+  onOpenAiEdits,
   note,
   folders,
   onMoveToFolder,
@@ -18,6 +19,7 @@ export function DesktopNoteActions({
 }: {
   saveState: SaveState;
   showSaveStatus?: boolean;
+  onOpenAiEdits?: (noteId: string, trigger: HTMLButtonElement | null) => void;
   onOpenAppearance: (anchor: { top: number; right: number } | null) => void;
   note?: NoteItem | null;
   folders?: FolderItem[];
@@ -47,7 +49,7 @@ export function DesktopNoteActions({
         </div>
       )}
       <HeaderActionsMenu
-        onOpenAppearance={onOpenAppearance}
+        onOpenAppearance={onOpenAppearance} onOpenAiEdits={onOpenAiEdits}
         note={note}
         folders={folders}
         onMoveToFolder={onMoveToFolder} onDownload={onDownload}

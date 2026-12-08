@@ -19,6 +19,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.mjs",
+    "test:ai-edits-ui": "node --import tsx tests/integration/note-edit-ui.test.mjs",
     "test:save-safety": "node --import tsx tests/integration/note-save-safety.test.mjs"
   },
   "dependencies": {

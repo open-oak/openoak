@@ -19,6 +19,9 @@ const expectedTools = [
   "outline_list_notes",
   "outline_get_note",
   "outline_read_note_blocks",
+  "outline_preview_edit",
+  "outline_list_note_edits",
+  "outline_undo_edit",
   "outline_append_to_note",
   "outline_insert_under_heading",
   "outline_set_checklist_item",
@@ -136,6 +139,8 @@ test("every tool publishes strict input and output schemas plus matching safety 
     "outline_list_notes",
     "outline_get_note",
     "outline_read_note_blocks",
+    "outline_preview_edit",
+    "outline_list_note_edits",
     "kanban_list_boards",
     "kanban_get_board",
     "kanban_list_cards",
@@ -144,7 +149,7 @@ test("every tool publishes strict input and output schemas plus matching safety 
     "todo_list_tasks",
     "todo_get_task",
   ]);
-  const deletes = new Set(expectedTools.filter((name) => name.includes("_delete_") || name === "kanban_v2_apply_operation"));
+  const deletes = new Set(expectedTools.filter((name) => name.includes("_delete_") || ["kanban_v2_apply_operation", "outline_undo_edit"].includes(name)));
   const creates = new Set(expectedTools.filter((name) => name.includes("_create_")));
 
   for (const tool of tools) {

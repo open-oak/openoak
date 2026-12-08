@@ -132,12 +132,18 @@ model NoteTrash {
   @@index([ownerId, deletedAt, id])
 }
 
+enum NoteEditSource {
+  mcp
+  web
+}
+
 // Delete triggers retain receipts while a note moves between Note and
 // NoteTrash. The owner relation also removes receipts on account deletion.
 model NoteEditReceipt {
   id               String       @id @default(cuid())
   ownerId          String
   clientId         String
+  source           NoteEditSource @default(mcp)
   operationId      String
   inputHash        String
   noteId           String

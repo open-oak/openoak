@@ -17,7 +17,8 @@ import {
 } from "@/lib/notes-data";
 import { cleanFolderName, folderNameKey } from "@/lib/folder-validation";
 import { NOTE_METADATA_SELECT, NOTE_PAGE_SIZE } from "@/lib/note-pagination";
-import { cleanNoteTitle, isNoteRevision, MAX_NOTE_SORT_ORDER, NoteBodyLimitError } from "@/lib/note-validation";
+import { cleanNoteTitle, isNoteRevision, NoteBodyLimitError } from "@/lib/note-validation";
+import { createOwnedNote } from "@/lib/note-create";
 import { prepareNoteBody, writeNote, type NoteChanges } from "@/lib/note-write";
 import type {
   AccentColor,
@@ -80,22 +81,11 @@ export async function createNote(input?: {
       const folder = await prisma.folder.findFirst({ where: { id: folderId, ownerId: profile.id }, select: { id: true } });
       if (!folder) return { ok: false, error: "Folder not found." };
     }
-    const maxSort = await prisma.note.aggregate({
-      where: { ownerId: profile.id },
-      _max: { sortOrder: true },
-    });
-    const nextSort = Math.min((maxSort._max.sortOrder ?? -1) + 1, MAX_NOTE_SORT_ORDER);
-
-    const note = await prisma.note.create({
-      data: {
-        ownerId: profile.id,
-        title: cleanNoteTitle(input?.title ?? "Untitled note"),
-        body: await prepareNoteBody(input?.body ?? ""),
-        color: isAccentColor(input?.color) ? input.color : "default",
-        folderId,
-        sortOrder: nextSort,
-      },
-      include: { folder: { select: { name: true } } },
+    const note = await createOwnedNote(prisma, profile.id, {
+      title: input?.title ?? "Untitled note",
+      body: await prepareNoteBody(input?.body ?? ""),
+      color: isAccentColor(input?.color) ? input.color : "default",
+      folderId,
     });
     return { ok: true, data: serializeNote(note) };
   } catch (error) {

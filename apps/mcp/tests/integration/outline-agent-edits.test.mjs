@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test, { after, before } from "node:test";
 import { createMcpHandler } from "mcp-handler";
 import { SignJWT } from "jose";
 import { createOutlineTestDatabase } from "../../../outline/tests/helpers/database.mjs";
 
-const origin = "http://localhost:3931";
-const issuer = "http://localhost:3932";
+const origin = "http://localhost:3941";
+const issuer = "http://localhost:3942";
 const key = new TextEncoder().encode("outline-agent-edits-synthetic-test-secret");
 const owner = "outline-synthetic-owner";
 const outsider = "outline-synthetic-outsider";
@@ -17,7 +18,7 @@ let database, prisma, handler, verify, writeNote, restoreTrashedNote;
 let requestId = 0;
 
 before(async () => {
-  database = await createOutlineTestDatabase("impl_2d_mcp");
+  database = await createOutlineTestDatabase("impl_3d_mcp");
   process.env.DATABASE_URL = database.url;
   process.env.OUTLINE_DATABASE_URL = database.url;
   process.env.OUTLINE_DATABASE_SCHEMA = database.schema;
@@ -266,4 +267,114 @@ test("snapshot retention is bounded, survives restore, and covers permanent dele
   const accountNote = await create({ operationId: "account-removal" });
   await prisma.notesProfile.delete({ where: { id: owner } });
   assert.equal(await prisma.noteEditReceipt.count({ where: { noteId: accountNote.id } }), 0);
+});
+
+test("read-only previews bind the write to its note, owner, revision and operation", async () => {
+  const note = await create({ body: "Original." });
+  const twin = await create({ body: "Original." });
+  const foreign = await create({ body: "Original." }, { userId: outsider });
+  const operation = { tool: "outline_append_to_note", markdown: "Reviewed." };
+  const input = { id: note.id, revision: 0 };
+  const preview = await success("outline_preview_edit", { ...input, operation }, { scopes: readOnly });
+  assert.match(preview.diff, /\+Reviewed\./);
+  assert.equal(preview.truncated, false);
+  assert.equal((await read(note.id)).revision, 0);
+  assert.equal(await prisma.noteEditReceipt.count({ where: { noteId: note.id } }), 0);
+  await failure("outline_preview_edit", { ...input, operation }, "not_found", { userId: outsider });
+
+  const otherPreview = await success("outline_preview_edit", { ...input, id: foreign.id, operation }, { userId: outsider });
+  assert.notEqual(otherPreview.previewDigest, preview.previewDigest);
+  const write = { ...input, markdown: operation.markdown, operationId: "reviewed", previewDigest: preview.previewDigest };
+  await failure(operation.tool, { ...write, markdown: "Changed after preview." }, "invalid");
+  await failure(operation.tool, { ...write, id: twin.id }, "invalid");
+  await failure(operation.tool, { ...write, id: foreign.id }, "invalid", { userId: outsider });
+  await failure(operation.tool, { ...write, previewDigest: otherPreview.previewDigest }, "invalid");
+  const applied = await append(write);
+  assert.equal(applied.revision, 1);
+  assert.equal((await append(write)).status, "duplicate");
+  await failure(operation.tool, { ...write, operationId: "wrong-revision", revision: 1 }, "invalid");
+  await failure("outline_preview_edit", { ...input, operation }, "conflict");
+});
+
+test("heading and checklist previews share the write validation and produce the same result", async () => {
+  const note = await create({ body: "# Tasks\n\n- [ ] Test\n\n# Later\n\nRest\n" });
+  const heading = { tool: "outline_insert_under_heading", heading: ["Tasks"], markdown: "New entry." };
+  const preview = await success("outline_preview_edit", { id: note.id, revision: 0, operation: heading });
+  assert.match(preview.diff, /\+New entry\./);
+  await success(heading.tool, {
+    id: note.id, revision: 0, heading: heading.heading, markdown: heading.markdown,
+    operationId: "preview-heading", previewDigest: preview.previewDigest,
+  });
+  const ref = (await blocks(note.id)).blocks.find(({ kind }) => kind === "task_item").ref;
+  const checklist = { tool: "outline_set_checklist_item", ref, checked: true };
+  const checked = await success("outline_preview_edit", { id: note.id, revision: 1, operation: checklist });
+  assert.match(checked.diff, /\+- \[x\] Test/);
+  const noOp = await success("outline_preview_edit", {
+    id: note.id, revision: 1, operation: { ...checklist, checked: false },
+  });
+  assert.equal(noOp.diff, "");
+  const write = { id: note.id, revision: 1, ref, checked: true, operationId: "preview-check", previewDigest: checked.previewDigest };
+  await failure(checklist.tool, { ...write, checked: false }, "invalid");
+  await success(checklist.tool, write);
+  assert.equal((await read(note.id)).body, "# Tasks\n\n- [x] Test\n\nNew entry.\n\n# Later\n\nRest\n");
+});
+
+test("receipt history is owner scoped and undo is guarded, write scoped, and idempotent", async () => {
+  const note = await create({ body: "Original." });
+  const applied = await append({ id: note.id, revision: 0, operationId: "undo-target", markdown: "Changed." });
+  const list = await success("outline_list_note_edits", { id: note.id }, { scopes: readOnly });
+  assert.deepEqual(list.items, [{
+    id: applied.receiptId, clientId: client, tool: "outline_append_to_note", source: "mcp",
+    appliedAt: applied.appliedAt, previousRevision: 0, revision: 1, summary: "Appended Markdown.", hasEarlierVersion: true,
+  }]);
+  assert.equal("previousBody" in list.items[0], false);
+  await failure("outline_list_note_edits", { id: note.id }, "not_found", { userId: outsider });
+  const undo = { receiptId: applied.receiptId, operationId: "undo-current" };
+  await failure("outline_undo_edit", undo, "not_found", { userId: outsider });
+  await failure("outline_undo_edit", undo, "insufficient_scope", { scopes: readOnly });
+
+  const restored = await success("outline_undo_edit", undo);
+  assert.equal(restored.revision, 2);
+  assert.equal((await read(note.id)).body, "Original.");
+  assert.deepEqual(await success("outline_undo_edit", undo), { ...restored, status: "duplicate" });
+  await failure("outline_undo_edit", { ...undo, receiptId: restored.receiptId }, "operation_id_reused");
+  const after = await success("outline_list_note_edits", { id: note.id });
+  assert.equal(after.items[0].tool, "outline_undo_edit");
+  assert.equal(after.items[0].hasEarlierVersion, false);
+  assert.equal(after.items[1].hasEarlierVersion, true);
+  const conflict = await failure("outline_undo_edit", { ...undo, operationId: "undo-stale" }, "conflict");
+  assert.deepEqual(conflict, { current: { revision: 2 } });
+  assert.equal((await read(note.id)).body, "Original.");
+});
+
+test("edit pages stay bounded and reject a cursor from another note", async () => {
+  const note = await create({ body: "- [x] Test" });
+  const ref = (await blocks(note.id)).blocks[0].ref;
+  for (let index = 0; index < 21; index++) {
+    await success("outline_set_checklist_item", { id: note.id, revision: 0, ref, checked: true, operationId: `page-${index}` });
+  }
+  const first = await success("outline_list_note_edits", { id: note.id });
+  const last = await success("outline_list_note_edits", { id: note.id, cursor: first.nextCursor });
+  assert.equal(first.items.length, 20);
+  assert.equal(last.items.length, 1);
+  assert.equal(last.nextCursor, undefined);
+  assert.equal(new Set([...first.items, ...last.items].map(({ id }) => id)).size, 21);
+  const other = await create();
+  await failure("outline_list_note_edits", { id: other.id, cursor: first.nextCursor }, "invalid");
+});
+
+test("source migration backfills existing receipts and keeps them readable by old code", async () => {
+  const note = await create({ operationId: "source-migration-fixture" });
+  const migration = await readFile(new URL("../../../outline/prisma/migrations/20261208230000_note_edit_receipt_source/migration.sql", import.meta.url), "utf8");
+  const sql = await database.pool.connect();
+  try {
+    await sql.query("BEGIN");
+    await sql.query('ALTER TABLE "NoteEditReceipt" DROP COLUMN "source"; DROP TYPE "NoteEditSource"');
+    await sql.query(migration);
+    const migrated = await sql.query('SELECT "source", "clientId", "operationId" FROM "NoteEditReceipt" WHERE id = $1', [note.receiptId]);
+    assert.deepEqual(migrated.rows, [{ source: "mcp", clientId: client, operationId: "source-migration-fixture" }]);
+  } finally {
+    await sql.query("ROLLBACK");
+    sql.release();
+  }
 });
