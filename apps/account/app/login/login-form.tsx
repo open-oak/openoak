@@ -56,6 +56,9 @@ function LoginFormInner() {
       return;
     }
 
+    // Better Auth already navigates to the callback URL on a successful redirect.
+    if (data?.redirect && data.url === nextPath) return;
+
     router.push(nextPath);
     router.refresh();
   }
