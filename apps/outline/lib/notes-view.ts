@@ -87,6 +87,7 @@ export function mergeServerNote(local: NoteItem, server: NoteItem, patch: SavePa
     excerpt: patch.body !== undefined && local.body === patch.body ? server.excerpt : local.excerpt,
     color: patch.color !== undefined && local.color === patch.color ? server.color : local.color,
     sortOrder: server.sortOrder,
+    revision: server.revision,
     updatedAt: server.updatedAt,
   };
 }

@@ -43,6 +43,7 @@ export function isWallpaperId(value: unknown): value is WallpaperId {
 
 function serializeNote(note: {
   id: string;
+  revision: number;
   title: string;
   body: string;
   color: string;
@@ -54,6 +55,7 @@ function serializeNote(note: {
 }): NoteItem {
   return {
     id: note.id,
+    revision: note.revision,
     title: note.title,
     body: note.body,
     excerpt: excerptFromNoteBody(note.body),
@@ -68,6 +70,7 @@ function serializeNote(note: {
 
 function serializeNoteSummary(note: {
   id: string;
+  revision: number;
   title: string;
   color: string;
   sortOrder: number;
@@ -78,6 +81,7 @@ function serializeNoteSummary(note: {
 }, excerpt: string): NoteItem {
   return {
     id: note.id,
+    revision: note.revision,
     title: note.title,
     body: null,
     excerpt,

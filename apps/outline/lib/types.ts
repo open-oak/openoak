@@ -12,6 +12,7 @@ export interface FolderItem {
 
 export interface NoteItem {
   id: string;
+  revision: number;
   title: string;
   /** Null in list metadata; populated only for the active editor note. */
   body: string | null;
@@ -59,3 +60,12 @@ export interface NotesAppData {
 export type ActionResult<T = undefined> =
   | { ok: true; data: T }
   | { ok: false; error: string };
+
+export type NoteConflict = {
+  ok: false;
+  conflict: true;
+  current: { revision: number; title: string; body: string; updatedAt: string };
+};
+
+export type NoteWriteFailure = NoteConflict | { ok: false; conflict?: false; error: string };
+export type NoteWriteResult<T> = { ok: true; data: T } | NoteWriteFailure;

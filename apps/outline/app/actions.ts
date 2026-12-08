@@ -2,7 +2,7 @@
 
 import { unstable_rethrow } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { moveNoteToTrash, restoreTrashedNote } from "@/lib/note-recovery";
+import { restoreTrashedNote } from "@/lib/note-recovery";
 import {
   ensureNotesProfile,
   getNoteExcerpts,
@@ -17,9 +17,8 @@ import {
 } from "@/lib/notes-data";
 import { cleanFolderName, folderNameKey } from "@/lib/folder-validation";
 import { NOTE_METADATA_SELECT, NOTE_PAGE_SIZE } from "@/lib/note-pagination";
-import { cleanNoteBody, cleanNoteTitle, MAX_NOTE_SORT_ORDER } from "@/lib/note-validation";
-import { storedNoteBodyToMarkdown } from "@/lib/note-markdown-server";
-import { RICH_TEXT_PREFIX } from "@/lib/note-markdown";
+import { cleanNoteTitle, isNoteRevision, MAX_NOTE_SORT_ORDER, NoteBodyLimitError } from "@/lib/note-validation";
+import { prepareNoteBody, writeNote, type NoteChanges } from "@/lib/note-write";
 import type {
   AccentColor,
   ActionResult,
@@ -28,6 +27,7 @@ import type {
   NoteItem,
   NotesPage,
   NotesSettings,
+  NoteWriteResult,
   WallpaperId,
 } from "@/lib/types";
 
@@ -90,7 +90,7 @@ export async function createNote(input?: {
       data: {
         ownerId: profile.id,
         title: cleanNoteTitle(input?.title ?? "Untitled note"),
-        body: cleanNoteBody(await storedNoteBodyToMarkdown(input?.body ?? "")),
+        body: await prepareNoteBody(input?.body ?? ""),
         color: isAccentColor(input?.color) ? input.color : "default",
         folderId,
         sortOrder: nextSort,
@@ -100,6 +100,7 @@ export async function createNote(input?: {
     return { ok: true, data: serializeNote(note) };
   } catch (error) {
     unstable_rethrow(error);
+    if (error instanceof NoteBodyLimitError) return { ok: false, error: error.message };
     console.error("createNote failed:", error);
     return { ok: false, error: "Could not create note." };
   }
@@ -107,51 +108,31 @@ export async function createNote(input?: {
 
 export async function updateNote(input: {
   id: string;
+  baseRevision: number;
   title?: string;
   body?: string;
   color?: AccentColor;
-}): Promise<ActionResult<NoteItem>> {
+}): Promise<NoteWriteResult<NoteItem>> {
   const { profile } = await ensureNotesProfile();
-  const data: { title?: string; body?: string; color?: AccentColor } = {};
-
-  if (typeof input.title === "string") data.title = cleanNoteTitle(input.title);
-  if (typeof input.body === "string") data.body = cleanNoteBody(await storedNoteBodyToMarkdown(input.body));
-  if (isAccentColor(input.color)) data.color = input.color;
-
-  // Any save is the lazy migration point for a legacy prefixed body, even if
-  // this particular patch only changed the title or color.
-  if (typeof input.body !== "string") {
-    const current = await prisma.note.findFirst({
-      where: { id: input.id, ownerId: profile.id },
-      select: { body: true },
-    });
-    if (current?.body.startsWith(RICH_TEXT_PREFIX)) {
-      data.body = cleanNoteBody(await storedNoteBodyToMarkdown(current.body));
-    }
-  }
-
-  if (Object.keys(data).length === 0) {
-    const existing = await prisma.note.findFirst({
-      where: { id: input.id, ownerId: profile.id },
-      include: { folder: { select: { name: true } } },
-    });
-    return existing ? { ok: true, data: serializeNote(existing) } : { ok: false, error: "Note not found." };
-  }
+  if (!isNoteRevision(input.baseRevision)) return { ok: false, error: "Reload the note to save changes." };
 
   try {
-    const result = await prisma.note.updateMany({
-      where: { id: input.id, ownerId: profile.id },
-      data,
-    });
-    if (result.count === 0) return { ok: false, error: "Note not found." };
+    const changes: NoteChanges = {};
+    if (typeof input.title === "string") changes.title = cleanNoteTitle(input.title);
+    if (typeof input.body === "string") changes.body = await prepareNoteBody(input.body);
+    if (isAccentColor(input.color)) changes.color = input.color;
 
-    const note = await prisma.note.findFirst({
-      where: { id: input.id, ownerId: profile.id },
-      include: { folder: { select: { name: true } } },
-    });
-    if (!note) return { ok: false, error: "Note not found." };
-    return { ok: true, data: serializeNote(note) };
+    const result = await prisma.$transaction((tx) => writeNote(tx, {
+      ownerId: profile.id,
+      id: input.id,
+      expected: { revision: input.baseRevision },
+      changes,
+      migrateLegacyBody: true,
+    }));
+    if (!result.ok) return "missing" in result ? { ok: false, error: "Note not found." } : result;
+    return { ok: true, data: serializeNote(result.note) };
   } catch (error) {
+    if (error instanceof NoteBodyLimitError) return { ok: false, error: error.message };
     console.error("updateNote failed:", error);
     return { ok: false, error: "Could not save note." };
   }
@@ -256,18 +237,29 @@ export async function moveNoteToFolder(input: { noteId: string; folderId: string
   }
 }
 
-export async function deleteNote(noteId: string, draft?: { title: string; body: string }): Promise<ActionResult<{ id: string }>> {
+export async function deleteNote(input: {
+  id: string;
+  baseRevision: number;
+  draft?: { title: string; body: string };
+}): Promise<NoteWriteResult<{ id: string }>> {
   const { profile } = await ensureNotesProfile();
+  if (!isNoteRevision(input.baseRevision)) return { ok: false, error: "Reload the note before deleting it." };
 
   try {
-    const data = draft ? { title: cleanNoteTitle(draft.title), body: cleanNoteBody(await storedNoteBodyToMarkdown(draft.body)) } : null;
-    const result = await prisma.$transaction(async (tx) => {
-      if (data) await tx.note.updateMany({ where: { id: noteId, ownerId: profile.id }, data });
-      return moveNoteToTrash(tx, profile.id, noteId);
-    }, { isolationLevel: "Serializable" });
-    if (!result) return { ok: false, error: "Note not found." };
-    return { ok: true, data: { id: noteId } };
+    const changes = input.draft
+      ? { title: cleanNoteTitle(input.draft.title), body: await prepareNoteBody(input.draft.body) }
+      : undefined;
+    const result = await prisma.$transaction((tx) => writeNote(tx, {
+      ownerId: profile.id,
+      id: input.id,
+      expected: { revision: input.baseRevision },
+      changes,
+      trash: true,
+    }));
+    if (!result.ok) return "missing" in result ? { ok: false, error: "Note not found." } : result;
+    return { ok: true, data: { id: input.id } };
   } catch (error) {
+    if (error instanceof NoteBodyLimitError) return { ok: false, error: error.message };
     console.error("deleteNote failed:", error);
     return { ok: false, error: "Could not delete note." };
   }
