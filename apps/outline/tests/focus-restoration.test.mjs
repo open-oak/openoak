@@ -20,11 +20,11 @@ test("desktop save status and note menu use the same corner radius", () => {
 
 test("Outline remembers the trigger before every menu, dialog, and mobile overlay", () => {
   assert.match(app, /overlayReturnFocusRef\.current = document\.activeElement/);
-  assert.match(app, /onOpenSidebar=\{\(\) => \{ rememberOverlayTrigger\(\)/);
+  assert.match(app, /onOpenSidebar=\{\(event\) => \{\s*overlayReturnFocusRef\.current = event\.currentTarget/);
   assert.match(app, /const handleOpenAppearance = useCallback\(\(anchor[^]*?rememberOverlayTrigger\(\)/);
   assert.match(app, /onOpenAppearance=\{handleOpenAppearance\}/);
   assert.match(app, /onOpenSettings=\{\(\) => \{ rememberOverlayTrigger\(\)/);
-  assert.match(app, /onDeleteRequest=\{\(note\) => \{ rememberOverlayTrigger\(\)/);
+  assert.match(app, /onDelete: \(note: NoteItem\) => \{[^]*?\[aria-label="Note options"\][^]*?overlayReturnFocusRef\.current = options\.find[^]*?setDeleteTarget\(note\)/);
 });
 
 test("Outline restores focus for every close path with a mobile-navigation fallback", () => {

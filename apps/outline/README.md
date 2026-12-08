@@ -117,12 +117,13 @@ Larger collections keep their stored order without renumbering unseen notes.
 
 - Reorder notes by dragging (a line shows where the note will land), with the
   arrow buttons on each row, or with `Alt`+`Up`/`Down` while a note is focused.
-- Search: `Escape` clears it; results show a count; the empty state differs for
-  "no notes yet" and "no matches".
-- Dialogs close on `Escape`, keep focus inside while open, and return focus to
-  whatever opened them.
-- Each note has its own colour, set in the editor footer and shown in the
-  sidebar.
+- Press Enter in the title to move to the start of the note body.
+- Press Ctrl/Cmd+K to add or edit a link. Clear the URL to remove the link.
+- Open **Note options** to copy or delete a note, see its details, or find keyboard shortcuts.
+- On phones, use **More** in the formatting bar for lists, links, indentation, undo, and redo.
+- The mobile navigation sheet keeps focus inside. Escape or Close returns focus to the navigation button. Creating a note moves focus to its title.
+- Press Ctrl/Cmd+Alt+N to create a note or Ctrl/Cmd+Alt+F to search notes. Escape clears a search in the sidebar.
+- The editor shows **Loading note** while it opens a note.
 
 ## License
 
