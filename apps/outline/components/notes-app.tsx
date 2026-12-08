@@ -32,6 +32,7 @@ import { MAX_NOTE_BODY_LENGTH, NOTE_BODY_LIMIT_MESSAGE } from "@/lib/note-valida
 import type { NoteSaveStatus } from "@/lib/note-save-queue";
 import { NotesPageCache, notesPageKey } from "@/lib/notes-page-cache";
 import { Background } from "./notes/background";
+import { AiEditsDialog } from "./notes/ai-edits-dialog";
 import { ConfirmDeleteDialog } from "./notes/confirm-delete-dialog";
 import { ConfirmDeleteFolderDialog } from "./notes/confirm-delete-folder-dialog";
 import { COLOR_MODE_STORAGE_KEY, SIDEBAR_STORAGE_KEY, getWallpaperImage } from "./notes/constants";
@@ -108,6 +109,7 @@ export function NotesApp({
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [aiEditsNoteId, setAiEditsNoteId] = useState<string | null>(null);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [appearanceAnchor, setAppearanceAnchor] = useState<{ top: number; right: number } | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("saved");
@@ -255,6 +257,17 @@ export function NotesApp({
       const target = overlayReturnFocusRef.current;
       if (target?.isConnected) target.focus();
       else document.querySelector<HTMLElement>('[aria-label="Open OpenOutline navigation"]')?.focus();
+    });
+  }, []);
+
+  const restoreNoteOptionsFocus = useCallback(() => {
+    requestAnimationFrame(() => {
+      const buttons = mainShellRef.current?.querySelectorAll<HTMLButtonElement>('[aria-label="Note options"]');
+      const visibleButtons = [...(buttons ?? [])].filter((button) =>
+        button.getClientRects().length > 0 && getComputedStyle(button).visibility === "visible");
+      const previous = overlayReturnFocusRef.current;
+      const trigger = visibleButtons.find((button) => button === previous) ?? visibleButtons[0];
+      trigger?.focus();
     });
   }, []);
 
@@ -565,6 +578,44 @@ export function NotesApp({
     return null;
   }, [pageCache]);
 
+  const showCreatedNote = useCallback((note: NoteItem) => {
+    setNotes((current) => {
+      const summary = { ...note, body: null };
+      const next = query.trim() === "" && current.length < pageSize
+        ? sortNotes([...current, summary])
+        : current;
+      notesRef.current = next;
+      return next;
+    });
+    if (query.trim() === "") setTotalCount((current) => current + 1);
+    setAllNotesCount((current) => current + 1);
+    adjustFolderCount(note.folderId, 1);
+    noteRequestRef.current++;
+    setActiveNote(note);
+    setSelectedId(note.id);
+    setSaveState("saved");
+  }, [adjustFolderCount, pageSize, query]);
+
+  function handleOpenAiEdits(id: string, trigger: HTMLButtonElement | null) {
+    if (activeNoteRef.current?.id !== id) return;
+    overlayReturnFocusRef.current = trigger;
+    saveQueue.flush(id);
+    setAiEditsNoteId(id);
+  }
+
+  function applyUndoneNote(note: NoteItem) {
+    pageCache.invalidate();
+    if (draftsRef.current.has(note.id)) return;
+    setNotes((current) => current.map((item) => item.id === note.id ? { ...note, body: null } : item));
+    if (activeNoteRef.current?.id !== note.id) return;
+    noteRequestRef.current++;
+    activeNoteRef.current = note;
+    setActiveNote(note);
+    setEditorLoad((version) => version + 1);
+    setSaveState("saved");
+    setMessage(null);
+  }
+
   const handleCreateNote = useCallback(() => {
     if (createInFlightRef.current) return;
     createInFlightRef.current = true;
@@ -580,22 +631,8 @@ export function NotesApp({
           return;
         }
 
-        setNotes((current) => {
-          const summary = { ...result.data, body: null };
-          const next =
-            query.trim() === "" && current.length < pageSize
-              ? sortNotes([...current, summary])
-              : current;
-          notesRef.current = next;
-          return next;
-        });
-        if (query.trim() === "") setTotalCount((current) => current + 1);
-        setAllNotesCount((current) => current + 1);
-        adjustFolderCount(result.data.folderId, 1);
-        setActiveNote(result.data);
-        setSelectedId(result.data.id);
+        showCreatedNote(result.data);
         setAutoFocusTitleFor(result.data.id);
-        setSaveState("saved");
       } catch (error) {
         console.error("createNote request failed:", error);
         setError("Could not create note. Check your connection and try again.");
@@ -603,7 +640,7 @@ export function NotesApp({
         createInFlightRef.current = false;
       }
     })();
-  }, [adjustFolderCount, pageCache, pageSize, query, selectedFolderId, setError, settings.accentColor]);
+  }, [pageCache, selectedFolderId, setError, settings.accentColor, showCreatedNote]);
 
   const handleDelete = useCallback(async (note: NoteItem) => {
     if (deletingRef.current) return;
@@ -862,6 +899,7 @@ export function NotesApp({
           )}
         >
           <MobileTopBar
+            onOpenAiEdits={noteLoading ? undefined : handleOpenAiEdits}
             selectedNote={selectedNote}
             onDownload={noteLoading ? undefined : downloadNote}
             folders={folders}
@@ -881,6 +919,7 @@ export function NotesApp({
             />
           )}
           <Editor
+            onOpenAiEdits={noteLoading ? undefined : handleOpenAiEdits}
             downloadRef={downloadRef}
             key={`${selectedNote?.id ?? "empty"}-${editorLoad}`}
             note={selectedNote}
@@ -912,6 +951,7 @@ export function NotesApp({
           className={cn("absolute right-4 top-4 z-20 hidden md:block", actionsInside && "invisible")}
         >
           <DesktopNoteActions
+            onOpenAiEdits={noteLoading ? undefined : handleOpenAiEdits}
             saveState={noteSaveState}
             showSaveStatus={Boolean(selectedNote)}
             note={selectedNote}
@@ -997,6 +1037,22 @@ export function NotesApp({
         anchor={appearanceAnchor}
       />
 
+      {aiEditsNoteId && (
+        <AiEditsDialog
+          key={aiEditsNoteId}
+          noteId={aiEditsNoteId}
+          hasDraft={noteSaveStatuses.has(aiEditsNoteId)}
+          canUndo={() => activeNoteRef.current?.id === aiEditsNoteId && !draftsRef.current.has(aiEditsNoteId)}
+          onUndo={applyUndoneNote}
+          onCopy={(note) => {
+            pageCache.invalidate();
+            showCreatedNote(note);
+            setAiEditsNoteId(null);
+          }}
+          onClose={() => setAiEditsNoteId(null)}
+          onRestoreFocus={restoreNoteOptionsFocus}
+        />
+      )}
       {deleteTarget && (
         <ConfirmDeleteDialog
           note={deleteTarget}

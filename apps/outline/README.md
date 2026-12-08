@@ -126,3 +126,18 @@ it starts the document. Otherwise the file name supplies the title. Import
 converts content to the editor's supported Markdown. Note colors and folder
 information are outside the file format. Repeat imports are marked as
 duplicates. Choose **Import as copy** to keep an independent copy.
+
+## Review AI edits
+
+Open **Note options**, then **AI edits**. Each receipt shows the connection,
+time, tool, and change summary. OpenOutline shows the client ID when the
+Account connection name is unavailable.
+
+Choose **Undo** to restore the earlier text as a new revision. If the note
+changed after the AI edit, select **Open earlier version as a copy**. This
+creates a separate note in the same folder and leaves the original intact.
+
+Undo can use earlier bodies from the last 10 recorded AI edits per note that
+changed the text. Undo receipts do not use those slots. Permanent deletion removes the
+receipts and earlier bodies. See the [MCP guide](../mcp/README.md#preview-and-undo-outline-edits)
+for previews and agent access to receipts.

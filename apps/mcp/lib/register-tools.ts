@@ -23,7 +23,10 @@ import {
   outlineCreateNoteWithReceipt,
   outlineDeleteFolder,
   outlineDeleteNote,
+  listNoteEdits,
   outlineEditNote,
+  outlinePreviewEdit,
+  outlineUndoEdit,
   outlineGetNote,
   outlineListFolders,
   outlineListNotes,
@@ -67,12 +70,23 @@ const outlineNoteVersion = {
 const outlineNoteBody = z.string().describe("Markdown body, up to 80,000 characters.").optional();
 
 const operationId = z.string().min(1).max(128).describe("A unique operation ID. Reuse it only to retry the same input.");
-const outlineEditInput = {
+const outlineEditTarget = {
   id,
   revision: noteRevision.describe("Revision from outline_read_note_blocks or outline_get_note."),
+};
+const outlineEditProof = {
   operationId,
+  previewDigest: z.string().regex(/^[A-Za-z0-9_-]{43}$/).optional()
+    .describe("The previewDigest returned for this note revision and edit."),
 };
 const markdownInsert = z.string().min(1).max(80_000).describe("Markdown to insert as a new block.");
+const appendEdit = { markdown: markdownInsert };
+const headingEdit = {
+  heading: z.union([z.string().max(80_000), z.array(z.string().max(80_000)).min(1).max(6)])
+    .describe("Exact heading text or full headingPath from the block read."),
+  markdown: markdownInsert,
+};
+const checklistEdit = { ref: z.string().min(1).max(100), checked: z.boolean() };
 
 const expectedRevision = z.number().int().nonnegative().describe("Exact Kanban document revision returned by the last read.");
 const nullableText = (maximum: number) => z.string().max(maximum).nullable();
@@ -259,6 +273,20 @@ export const OPENOAK_OUTPUT_SCHEMAS = {
     }).strict()),
     ...nextPage,
   }).strict(),
+  outline_preview_edit: z.object({
+    id, revision: noteRevision, diff: z.string().max(16_384), truncated: z.boolean(), previewDigest: z.string(),
+  }).strict(),
+  outline_list_note_edits: z.object({
+    id,
+    revision: noteRevision,
+    items: z.array(z.object({
+      id, clientId: z.string(), source: z.enum(["mcp", "web"]), tool: z.string(),
+      summary: z.string(), appliedAt: isoTimestamp, previousRevision: noteRevision.nullable(),
+      revision: noteRevision, hasEarlierVersion: z.boolean(),
+    }).strict()).max(20),
+    ...nextPage,
+  }).strict(),
+  outline_undo_edit: outlineEditReceipt,
   outline_append_to_note: outlineEditReceipt,
   outline_insert_under_heading: outlineEditReceipt,
   outline_set_checklist_item: outlineEditReceipt,
@@ -544,10 +572,53 @@ const tools = [
     (result) => `Read ${(result.blocks as unknown[]).length} blocks at revision ${String(result.revision)}.`,
   ),
   defineTool(
+    "outline_preview_edit",
+    "Preview Outline edit",
+    "Validate one append, heading insertion or checklist edit on an owned note at the given revision. Returns a bounded unified Markdown diff and a digest you can pass to the matching write tool.",
+    z.object({
+      ...outlineEditTarget,
+      operation: z.discriminatedUnion("tool", [
+        z.object({ tool: z.literal("outline_append_to_note"), ...appendEdit }).strict(),
+        z.object({ tool: z.literal("outline_insert_under_heading"), ...headingEdit }).strict(),
+        z.object({ tool: z.literal("outline_set_checklist_item"), ...checklistEdit }).strict(),
+      ]),
+    }).strict(),
+    "read",
+    (userId, { operation, ...target }) => {
+      switch (operation.tool) {
+        case "outline_append_to_note":
+          return outlinePreviewEdit(userId, { tool: operation.tool, input: { ...target, markdown: operation.markdown } });
+        case "outline_insert_under_heading":
+          return outlinePreviewEdit(userId, { tool: operation.tool, input: { ...target, heading: operation.heading, markdown: operation.markdown } });
+        case "outline_set_checklist_item":
+          return outlinePreviewEdit(userId, { tool: operation.tool, input: { ...target, ref: operation.ref, checked: operation.checked } });
+      }
+    },
+    (result) => `Previewed edit at revision ${String(result.revision)}.`,
+  ),
+  defineTool(
+    "outline_list_note_edits",
+    "List Outline note edits",
+    "List recent AI edit and undo receipts for an owned note. Returns metadata only. Pass nextCursor to continue.",
+    z.object({ id, cursor }).strict(),
+    "read",
+    listNoteEdits,
+    (result) => summaryCount(result, "edit"),
+  ),
+  defineTool(
+    "outline_undo_edit",
+    "Undo Outline note edit",
+    "Restore retained earlier text from an owned note's edit receipt. Requires that the result revision is still current. Records a new revision and receipt.",
+    z.object({ receiptId: id, operationId }).strict(),
+    "destructive",
+    (userId, input, context) => outlineUndoEdit(userId, context.http?.authInfo?.clientId ?? "", input),
+    summarizeOutlineEdit,
+  ),
+  defineTool(
     "outline_append_to_note",
     "Append to Outline note",
     "Append Markdown to an owned note. Call outline_read_note_blocks or outline_get_note first for its revision. On conflict, reread the note before making a new edit.",
-    z.object({ ...outlineEditInput, markdown: markdownInsert }).strict(),
+    z.object({ ...outlineEditTarget, ...outlineEditProof, ...appendEdit }).strict(),
     "update",
     (userId, input, context) => outlineEditNote(userId, context.http?.authInfo?.clientId ?? "", { tool: "outline_append_to_note", input }),
     summarizeOutlineEdit,
@@ -556,12 +627,7 @@ const tools = [
     "outline_insert_under_heading",
     "Insert under Outline heading",
     "Insert Markdown at the end of one heading section, including its subsections. Call outline_read_note_blocks first for the revision and heading path. On conflict, reread the blocks.",
-    z.object({
-      ...outlineEditInput,
-      heading: z.union([z.string().max(80_000), z.array(z.string().max(80_000)).min(1).max(6)])
-        .describe("Exact heading text or full headingPath from the block read."),
-      markdown: markdownInsert,
-    }).strict(),
+    z.object({ ...outlineEditTarget, ...outlineEditProof, ...headingEdit }).strict(),
     "update",
     (userId, input, context) => outlineEditNote(userId, context.http?.authInfo?.clientId ?? "", { tool: "outline_insert_under_heading", input }),
     summarizeOutlineEdit,
@@ -570,7 +636,7 @@ const tools = [
     "outline_set_checklist_item",
     "Set Outline checklist item state",
     "Set one checklist item to checked or unchecked. Call outline_read_note_blocks first for the revision and item ref. On conflict, reread the blocks and use the fresh ref.",
-    z.object({ ...outlineEditInput, ref: z.string().min(1).max(100), checked: z.boolean() }).strict(),
+    z.object({ ...outlineEditTarget, ...outlineEditProof, ...checklistEdit }).strict(),
     "update",
     (userId, input, context) => outlineEditNote(userId, context.http?.authInfo?.clientId ?? "", { tool: "outline_set_checklist_item", input }),
     summarizeOutlineEdit,

@@ -57,6 +57,7 @@ export function Editor({
   onRetry,
   onTitleFocused,
   onOpenAppearance,
+  onOpenAiEdits,
   folders,
   onMoveToFolder,
   desktopActionsInside,
@@ -75,6 +76,7 @@ export function Editor({
   onDeleteRequest: (note: NoteItem) => void;
   onRetry?: () => void;
   onTitleFocused: () => void;
+  onOpenAiEdits?: (noteId: string, trigger: HTMLButtonElement | null) => void;
   onOpenAppearance: (anchor: { top: number; right: number } | null) => void;
   folders: FolderItem[];
   onMoveToFolder: (noteId: string, folderId: string | null) => void | Promise<void>;
@@ -268,7 +270,7 @@ export function Editor({
           </div>
           {copyButton}
           {desktopActionsInside && (
-            <DesktopNoteActions saveState={saveState} note={note} folders={folders} onOpenAppearance={onOpenAppearance} onMoveToFolder={onMoveToFolder} onDownload={downloadNote} />
+            <DesktopNoteActions saveState={saveState} note={note} folders={folders} onOpenAppearance={onOpenAppearance} onOpenAiEdits={onOpenAiEdits} onMoveToFolder={onMoveToFolder} onDownload={downloadNote} />
           )}
         </div>
         <FormattingToolbar className="mt-3" editor={richEditor} />

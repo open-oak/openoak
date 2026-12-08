@@ -16,11 +16,13 @@ export function HeaderActionsMenu({
   folders,
   onMoveToFolder,
   onDownload,
+  onOpenAiEdits,
   triggerClassName,
 }: {
   onOpenAppearance: (anchor: { top: number; right: number } | null) => void;
   note?: NoteItem | null;
   folders?: FolderItem[];
+  onOpenAiEdits?: (noteId: string, trigger: HTMLButtonElement | null) => void;
   onDownload?: (format: "md" | "opml") => void;
   onMoveToFolder?: (noteId: string, folderId: string | null) => void | Promise<void>;
   triggerClassName?: string;
@@ -41,6 +43,13 @@ export function HeaderActionsMenu({
     if (!note || !onMoveToFolder || note.folderId === folderId) return;
     setSheetOpen(false);
     void onMoveToFolder(note.id, folderId);
+  };
+
+  const openAiEdits = () => {
+    if (!note || !onOpenAiEdits) return;
+    const trigger = triggerRef.current;
+    setSheetOpen(false);
+    window.setTimeout(() => onOpenAiEdits(note.id, trigger), 0);
   };
 
   const downloads = [
@@ -68,6 +77,11 @@ export function HeaderActionsMenu({
                 {label}
               </button>
             ))}
+            {note && onOpenAiEdits && (
+              <button type="button" className="flex w-full px-6 py-3 text-left text-sm font-medium hover:bg-accent" onClick={openAiEdits}>
+                AI edits
+              </button>
+            )}
             {note && onMoveToFolder && (
               <>
                 <p className="px-6 pb-1 pt-5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Move to</p>
@@ -103,6 +117,7 @@ export function HeaderActionsMenu({
         {note && onDownload && downloads.map(({ format, label }) => (
           <DropdownMenuItem key={format} onSelect={() => onDownload(format)}>{label}</DropdownMenuItem>
         ))}
+        {note && onOpenAiEdits && <DropdownMenuItem onSelect={openAiEdits}>AI edits</DropdownMenuItem>}
         {note && onMoveToFolder && (
           <>
             <DropdownMenuSeparator />
