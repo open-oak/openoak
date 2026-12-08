@@ -294,7 +294,7 @@ export async function getNotesAppData(selectedId?: string): Promise<NotesAppData
       ...(selectedId ? { id: selectedId } : {}),
     },
     ...(!selectedId
-      ? { orderBy: [{ sortOrder: "asc" as const }, { createdAt: "asc" as const }] }
+      ? { orderBy: [{ sortOrder: "asc" as const }, { createdAt: "asc" as const }, { id: "asc" as const }] }
       : {}),
     include: { folder: { select: { name: true } } },
   });

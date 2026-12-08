@@ -1,6 +1,7 @@
 import { Prisma } from "../generated/prisma/client";
 import { dailyNoteTitle } from "./daily-date";
 import { folderNameKey } from "./folder-validation";
+import { lockNoteOrder } from "./note-order";
 import { createOwnedNote } from "./note-create";
 import { prepareNoteBody } from "./note-write";
 import { prisma } from "./prisma";
@@ -11,11 +12,12 @@ const include = { folder: { select: { id: true, name: true } } } as const;
 export async function openDailyNote(ownerId: string, dailyDate: Date, create = false) {
   const where = { ownerId_dailyDate: { ownerId, dailyDate } };
 
-  // Read active notes and Trash in the same snapshot. Moving a note between
-  // tables must never make the date appear free during a concurrent request.
+  // A read uses one snapshot. A create holds the owner lock shared by Trash
+  // moves, restores, and rank writers.
   for (let attempt = 0; ; attempt++) {
     try {
       return await prisma.$transaction(async (tx) => {
+        if (create) await lockNoteOrder(tx, ownerId);
         const note = await tx.note.findUnique({ where, include });
         if (note) return { status: "found", note } as const;
         const trashed = await tx.noteTrash.findUnique({ where, select: { id: true } });
@@ -41,7 +43,7 @@ export async function openDailyNote(ownerId: string, dailyDate: Date, create = f
           color: profile.accentColor,
         });
         return { status: "found", note: created } as const;
-      }, { isolationLevel: "RepeatableRead" });
+      }, { isolationLevel: create ? "ReadCommitted" : "RepeatableRead" });
     } catch (error) {
       // A concurrent request can win the note, folder, or profile insert.
       if (!(error instanceof Prisma.PrismaClientKnownRequestError)

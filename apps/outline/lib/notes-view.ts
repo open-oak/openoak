@@ -69,11 +69,6 @@ export function filterNotes(notes: NoteItem[], query: string) {
   ));
 }
 
-/** Renumbers sortOrder to match array position. */
-export function withSequentialOrder(notes: NoteItem[]) {
-  return notes.map((note, sortOrder) => (note.sortOrder === sortOrder ? note : { ...note, sortOrder }));
-}
-
 /**
  * Applies a server note over the local one, but only for fields the user has
  * not edited since the save was sent. Without this check a slow response would
@@ -92,37 +87,6 @@ export function mergeServerNote(local: NoteItem, server: NoteItem, patch: SavePa
   };
 }
 
-function reorder(notes: NoteItem[], fromIndex: number, toIndex: number) {
-  const ordered = [...notes];
-  const [moved] = ordered.splice(fromIndex, 1);
-  ordered.splice(toIndex, 0, moved);
-  return withSequentialOrder(ordered);
-}
-
-/** Keyboard/button move: -1 up, 1 down. Returns the same array at the ends. */
-export function moveNoteByOffset(notes: NoteItem[], id: string, direction: -1 | 1) {
-  const index = notes.findIndex((note) => note.id === id);
-  const target = index + direction;
-  if (index < 0 || target < 0 || target >= notes.length) return notes;
-  return reorder(notes, index, target);
-}
-
-/**
- * Moves a note past its neighbour *in the visible list*, then applies that to
- * the full list. While a search filter is active the sidebar shows a subset, so
- * moving against full-list positions would swap a note past something the user
- * cannot see and look like nothing happened.
- *
- * `visible` is the filtered list in display order; pass the full list when no
- * filter is active.
- */
-export function moveNoteAmongVisible(notes: NoteItem[], visible: NoteItem[], id: string, direction: -1 | 1) {
-  const visibleIndex = visible.findIndex((note) => note.id === id);
-  const neighbour = visible[visibleIndex + direction];
-  if (visibleIndex < 0 || !neighbour) return notes;
-  return moveNoteToTarget(notes, id, neighbour.id);
-}
-
 /**
  * Which edge of `targetId` a drop would land on, for the insertion line shown
  * while dragging. Dropping places the dragged note at the target's position, so
@@ -135,13 +99,4 @@ export function dropEdgeFor(notes: NoteItem[], draggedId: string, targetId: stri
   const to = notes.findIndex((note) => note.id === targetId);
   if (from < 0 || to < 0) return null;
   return from < to ? "after" : "before";
-}
-
-/** Drag and drop: place the dragged note where the target note sits. */
-export function moveNoteToTarget(notes: NoteItem[], draggedId: string, targetId: string) {
-  if (draggedId === targetId) return notes;
-  const from = notes.findIndex((note) => note.id === draggedId);
-  const to = notes.findIndex((note) => note.id === targetId);
-  if (from < 0 || to < 0) return notes;
-  return reorder(notes, from, to);
 }

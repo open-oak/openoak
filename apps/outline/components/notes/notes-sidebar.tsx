@@ -51,6 +51,7 @@ export function NotesSidebar({
   hasPrevious,
   hasNext,
   reorderEnabled,
+  reordering,
   glass,
   collapsed,
   draggingId,
@@ -87,6 +88,7 @@ export function NotesSidebar({
   hasPrevious: boolean;
   hasNext: boolean;
   reorderEnabled: boolean;
+  reordering: boolean;
   glass: boolean;
   collapsed: boolean;
   draggingId: string | null;
@@ -162,11 +164,11 @@ export function NotesSidebar({
   }, [folderEdit]);
 
   function noteKeyDown(event: React.KeyboardEvent, id: string) {
-    if (!event.altKey || !reorderEnabled) return;
+    if (!event.altKey || !reorderEnabled || isTempNote(id)) return;
     const direction = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
     if (!direction) return;
     event.preventDefault();
-    onMove(id, direction);
+    if (!reordering) onMove(id, direction);
   }
 
   function noteDragProps(note: NoteItem) {
@@ -178,14 +180,14 @@ export function NotesSidebar({
         onDragStart(note.id);
       },
       onDragOver: (event: React.DragEvent) => {
-        if (!reorderEnabled) return;
+        if (!reorderEnabled || reordering || !draggingId || isTempNote(note.id)) return;
         event.preventDefault();
         event.dataTransfer.dropEffect = "move";
         if (draggingId && draggingId !== note.id) setDropTargetId(note.id);
       },
       onDragLeave: () => setDropTargetId((current) => (current === note.id ? null : current)),
       onDrop: (event: React.DragEvent) => {
-        if (!reorderEnabled) return;
+        if (!reorderEnabled || reordering || !draggingId || isTempNote(note.id)) return;
         event.preventDefault();
         event.stopPropagation();
         setDropTargetId(null);
@@ -218,7 +220,7 @@ export function NotesSidebar({
   }
 
   function dropEdge(noteId: string) {
-    if (!draggingId || dropTargetId !== noteId || !reorderEnabled) return null;
+    if (!draggingId || dropTargetId !== noteId || !reorderEnabled || reordering) return null;
     return dropEdgeFor(notes, draggingId, noteId);
   }
 
@@ -393,8 +395,10 @@ export function NotesSidebar({
             </div>
           ) : (
             <div className={cn(collapsed ? "flex flex-col items-center gap-1" : nested ? "notes-folder-list" : "space-y-1")} role="list" aria-label="Notes">
-              {visibleNotes.map((note) => {
+              {visibleNotes.map((note, index) => {
                 const active = note.id === selectedId;
+                const canMoveUp = index > 0 || hasPrevious;
+                const canMoveDown = index < visibleNotes.length - 1 || hasNext;
                 const edge = dropEdge(note.id);
                 const snippet = filtering ? note.snippet : undefined;
                 const text = snippet?.text || noteExcerpt(note);
@@ -416,6 +420,12 @@ export function NotesSidebar({
                         <button type="button" onClick={() => onSelect(note.id)} onKeyDown={(event) => noteKeyDown(event, note.id)} aria-current={active ? "true" : undefined} className="flex min-w-0 flex-1 items-start gap-3 rounded-2xl px-3 py-3 text-left outline-none">
                           <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{displayTitle(note)}</span><span className={cn("mt-1 block text-xs leading-5", filtering ? "line-clamp-2 break-words" : "truncate", active ? "text-current/76" : "text-muted-foreground")}>{filtering && note.folderName ? `${note.folderName} · ` : null}{excerpt}</span></span>
                         </button>
+                        {reorderEnabled && !isTempNote(note.id) && (
+                          <div className="flex shrink-0 flex-col justify-center py-0.5 pr-1">
+                            <button type="button" className="notes-reorder-button" aria-label={`Move up: ${displayTitle(note)}`} aria-disabled={reordering || !canMoveUp} onClick={() => canMoveUp && !reordering && onMove(note.id, -1)}>Move up</button>
+                            <button type="button" className="notes-reorder-button" aria-label={`Move down: ${displayTitle(note)}`} aria-disabled={reordering || !canMoveDown} onClick={() => canMoveDown && !reordering && onMove(note.id, 1)}>Move down</button>
+                          </div>
+                        )}
                       </div>
                     )}
                   </article>
@@ -431,7 +441,6 @@ export function NotesSidebar({
               <button type="button" className="notes-mini-button" onClick={onNextPage} disabled={!hasNext || loading} aria-label="Next notes page"><ChevronRight className="size-3.5" /></button>
             </div>
           )}
-          {!collapsed && !reorderEnabled && selectedFolderId === undefined && !filtering && totalCount > 1 && <p className="mt-2 px-2 text-[11px] leading-4 text-muted-foreground">Reordering is available when all notes fit on one page.</p>}
         </div>
     );
   }
@@ -522,7 +531,7 @@ export function NotesSidebar({
             </form>
           )}
           {!collapsed && filtering && <p className="mt-2 text-xs text-muted-foreground" role="status" aria-live="polite">{totalCount} {totalCount === 1 ? "match" : "matches"} across all notes</p>}
-          {!collapsed && error && <p className="mt-2 text-xs text-red-700 dark:text-red-200" role="alert">{error}</p>}
+          {error && <p className={cn("mt-2 text-xs text-red-700 dark:text-red-200", collapsed && "sr-only")} role="alert">{error}</p>}
         </div>
 
         <div className="p-2 pt-1">
