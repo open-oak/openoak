@@ -414,6 +414,10 @@ export function KanbanApp({
         setDataNotice({ tone: "error", message: "This account cannot import archived cards yet. Keep this backup and update OpenKanban before importing it." });
         return;
       }
+      if (!modular && payload.boards.some((board) => board.tasks.some((card) => card.checklist?.length))) {
+        setDataNotice({ tone: "error", message: "Switch to modular storage before importing cards with checklists. Keep this backup until then." });
+        return;
+      }
       const importedBoards = payload.boards;
       if (!importedBoards.length) {
         setDataNotice({ tone: "error", message: "That backup contains no boards." });
@@ -1121,6 +1125,7 @@ export function KanbanApp({
 
       <TaskDetailDialog
         recoverable={Boolean(modular)}
+        onChecklistChange={modular ? (taskId, checklist) => (dispatch({ type: "updateTask", taskId, updates: { checklist } }) ?? false) : undefined}
         task={selectedTask}
         lists={activeBoard.lists}
         position={selectedTaskPosition}

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { checklistSchema } from "./kanban-checklist.ts";
 
 const id = z.string().max(2048);
 const version = z.number().int().positive();
@@ -11,8 +12,8 @@ const cardInput = z.object({ boardKey: id, id, archived: z.boolean().optional() 
 const chunkInput = cardInput.extend({ cursor: z.string().min(1).max(8192) }).strict();
 // Read responses accept additive fields across releases; known fields still validate.
 // Request schemas remain strict.
-const card = z.object({ boardKey: id, boardId: id, id, listId: id, order: position, title: z.string(), description: z.string(), dueDate: z.string(), color: z.enum(["green", "yellow", "red"]).nullable(), contentVersion: version, placementVersion: version, url: z.string(), archivedAt: z.string().optional(), deletionId: id.optional() }).strip();
-const cardSummary = card.omit({ description: true }).extend({ descriptionExcerpt: z.string().max(240) }).strip();
+const card = z.object({ boardKey: id, boardId: id, id, listId: id, order: position, title: z.string(), description: z.string(), checklist: checklistSchema.optional(), dueDate: z.string(), color: z.enum(["green", "yellow", "red"]).nullable(), contentVersion: version, placementVersion: version, url: z.string(), archivedAt: z.string().optional(), deletionId: id.optional() }).strip();
+const cardSummary = card.omit({ description: true, checklist: true }).extend({ descriptionExcerpt: z.string().max(240) }).strip();
 const detail = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("card"), card }).strip(),
   z.object({ kind: z.literal("detail_required"), boardKey: id, id, cursor: z.string() }).strip(),

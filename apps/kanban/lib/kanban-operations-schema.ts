@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { checklistSchema } from "./kanban-checklist.ts";
 
 const id = z.string().min(1).max(2048);
 const version = z.number().int().positive();
@@ -10,7 +11,7 @@ const name = z.string().trim().min(1).max(160);
 const appearance = { theme: color.optional(), wallpaper: z.enum(["none", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]).optional(), wallpaperBlur: z.boolean().optional() };
 const cardFields = { title: z.string().max(500).optional(), description: z.string().max(20000).optional(), dueDate: z.string().max(100).optional(), color: taskColor.optional() };
 const base = { contractVersion: z.literal(2), operationId: z.string().min(1).max(128), epoch: version, boardKey: id };
-const importedTask = z.object({ id, title: z.string(), description: z.string(), dueDate: z.string(), color: taskColor, listId: id, order: index }).strict();
+const importedTask = z.object({ id, title: z.string(), description: z.string(), dueDate: z.string(), color: taskColor, listId: id, order: index, checklist: checklistSchema.optional() }).strict();
 export const kanbanImportedBoardSchema = z.object({
   id, name: z.string().min(1), theme: color, wallpaper: z.enum(["none", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]), wallpaperBlur: z.boolean(),
   lists: z.array(z.object({ id, name: z.string().min(1), color, icon }).strict()).min(1),
@@ -34,6 +35,7 @@ export const kanbanMcpOperationSchema = z.discriminatedUnion("type", [
   z.object({ ...base, type: z.literal("list.delete"), listId: id, expectedRevision: version }).strict(),
   z.object({ ...base, type: z.literal("card.create"), cardId: id, listId: id, expectedOrderVersion: version, ...cardFields, title: z.string().max(500) }).strict(),
   z.object({ ...base, type: z.literal("card.update"), cardId: id, expectedContentVersion: version, changes: z.object(cardFields).strict().refine((value) => Object.keys(value).length > 0) }).strict(),
+  z.object({ ...base, type: z.literal("card.updateChecklist"), cardId: id, expectedContentVersion: version, checklist: checklistSchema }).strict(),
   z.object({ ...base, type: z.literal("card.move"), cardId: id, expectedPlacementVersion: version, sourceListId: id, destinationListId: id, expectedOrderVersions: z.record(z.string(), version), index }).strict(),
   z.object({ ...base, type: z.literal("card.archive"), cardId: id, expectedContentVersion: version, expectedPlacementVersion: version }).strict(),
   z.object({ ...base, type: z.literal("card.delete"), cardId: id, expectedContentVersion: version, expectedPlacementVersion: version }).strict(),

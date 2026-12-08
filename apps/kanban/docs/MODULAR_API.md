@@ -105,3 +105,19 @@ creates, moves, final-board/list invariants, injected rollback failures, query
 footprints, HTTP writes, change continuations and the legacy bridge. The suite MCP
 integration command additionally exercises edit/retry/move/conflict on the actual
 transport. Browser operation queuing and offline reconciliation are KAN-05 work.
+
+## Card checklists
+
+Full card reads include `checklist`, an ordered array of entries with `id`,
+`text`, and `checked`. Compact card summaries omit it. Use
+`card.updateChecklist` with `cardId`, `expectedContentVersion`, and the
+replacement `checklist` array. Use an empty array to clear the checklist.
+Keep item IDs when you edit or reorder entries. A checklist can have up to
+40 entries. IDs must be unique within the checklist and at most 64 characters
+long. Item text must contain 1–160 UTF-16 code units after trimming.
+
+Owners and editors can make these edits, subject to the same current access
+check on every request and retry. The operation changes the card content version
+when the checklist changes. Archive, restore, and modular JSON backups preserve
+the checklist. Apply the checklist migration before running the new app or MCP
+server.

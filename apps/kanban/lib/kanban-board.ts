@@ -125,6 +125,7 @@ export function updateTask(board: Board, taskId: string, updates: Partial<Task>)
   const fields: Partial<Task> = { ...updates };
   delete fields.listId;
   delete fields.order;
+  if (fields.checklist?.length === 0) fields.checklist = undefined;
 
   const nextListId = updates.listId ?? current.listId;
   if (nextListId !== current.listId) {

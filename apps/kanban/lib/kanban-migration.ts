@@ -87,7 +87,7 @@ export async function readShadowDocument(client: PoolClient, ownerId: string) {
       if (list.position !== listIndex || list.cardCount !== listCards.length) problems.push(`board[${index}].list[${listIndex}]: position/count`);
       return listCards.map((card, cardIndex) => {
         if (card.position !== cardIndex) problems.push(`board[${index}].list[${listIndex}].card[${cardIndex}]: position`);
-        return { id: card.id, title: card.title, description: card.description, dueDate: card.dueDate, color: card.color, listId: card.listId, order: card.position };
+        return { id: card.id, title: card.title, description: card.description, dueDate: card.dueDate, color: card.color, listId: card.listId, order: card.position, ...(card.checklist.length ? { checklist: card.checklist } : {}) };
       });
     });
     return {
@@ -172,8 +172,8 @@ export async function backfillOwner(pool: Pool, ownerId: string) {
       }
       for (const task of board.tasks) {
         await client.query('INSERT INTO "KanbanEntityIdentity" ("boardKey","kind","id") VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [boardKey, "card", task.id]);
-        await client.query('INSERT INTO "KanbanCard" ("boardKey", "id", "listId", "position", "title", "description", "dueDate", "color", "updatedAt") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,CURRENT_TIMESTAMP)',
-          [boardKey, task.id, task.listId, task.order, task.title, task.description, task.dueDate, task.color]);
+        await client.query('INSERT INTO "KanbanCard" ("boardKey", "id", "listId", "position", "title", "description", "dueDate", "color", "checklist", "updatedAt") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,CURRENT_TIMESTAMP)',
+          [boardKey, task.id, task.listId, task.order, task.title, task.description, task.dueDate, task.color, JSON.stringify(task.checklist ?? [])]);
       }
     }
     await client.query('INSERT INTO "KanbanProfile" ("userId", "activeBoardKey") VALUES ($1,$2) ON CONFLICT ("userId") DO UPDATE SET "activeBoardKey" = EXCLUDED."activeBoardKey"', [ownerId, activeBoardKey]);

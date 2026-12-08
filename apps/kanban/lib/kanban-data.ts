@@ -1,3 +1,5 @@
+import { checklistSchema, type ChecklistItem } from "./kanban-checklist.ts";
+
 export type ListColorId = BoardTheme;
 export type ListIconId = "circle" | "clock" | "check" | "flag" | "briefcase" | "star" | "calendar" | "todo";
 export type BoardTheme = "default" | "blue" | "purple" | "coral" | "green" | "gold";
@@ -30,6 +32,7 @@ export type Task = {
   dueDate: string;
   color: TaskColorId | null;
   listId: string;
+  checklist?: ChecklistItem[];
   /** Position within the task's list. Contiguous from 0 after normalization. */
   order: number;
 };
@@ -169,17 +172,21 @@ function cleanTasks(value: unknown, lists: KanbanList[]): Task[] {
     .filter((task): task is StoredTask => {
       return Boolean(task && typeof task === "object" && "id" in task && "title" in task && typeof task.id === "string" && typeof task.title === "string");
     })
-    .map((task, index) => ({
-      id: task.id,
-      // A blank title is a valid draft created by the detailed-task flow.
-      title: task.title.trim(),
-      description: typeof task.description === "string" ? task.description : "",
-      dueDate: typeof task.dueDate === "string" ? task.dueDate : "",
-      color: isTaskColor(task.color) ? task.color : null,
-      listId: typeof task.listId === "string" && listIds.has(task.listId) ? task.listId : fallbackListId,
-      // Documents written before ordering existed fall back to array position.
-      order: typeof task.order === "number" && Number.isFinite(task.order) ? task.order : index,
-    }));
+    .map((task, index) => {
+      const checklist = task.checklist === undefined ? undefined : checklistSchema.safeParse(task.checklist);
+      return {
+        id: task.id,
+        // A blank title is a valid draft created by the detailed-task flow.
+        title: task.title.trim(),
+        description: typeof task.description === "string" ? task.description : "",
+        dueDate: typeof task.dueDate === "string" ? task.dueDate : "",
+        color: isTaskColor(task.color) ? task.color : null,
+        listId: typeof task.listId === "string" && listIds.has(task.listId) ? task.listId : fallbackListId,
+        // Documents written before ordering existed fall back to array position.
+        order: typeof task.order === "number" && Number.isFinite(task.order) ? task.order : index,
+        ...(checklist?.success && checklist.data.length ? { checklist: checklist.data } : {}),
+      };
+    });
 
   return normalizeTaskOrder(tasks, lists);
 }

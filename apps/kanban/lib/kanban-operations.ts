@@ -26,8 +26,10 @@ async function patch(client: PoolClient, table: "KanbanCard" | "KanbanList" | "K
   const entries = Object.entries(changes);
   const keys = entries.map(([key]) => `"${key}"`);
   const current = (await client.query(`SELECT ${keys.join(",")} FROM "${table}" WHERE "boardKey"=$1${table === "KanbanBoard" ? "" : ' AND "id"=$2'}`, table === "KanbanBoard" ? [boardKey] : [boardKey, id])).rows[0];
-  if (entries.every(([key, value]) => current[key] === value)) return null;
-  const values = [boardKey, ...entries.map(([, value]) => value), ...(table === "KanbanBoard" ? [] : [id])];
+  if (entries.every(([key, value]) => key === "checklist"
+    ? migrationDigest(current[key]) === migrationDigest(value)
+    : current[key] === value)) return null;
+  const values = [boardKey, ...entries.map(([key, value]) => key === "checklist" ? JSON.stringify(value) : value), ...(table === "KanbanBoard" ? [] : [id])];
   const result = await client.query(`UPDATE "${table}" SET ${keys.map((key, index) => `${key}=$${index + 2}`).join(",")},"${versionColumn}"="${versionColumn}"+1,"updatedAt"=NOW() WHERE "boardKey"=$1${table === "KanbanBoard" ? "" : ` AND "id"=$${values.length}`} RETURNING "${versionColumn}"`, values);
   return result.rows[0][versionColumn] as number;
 }
@@ -148,11 +150,11 @@ async function applyEntityOperation(client: PoolClient, ownerId: string, op: Kan
       }
       for (const card of op.board.tasks) {
         await reserve(client, key, "card", card.id);
-        await client.query('INSERT INTO "KanbanCard" ("boardKey","id","listId","position","title","description","dueDate","color","updatedAt") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NOW())', [key, card.id, card.listId, card.order, card.title, card.description, card.dueDate, card.color]);
+        await client.query('INSERT INTO "KanbanCard" ("boardKey","id","listId","position","title","description","dueDate","color","checklist","updatedAt") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NOW())', [key, card.id, card.listId, card.order, card.title, card.description, card.dueDate, card.color, JSON.stringify(card.checklist ?? [])]);
       }
       for (const card of op.board.archivedTasks ?? []) {
         await reserve(client, key, "card", card.id);
-        await client.query('INSERT INTO "KanbanCardTrash" ("boardKey","id","listId","position","title","description","dueDate","color","contentVersion","placementVersion","createdAt","updatedAt","deletedAt") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,1,1,NOW(),NOW(),$9)', [key, card.id, card.listId, card.order, card.title, card.description, card.dueDate, card.color, card.archivedAt]);
+        await client.query('INSERT INTO "KanbanCardTrash" ("boardKey","id","listId","position","title","description","dueDate","color","contentVersion","placementVersion","createdAt","updatedAt","deletedAt","checklist") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,1,1,NOW(),NOW(),$9,$10)', [key, card.id, card.listId, card.order, card.title, card.description, card.dueDate, card.color, card.archivedAt, JSON.stringify(card.checklist ?? [])]);
       }
       await client.query('UPDATE "KanbanBoard" SET "cardCount"=$2 WHERE "boardKey"=$1', [key, op.board.tasks.length]);
       await client.query('UPDATE "KanbanProfile" SET "boardOrderVersion"="boardOrderVersion"+1 WHERE "userId"=$1', [ownerId]);
@@ -251,10 +253,12 @@ async function applyEntityOperation(client: PoolClient, ownerId: string, op: Kan
       changed.push({ kind: "card", id: op.cardId, contentVersion: 1, placementVersion: 1 }, { kind: "list", id: op.listId, orderVersion: list.orderVersion + 1 });
       return true;
     }
-    case "card.update": {
+    case "card.update":
+    case "card.updateChecklist": {
       const card = await entity(client, "KanbanCard", key, op.cardId);
       expectVersion(card.contentVersion, op.expectedContentVersion);
-      const version = await patch(client, "KanbanCard", key, op.cardId, op.changes, "contentVersion");
+      const changes = op.type === "card.updateChecklist" ? { checklist: op.checklist } : op.changes;
+      const version = await patch(client, "KanbanCard", key, op.cardId, changes, "contentVersion");
       if (version === null) return false;
       changed.push({ kind: "card", id: op.cardId, contentVersion: version });
       return true;
@@ -306,7 +310,7 @@ async function applyEntityOperation(client: PoolClient, ownerId: string, op: Kan
       const targetId = op.destinationListId ?? (await client.query('SELECT "id" FROM "KanbanList" WHERE "boardKey"=$1 ORDER BY ("id"=$2) DESC,"position" LIMIT 1', [key, card.listId])).rows[0]?.id;
       const target = await entity(client, "KanbanList", key, targetId);
       await client.query('DELETE FROM "KanbanCardTrash" WHERE "boardKey"=$1 AND "id"=$2', [key, card.id]);
-      await client.query('INSERT INTO "KanbanCard" ("boardKey","id","listId","position","title","description","dueDate","color","contentVersion","placementVersion","createdAt","updatedAt") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NOW())', [key, card.id, target.id, target.cardCount, card.title, card.description, card.dueDate, card.color, card.contentVersion + 1, card.placementVersion + 1, card.createdAt]);
+      await client.query('INSERT INTO "KanbanCard" ("boardKey","id","listId","position","title","description","dueDate","color","contentVersion","placementVersion","createdAt","updatedAt","checklist") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NOW(),$12)', [key, card.id, target.id, target.cardCount, card.title, card.description, card.dueDate, card.color, card.contentVersion + 1, card.placementVersion + 1, card.createdAt, JSON.stringify(card.checklist)]);
       await client.query('UPDATE "KanbanList" SET "cardCount"="cardCount"+1,"orderVersion"="orderVersion"+1,"updatedAt"=NOW() WHERE "boardKey"=$1 AND "id"=$2', [key, target.id]);
       await client.query('UPDATE "KanbanBoard" SET "cardCount"="cardCount"+1 WHERE "boardKey"=$1', [key]);
       changed.push({ kind: "card", id: card.id, contentVersion: card.contentVersion + 1, placementVersion: card.placementVersion + 1 }, { kind: "list", id: target.id, orderVersion: target.orderVersion + 1 });

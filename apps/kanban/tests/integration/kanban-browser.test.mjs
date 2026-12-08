@@ -52,18 +52,33 @@ test("selected-board loading, offline reload and exactly-once lost-response retr
   t.offline(true);
   t.store.dispatch({ type: "addTask", listId: "todo", id: "offline-card", title: "Offline creation" });
   t.store.dispatch({ type: "updateTask", taskId: "offline-card", updates: { description: "Retained through reload" } });
+  const checklist = [{ id: "one", text: "Offline checklist", checked: true }];
+  t.store.dispatch({ type: "updateTask", taskId: "offline-card", updates: { checklist } });
   await t.store.sync(); assert.equal(t.view().status, "offline");
   t.store.stop();
   const reloaded = t.make(); await reloaded.start();
   assert.equal(t.view().state.boards[0].tasks.find((task) => task.id === "offline-card").description, "Retained through reload");
+  assert.deepEqual(t.view().state.boards[0].tasks.find((task) => task.id === "offline-card").checklist, checklist);
   t.offline(false); t.loseReply(); await reloaded.sync();
-  assert.equal(t.view().pending, 2);
+  assert.equal(t.view().pending, 3);
   await reloaded.sync(); assert.equal(t.view().pending, 0);
   const cards = await t.api.read("card-details", { boardKey: selected.boardKey });
   assert.equal(cards.items.filter((item) => item.kind === "card" && item.card.id === "offline-card").length, 1);
   assert.equal(cards.items.find((item) => item.kind === "card" && item.card.id === "offline-card").card.description, "Retained through reload");
   const posts = t.requests.filter(({ init }) => init?.method === "POST").map(({ init }) => JSON.parse(init.body));
   assert.deepEqual(posts[0], posts[1]);
+  assert.deepEqual((await t.api.completeCard(selected.boardKey, "offline-card")).checklist, checklist);
+  const updated = [{ ...checklist[0], checked: false }, { id: "two", text: "Retry safely", checked: true }];
+  reloaded.dispatch({ type: "updateTask", taskId: "offline-card", updates: { checklist: updated } });
+  t.loseReply();
+  await reloaded.sync();
+  assert.equal(t.view().pending, 1);
+  await reloaded.sync();
+  assert.equal(t.view().pending, 0);
+  const writes = t.requests.filter(({ init }) => init?.method === "POST").map(({ init }) => JSON.parse(init.body));
+  assert.deepEqual(writes.at(-2), writes.at(-1));
+  assert.equal(writes.at(-1).type, "card.updateChecklist");
+  assert.deepEqual((await t.api.completeCard(selected.boardKey, "offline-card")).checklist, updated);
 });
 test("unrelated remote edits survive while same-field conflicts retain exportable drafts", async () => {
   const t = await setup();
@@ -215,11 +230,17 @@ test("one-board archive round-trip preserves active and archived content, and cr
   const t = await setup(); const catalog = await t.api.catalog(), board = catalog.boards[0];
   t.store.dispatch({ type: "updateTask", taskId: "2", updates: { title: "Unicode 🪵", description: "Full notes\nhttps://example.test", dueDate: "2026-12-01", color: "green" } });
   t.store.dispatch({ type: "updateBoardAppearance", updates: { wallpaper: "5", wallpaperBlur: true, theme: "purple" } });
+  const archivedChecklist = [{ id: "first", text: "Keep on archive", checked: true }];
+  const activeChecklist = [{ id: "second", text: "Keep on import", checked: false }];
+  t.store.dispatch({ type: "updateTask", taskId: "1", updates: { checklist: archivedChecklist } });
+  t.store.dispatch({ type: "updateTask", taskId: "2", updates: { checklist: activeChecklist } });
   t.store.dispatch({ type: "deleteTask", taskId: "1" }); await t.store.sync();
   const original = await t.store.exportBoards(board.id);
   const parsed = parseKanbanBackup(createKanbanBackup(original.boards, board.id));
   assert.ok(parsed);
   assert.equal(parsed.boards.length, 1); assert.equal(parsed.boards[0].tasks.some((card) => card.id === "1"), false);
+  assert.deepEqual(parsed.boards[0].archivedTasks[0].checklist, archivedChecklist);
+  assert.deepEqual(parsed.boards[0].tasks.find((card) => card.id === "2").checklist, activeChecklist);
   for (let i = 0; i < 2; i++) { t.store.importBoards(parsed.boards); await settle(t); assert.equal(t.view().status, "synced", t.view().message); }
   const result = await t.store.exportBoards();
   assert.equal(result.boards.length, 4);
@@ -228,6 +249,11 @@ test("one-board archive round-trip preserves active and archived content, and cr
   for (const copy of imported) assert.deepEqual({ ...copy, id: board.id }, original.boards[0]);
   assert.deepEqual((await t.store.exportBoards(board.id)).boards, original.boards);
   assert.equal((await t.api.read("trash", { boardKey: board.boardKey })).items.length, 1);
+  const archive = (await t.api.read("archive", { boardKey: board.boardKey })).items[0];
+  const operation = { contractVersion: 2, operationId: randomUUID(), epoch: catalog.profile.epoch, boardKey: board.boardKey,
+    type: "card.restore", cardId: archive.id, deletionId: archive.deletionId };
+  await t.api.send(operation);
+  assert.deepEqual((await t.api.completeCard(board.boardKey, archive.id)).checklist, archivedChecklist);
   for (const copy of (await t.api.catalog()).boards.filter((item) => imported.some((board) => board.id === item.id))) {
     assert.equal(copy.accessLevel, "owner"); assert.equal(copy.shared, false);
     assert.equal((await t.api.read("trash", { boardKey: copy.boardKey })).items.length, 1);

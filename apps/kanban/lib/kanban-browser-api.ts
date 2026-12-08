@@ -23,7 +23,10 @@ export function visibleBoard(board: LoadedBoard): Board {
   const { id, name, theme, wallpaper, wallpaperBlur } = board.summary;
   return { id, name, theme: theme as Board["theme"], wallpaper: wallpaper as Board["wallpaper"], wallpaperBlur,
     lists: board.lists.map(({ id, name, color, icon }) => ({ id, name, color, icon } as KanbanList)),
-    tasks: board.cards.map(({ id, title, description, dueDate, color, listId, order }) => ({ id, title, description, dueDate, color, listId, order })),
+    tasks: board.cards.map(({ id, title, description, dueDate, color, listId, order, checklist }) => ({
+      id, title, description, dueDate, color, listId, order,
+      ...(checklist?.length ? { checklist } : {}),
+    })),
   };
 }
 
@@ -124,8 +127,8 @@ export class KanbanBrowserApi {
       for (const entry of page.items) {
         const card = await this.completeCard(summary.boardKey, entry.id, true);
         if (card.deletionId !== entry.deletionId || !card.archivedAt) throw new BrowserSyncError("restart_read", "The archive changed during export. Try again.");
-        const { id, title, description, dueDate, color, listId, order, archivedAt } = card;
-        board.archivedTasks.push({ id, title, description, dueDate, color, listId, order, archivedAt });
+        const { id, title, description, dueDate, color, listId, order, archivedAt, checklist } = card;
+        board.archivedTasks.push({ id, title, description, dueDate, color, listId, order, archivedAt, ...(checklist?.length ? { checklist } : {}) });
       }
       cursor = page.nextCursor;
     } while (cursor);
