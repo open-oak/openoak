@@ -9,6 +9,10 @@
 // - The generic CSV of the same tool (`--type csv`): Type, ID, Title, Status, Note, Due Date.
 // - Plain text: one task per line, indented lines are steps, `# Name` starts a list.
 
+import { TZDate } from "@date-fns/tz";
+import { UTC } from "./todo-day";
+import { findIana } from "windows-iana";
+import { parseRepeatRule, type RepeatRule } from "./todo-recurrence";
 import {
   MAX_LIST_NAME_LENGTH,
   MAX_SUBTASK_TITLE_LENGTH,
@@ -16,8 +20,6 @@ import {
   MAX_TASK_TITLE_LENGTH,
 } from "./todo-validation";
 
-// Vercel functions accept request bodies up to 4.5 MB.
-export const MAX_IMPORT_BYTES = 4 * 1024 * 1024;
 export const MAX_IMPORT_LISTS = 500;
 export const MAX_IMPORT_TASKS = 20_000;
 export const MAX_IMPORT_STEPS_PER_TASK = 200;
@@ -29,6 +31,11 @@ export type ImportedTask = {
   notes: string | null;
   dueDate: Date | null;
   isCompleted: boolean;
+  completedAt?: Date | null;
+  recurrence?: RepeatRule;
+  repeatKeptAsNote?: boolean;
+  reminderKeptAsNote?: boolean;
+  hasAttachments?: boolean;
   isImportant: boolean;
   /** Original creation time. Used to keep the order and to skip repeat imports. */
   createdAt: Date | null;
@@ -47,6 +54,7 @@ export type ImportDocument = {
   lists: ImportedList[];
   /** Counts of source data that OpenTodo cannot hold yet. Shown to the user. */
   skipped: { flaggedEmailLists: number; attachments: number };
+  flaggedLists?: { name: string; tasks: number }[];
 };
 
 export class ImportFormatError extends Error {}
@@ -54,7 +62,7 @@ export class ImportFormatError extends Error {}
 // ---------------------------------------------------------------------------
 // Detection
 
-export function parseImportFile(filename: string, text: string): ImportDocument {
+export function parseImportFile(filename: string, text: string, timeZone = UTC): ImportDocument {
   const trimmed = text.replace(/^﻿/, "").trim();
   if (!trimmed) throw new ImportFormatError("The file is empty.");
   if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
@@ -64,7 +72,7 @@ export function parseImportFile(filename: string, text: string): ImportDocument 
     } catch {
       throw new ImportFormatError("The file is not valid JSON.");
     }
-    return parseMicrosoftGraphJson(data);
+    return parseMicrosoftGraphJson(data, timeZone);
   }
   if (/^\s*"?Type"?\s*,\s*"?ID"?\s*,\s*"?Title"?/i.test(trimmed) || filename.toLowerCase().endsWith(".csv")) {
     return parseMicrosoftExportCsv(trimmed);
@@ -85,7 +93,7 @@ function asString(value: unknown) {
   return typeof value === "string" ? value : "";
 }
 
-export function parseMicrosoftGraphJson(data: unknown): ImportDocument {
+export function parseMicrosoftGraphJson(data: unknown, timeZone = UTC): ImportDocument {
   const root = asRecord(data);
   const rawLists = Array.isArray(data) ? data : Array.isArray(root?.value) ? root.value as unknown[] : root && Array.isArray(root.lists) ? root.lists as unknown[] : null;
   if (!rawLists) throw new ImportFormatError("This JSON file does not look like a Microsoft To Do export.");
@@ -99,13 +107,14 @@ export function parseMicrosoftGraphJson(data: unknown): ImportDocument {
     if (!name && rawTasks.length === 0) continue;
     if (list.wellknownListName === "flaggedEmails" || list.wellKnownListName === "flaggedEmails") {
       document.skipped.flaggedEmailLists += 1;
+      (document.flaggedLists ??= []).push({ name: cleanName(name) || "Flagged email", tasks: rawTasks.length });
       continue;
     }
     const tasks: ImportedTask[] = [];
     for (const rawTask of rawTasks) {
-      const task = parseGraphTask(rawTask);
+      const task = parseGraphTask(rawTask, timeZone);
       if (!task) continue;
-      tasks.push(task.task);
+      tasks.push(task);
       if (task.hasAttachments) document.skipped.attachments += 1;
     }
     const wellKnown = asString(list.wellknownListName ?? list.wellKnownListName);
@@ -117,7 +126,7 @@ export function parseMicrosoftGraphJson(data: unknown): ImportDocument {
   return limitDocument(document);
 }
 
-function parseGraphTask(value: unknown): { task: ImportedTask; hasAttachments: boolean } | null {
+function parseGraphTask(value: unknown, timeZone: string): ImportedTask | null {
   const task = asRecord(value);
   if (!task) return null;
   const title = cleanTitle(asString(task.title));
@@ -126,11 +135,21 @@ function parseGraphTask(value: unknown): { task: ImportedTask; hasAttachments: b
   const content = asString(body?.content);
   const bodyText = asString(body?.contentType).toLowerCase() === "html" ? htmlToText(content) : content;
 
+  const due = graphDueDate(task.dueDateTime as GraphDateTime);
+  const sourceRange = asRecord(asRecord(task.recurrence)?.range);
+  const anchor = due ?? graphDueDate({ dateTime: sourceRange?.startDate });
+  const recurrence = graphRepeatRule(task.recurrence, anchor, timeZone);
   const extra: string[] = [];
-  const recurrence = describeRecurrence(task.recurrence);
-  if (recurrence) extra.push(`Repeats: ${recurrence}`);
+  const repeatAsNote = !recurrence && describeRecurrence(task.recurrence);
+  if (repeatAsNote) extra.push(`Repeats: ${repeatAsNote}`);
   const reminder = task.isReminderOn !== false ? formatGraphDateTime(task.reminderDateTime as GraphDateTime, true) : null;
   if (reminder) extra.push(`Reminder: ${reminder}`);
+  const isCompleted = asString(task.status).toLowerCase() === "completed";
+  const completedAt = isCompleted ? parseGraphCompletion(task.completedDateTime) : null;
+  if (isCompleted && !completedAt) {
+    const sourceTime = formatGraphDateTime(asRecord(task.completedDateTime), true);
+    if (sourceTime) extra.push(`Completed: ${sourceTime}`);
+  }
   const start = formatGraphDateTime(task.startDateTime as GraphDateTime, false);
   if (start) extra.push(`Start date: ${start}`);
   const categories = Array.isArray(task.categories) ? task.categories.filter((c): c is string => typeof c === "string" && c.trim() !== "") : [];
@@ -146,23 +165,32 @@ function parseGraphTask(value: unknown): { task: ImportedTask; hasAttachments: b
     .slice(0, MAX_IMPORT_STEPS_PER_TASK);
 
   return {
+    title,
+    notes: buildNotes(bodyText, extra),
+    dueDate: anchor && recurrence ? inRepeatZone(anchor, recurrence.timeZone ?? UTC) : due,
+    isCompleted,
+    completedAt,
+    ...(recurrence && { recurrence }),
+    repeatKeptAsNote: Boolean(repeatAsNote),
+    reminderKeptAsNote: Boolean(reminder),
     hasAttachments,
-    task: {
-      title,
-      notes: buildNotes(bodyText, extra),
-      dueDate: graphDueDate(task.dueDateTime as GraphDateTime),
-      isCompleted: asString(task.status).toLowerCase() === "completed",
-      isImportant: asString(task.importance).toLowerCase() === "high",
-      createdAt: parseInstant(task.createdDateTime),
-      steps,
-    },
+    isImportant: asString(task.importance).toLowerCase() === "high",
+    createdAt: parseInstant(task.createdDateTime),
+    steps,
   };
+}
+
+function inRepeatZone(day: Date, zone: string) {
+  return new Date(new TZDate(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), 12, 0, zone));
 }
 
 /** A due date is a calendar day. Store it at 12:00 UTC so it shows on the same day in every time zone between UTC-11 and UTC+11. */
 export function calendarDay(year: number, month: number, day: number) {
-  const date = new Date(Date.UTC(year, month - 1, day, 12));
-  return Number.isNaN(date.getTime()) || date.getUTCDate() !== day ? null : date;
+  const date = new Date("1970-01-01T12:00:00Z");
+  date.setUTCFullYear(year, month - 1, day);
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+    ? date
+    : null;
 }
 
 function graphDueDate(value: GraphDateTime) {
@@ -175,6 +203,67 @@ function parseInstant(value: unknown) {
   if (!text) return null;
   const date = new Date(/[zZ]|[+-]\d{2}:?\d{2}$/.test(text) ? text : `${text}Z`);
   return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function graphTimeZone(value: unknown) {
+  if (typeof value !== "string" || value.length > 255 || !/^[a-z]/i.test(value)) return null;
+  try {
+    return new Intl.DateTimeFormat("en-US", { timeZone: value }).resolvedOptions().timeZone;
+  } catch {
+    // Graph can report Windows zone IDs. Use the default CLDR mapping.
+    return findIana(value)[0] ?? null;
+  }
+}
+
+function parseGraphCompletion(value: unknown): Date | null {
+  const zoned = asRecord(value);
+  const text = asString(zoned?.dateTime ?? value);
+  if (!text) return null;
+  if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(text)) return parseInstant(text);
+  const zone = zoned?.timeZone ? graphTimeZone(zoned.timeZone) : UTC;
+  const local = parseInstant(text);
+  if (!zone || !local) return null;
+  return new Date(new TZDate(
+    local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(),
+    local.getUTCHours(), local.getUTCMinutes(), local.getUTCSeconds(), local.getUTCMilliseconds(), zone,
+  ));
+}
+
+const GRAPH_FREQUENCIES = {
+  daily: "daily",
+  weekly: "weekly",
+  absoluteMonthly: "monthly",
+  absoluteYearly: "yearly",
+} as const;
+const GRAPH_WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+const graphWeekday = (value: unknown) => GRAPH_WEEKDAYS.indexOf(asString(value).toLowerCase());
+
+function graphRepeatRule(value: unknown, due: Date | null, timeZone: string) {
+  const recurrence = asRecord(value);
+  const pattern = asRecord(recurrence?.pattern);
+  if (!pattern) return null;
+  const type = asString(pattern.type);
+  if (!Object.hasOwn(GRAPH_FREQUENCIES, type)) return null;
+
+  const range = asRecord(recurrence?.range);
+  if (range?.type && range.type !== "noEnd") return null;
+  const frequency = GRAPH_FREQUENCIES[type as keyof typeof GRAPH_FREQUENCIES];
+  if (frequency === "yearly" && pattern.month
+    && (!due || pattern.month !== due.getUTCMonth() + 1)) return null;
+
+  const days = Array.isArray(pattern.daysOfWeek) ? pattern.daysOfWeek.map(graphWeekday) : [];
+  return parseRepeatRule({
+    frequency,
+    interval: pattern.interval ?? 1,
+    timeZone: graphTimeZone(range?.recurrenceTimeZone) ?? timeZone,
+    ...(frequency === "weekly" && {
+      ...(days.length && { weekdays: days }),
+      weekStartsOn: pattern.firstDayOfWeek ? graphWeekday(pattern.firstDayOfWeek) : 0,
+    }),
+    ...((frequency === "monthly" || frequency === "yearly") && pattern.dayOfMonth
+      ? { dayOfMonth: pattern.dayOfMonth }
+      : {}),
+  });
 }
 
 function formatGraphDateTime(value: GraphDateTime, withTime: boolean) {
@@ -195,26 +284,39 @@ export function describeRecurrence(value: unknown): string | null {
   const pattern = asRecord(recurrence?.pattern);
   if (!pattern) return null;
   const type = asString(pattern.type);
+  const range = asRecord(recurrence?.range);
+  const rangeLabel = range?.type === "endDate" && asString(range.endDate) ? ` until ${range.endDate}`
+    : range?.type === "numbered" && typeof range.numberOfOccurrences === "number" ? ` for ${range.numberOfOccurrences} occurrences` : "";
   const interval = typeof pattern.interval === "number" && pattern.interval > 1 ? pattern.interval : 1;
   const every = (unit: string) => (interval === 1 ? `every ${unit}` : `every ${interval} ${unit}s`);
   const days = (Array.isArray(pattern.daysOfWeek) ? pattern.daysOfWeek : [])
     .map((day) => DAY_NAMES[asString(day).toLowerCase()])
     .filter(Boolean);
+  let label: string;
   switch (type) {
     case "daily":
-      return every("day");
+      label = every("day");
+      break;
     case "weekly":
-      return days.length ? `${every("week")} on ${days.join(", ")}` : every("week");
+      label = days.length ? `${every("week")} on ${days.join(", ")}` : every("week");
+      break;
     case "absoluteMonthly":
-      return typeof pattern.dayOfMonth === "number" && pattern.dayOfMonth > 0 ? `${every("month")} on day ${pattern.dayOfMonth}` : every("month");
+      label = typeof pattern.dayOfMonth === "number" && pattern.dayOfMonth > 0
+        ? `${every("month")} on day ${pattern.dayOfMonth}` : every("month");
+      break;
     case "relativeMonthly":
-      return `${every("month")}${days.length ? ` on the ${asString(pattern.index) || "first"} ${days.join(", ")}` : ""}`;
-    case "absoluteYearly":
     case "relativeYearly":
-      return every("year");
+      label = `${every(type === "relativeMonthly" ? "month" : "year")}${days.length ? ` on the ${asString(pattern.index) || "first"} ${days.join(", ")}` : ""}`;
+      break;
+    case "absoluteYearly":
+      label = typeof pattern.month === "number" && pattern.month > 0 && typeof pattern.dayOfMonth === "number"
+        ? `${every("year")} on month ${pattern.month}, day ${pattern.dayOfMonth}` : every("year");
+      break;
     default:
-      return type ? `${every("period")} (${type})` : null;
+      if (!type) return null;
+      label = `${every("period")} (${type})`;
   }
+  return label + rangeLabel;
 }
 
 export function htmlToText(html: string) {
@@ -236,10 +338,11 @@ export function htmlToText(html: string) {
 }
 
 function buildNotes(body: string, extra: string[]) {
-  const parts = [body.trim()];
-  if (extra.length) parts.push(`Imported from Microsoft To Do:\n${extra.join("\n")}`);
-  const notes = parts.filter(Boolean).join("\n\n");
-  return notes ? notes.slice(0, MAX_TASK_NOTES_LENGTH) : null;
+  const details = extra.length
+    ? `Imported from Microsoft To Do:\n${extra.join("\n")}`.slice(0, MAX_TASK_NOTES_LENGTH)
+    : "";
+  const notes = body.trim().slice(0, Math.max(0, MAX_TASK_NOTES_LENGTH - (details ? details.length + 2 : 0)));
+  return [notes, details].filter(Boolean).join("\n\n") || null;
 }
 
 // ---------------------------------------------------------------------------

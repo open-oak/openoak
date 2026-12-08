@@ -1,0 +1,33 @@
+{
+  "value": [
+    {
+      "displayName": "From Microsoft To Do",
+      "tasks": [
+        {
+          "title": "Weekly cleanup",
+          "createdDateTime": "2025-11-03T11:00:00Z",
+          "dueDateTime": { "dateTime": "2026-03-06T00:00:00", "timeZone": "UTC" },
+          "recurrence": {
+            "pattern": { "type": "weekly", "interval": 2, "daysOfWeek": ["monday", "friday"], "firstDayOfWeek": "monday" },
+            "range": { "type": "noEnd", "startDate": "2026-03-06", "recurrenceTimeZone": "W. Europe Standard Time" }
+          },
+          "reminderDateTime": { "dateTime": "2026-03-06T11:00:00", "timeZone": "UTC" },
+          "checklistItems": [{ "displayName": "Empty the bin", "isChecked": true }]
+        },
+        {
+          "title": "Old report",
+          "createdDateTime": "2025-10-01T10:00:00Z",
+          "completedDateTime": { "dateTime": "2026-02-20T14:30:01.1200000", "timeZone": "Eastern Standard Time" },
+          "status": "completed",
+          "hasAttachments": true,
+          "recurrence": { "pattern": { "type": "relativeMonthly", "interval": 1, "daysOfWeek": ["friday"], "index": "last" } }
+        }
+      ]
+    },
+    {
+      "displayName": "Flagged email",
+      "wellKnownListName": "flaggedEmails",
+      "tasks": [{ "title": "Mock email" }]
+    }
+  ]
+}
