@@ -19,6 +19,7 @@ It supports task capture, smart lists, custom lists, due dates, subtasks, notes,
 - Custom lists with drag ordering.
 - Shareable custom lists with signed, revocable invite links and editor membership. Smart lists and the built-in Tasks list always stay private.
 - Task details with notes, due dates, repeats, importance, My Day, and subtasks.
+- Timed task reminders with opt-in Web Push. See [Reminders](../../docs/REMINDERS.md).
 - Search, sorting, bulk complete, bulk move, copy, and delete.
 - Import from Microsoft To Do (JSON or CSV from the open-source Microsoft To Do Export tool) or from pasted text. See [Importing tasks](#importing-tasks).
 - Responsive desktop and mobile layouts.
@@ -136,7 +137,7 @@ completion date, restore uses the last update date.
 timestamps, a membership count in `membership.editorCount`, and its tasks.
 Tasks include notes, steps in `subtasks`, due and completion timestamps,
 recurrence and its advancement flag, order, and your own importance and My
-Day state. Timestamps use ISO 8601 UTC. `myDayDate` is a calendar date.
+Day state. An owned task also includes reminders you set. Timestamps use ISO 8601 UTC. `myDayDate` is a calendar date.
 `sharedPersonalStates` records your flags on lists you joined for reference.
 Restore copies owned lists and tasks. Invite links, membership records,
 other users' private data, joined list content and Trash stay on the
@@ -156,7 +157,7 @@ hides the print button on paper. These actions follow list read access.
 
 CSV columns are `type` (task or step), `id`, `parent_task_id`, `title`,
 `completed`, `due_at`, `completed_at`, `important`, `my_day_date`, and
-`notes`. A step has a parent task ID and leaves the task-only columns blank.
+`notes`, `reminder_at`, and `reminder_time_zone`. A step has a parent task ID and leaves the task-only columns blank.
 CSV prefixes text that could be interpreted as a spreadsheet formula with
 an apostrophe. The list actions are for reading and printing. Use the
 OpenTodo JSON file for restore.

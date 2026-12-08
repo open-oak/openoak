@@ -3,6 +3,7 @@ import { Prisma, type Task } from "../generated/prisma/client";
 import { qualifiedTableName } from "./postgres-identifiers";
 import { todoDatabaseSchema } from "./prisma";
 import { anchoredRepeat, nextRepeatDueDate, parseRepeatRule, type RepeatRule } from "./todo-recurrence";
+import { carryTaskReminder } from "./todo-reminder-time";
 
 export async function lockTodoTasks(tx: Prisma.TransactionClient, ids: string[]) {
   // Read the schedule under the same row lock as the update. Bulk mutations
@@ -47,6 +48,10 @@ export async function advanceCompletedRepeat(tx: Prisma.TransactionClient, befor
     stars.push({ userId: source.createdById, isImportant: true });
   }
   const occurrenceId = `repeat_${createHash("sha256").update(source.id).digest("hex")}`;
+  const dueDate = nextRepeatDueDate(after.dueDate, recurrence);
+  const reminder = source.reminderUserId && audience.has(source.reminderUserId)
+    ? carryTaskReminder(source, after.dueDate, dueDate, recurrence.timeZone ?? "UTC")
+    : {};
   await tx.task.create({
     data: {
       id: occurrenceId,
@@ -54,7 +59,8 @@ export async function advanceCompletedRepeat(tx: Prisma.TransactionClient, befor
       notes: source.notes,
       listId: source.listId,
       createdById: source.createdById,
-      dueDate: nextRepeatDueDate(after.dueDate, recurrence),
+      dueDate,
+      ...reminder,
       recurrence,
       sortOrder: source.sortOrder,
       isImportant: creatorImportant && audience.has(source.createdById),

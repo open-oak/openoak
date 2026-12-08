@@ -1,4 +1,5 @@
 import { ImportFormatError, MAX_IMPORT_LISTS, MAX_IMPORT_STEPS_PER_TASK, MAX_IMPORT_TASKS } from "./todo-import";
+import { isReminderTime, parseReminderZone } from "./todo-reminder-time";
 import { parseRepeatRule } from "./todo-recurrence";
 import {
   MAX_IMPORT_BYTES,
@@ -45,6 +46,14 @@ function date(value: unknown, field: string) {
   const result = new Date(value);
   if (!Number.isFinite(result.getTime()) || result.toISOString() !== value) invalid(field);
   return result;
+}
+
+function parseReminder(value: unknown) {
+  if (value == null) return null;
+  const reminder = record(value, "reminder");
+  const reminderZone = parseReminderZone(reminder.timeZone);
+  if (!reminderZone || !isReminderTime(reminder.time)) invalid("reminder time or time zone");
+  return { reminderAt: date(reminder.at, "reminder date"), reminderZone, reminderTime: reminder.time };
 }
 
 function day(value: unknown) {
@@ -129,7 +138,7 @@ export function parseTodoArchive(input: string) {
         id: uniqueId(task.id, taskIds),
         title: string(task.title, "task title", MAX_TASK_TITLE_LENGTH, legacy),
         notes: task.notes == null ? null : string(task.notes, "task notes", MAX_TASK_NOTES_LENGTH, true),
-        dueDate, recurrence, myDayDate, isCompleted, completedAt,
+        dueDate, recurrence, reminder: parseReminder(task.reminder), myDayDate, isCompleted, completedAt,
         isImportant: flag(task.isImportant, "importance flag"),
         repeatAdvanced: legacy && task.repeatAdvanced === undefined ? false : flag(task.repeatAdvanced, "repeat advancement flag"),
         sortOrder: sortOrder(task.sortOrder),

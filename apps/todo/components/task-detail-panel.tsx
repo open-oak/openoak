@@ -14,6 +14,7 @@ import {
   toggleImportant,
   setDueDate,
   setTaskRepeat,
+  setTaskReminder,
   skipTaskOccurrence,
   toggleTask,
   toggleMyDay,
@@ -46,6 +47,7 @@ import { Button } from "@/components/ui/button";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import ActionRow from "@/components/action-row";
+import { TaskReminderControl } from "@/components/task-reminder-control";
 import { TaskRepeatControl } from "@/components/task-repeat-control";
 import { parseRepeatRule } from "@/lib/todo-recurrence";
 
@@ -608,7 +610,7 @@ export default function TaskDetailPanel() {
         toast.error(result.error);
         return;
       }
-      const patch = { dueDate: result.dueDate, recurrence: result.recurrence };
+      const patch = { dueDate: result.dueDate, recurrence: result.recurrence, ...result.reminder };
       setTask((current) => current?.id === task.id ? { ...current, ...patch } : current);
       useAppStore.getState().updateTaskInStore(task.id, patch);
       router.refresh();
@@ -618,6 +620,25 @@ export default function TaskDetailPanel() {
   const handleSetDueDate = (date: Date | null) => {
     if (!task) return;
     handleSchedule(() => setDueDate(task.id, date));
+  };
+
+  const handleReminder = async (value: Parameters<typeof setTaskReminder>[1]) => {
+    if (!task) return false;
+    try {
+      const result = await setTaskReminder(task.id, value);
+      if (!result.reminder) {
+        toast.error(result.error);
+        return false;
+      }
+      const patch = result.reminder;
+      setTask((current) => current?.id === task.id ? { ...current, ...patch } : current);
+      useAppStore.getState().updateTaskInStore(task.id, patch);
+      router.refresh();
+      return true;
+    } catch {
+      toast.error("Couldn’t save this reminder.");
+      return false;
+    }
   };
 
   // Delete task
@@ -943,6 +964,13 @@ export default function TaskDetailPanel() {
                         />
                       </PopoverContent>
                     </Popover>
+                    <TaskReminderControl
+                      key={task.id}
+                      reminder={task}
+                      completed={optimisticIsCompleted}
+                      pending={schedulePending}
+                      onSave={handleReminder}
+                    />
                     <TaskRepeatControl
                       rule={repeat}
                       canSkip={Boolean(dueDate && !optimisticIsCompleted && !task.repeatAdvanced)}

@@ -27,6 +27,7 @@ const plan = new Date("2026-07-18T00:00:00.000Z");
 const due = new Date("2026-08-03T12:00:00.000Z");
 const finished = new Date("2026-07-17T15:22:11.000Z");
 const created = new Date("2026-06-05T13:09:10.000Z");
+const reminder = new Date("2026-08-03T07:00:00.000Z");
 const birthday = { frequency: "yearly", interval: 1, dayOfMonth: 3, timeZone: "Europe/Amsterdam" };
 
 let source: PrismaClient;
@@ -74,6 +75,7 @@ describe.runIf(Boolean(databaseUrl))("OpenTodo restore across standalone databas
     await source.task.create({ data: {
       id: "archive-recurring", listId: "archive-shared", createdById: editorId, title: "Annual plans",
       notes: "Bring an umbrella.\nMeet at noon.", dueDate: due, recurrence: birthday, repeatAdvanced: true,
+      reminderAt: reminder, reminderZone: "Europe/Amsterdam", reminderTime: "09:00", reminderUserId: sourceId,
       completedAt: finished, isCompleted: true, sortOrder: 8, createdAt: created, updatedAt: finished,
       personalStates: { create: [
         { userId: sourceId, isImportant: true, myDayDate: plan },
@@ -112,6 +114,7 @@ describe.runIf(Boolean(databaseUrl))("OpenTodo restore across standalone databas
       expect(raw).not.toContain(secret);
     }
     expect(archive.lists[0].tasks).toHaveLength(34);
+    expect(archive.lists[1].tasks[0].reminder).toEqual({ at: reminder.toISOString(), timeZone: "Europe/Amsterdam", time: "09:00" });
 
     // Per-list exports follow the same live read access as opening a list.
     current.userId = editorId;
@@ -157,6 +160,7 @@ describe.runIf(Boolean(databaseUrl))("OpenTodo restore across standalone databas
         createdById: recipientId, title: "Annual plans", notes: "Bring an umbrella.\nMeet at noon.", dueDate: due,
         completedAt: finished, isCompleted: true, isImportant: true, myDayDate: plan, sortOrder: 8,
         recurrence: birthday, repeatAdvanced: true, createdAt: created, updatedAt: finished,
+        reminderAt: reminder, reminderZone: "Europe/Amsterdam", reminderTime: "09:00", reminderUserId: recipientId,
         subtasks: [{ title: "Send an invite", isCompleted: true, sortOrder: 2, createdAt: created, updatedAt: finished }],
       }],
     });

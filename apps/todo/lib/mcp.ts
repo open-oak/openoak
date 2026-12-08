@@ -110,6 +110,9 @@ function serializeTask(task: {
   title: string;
   notes: string | null;
   dueDate: Date | null;
+  reminderAt: Date | null;
+  reminderZone: string | null;
+  reminderTime: string | null;
   recurrence: Prisma.JsonValue;
   isCompleted: boolean;
   isImportant: boolean;
@@ -129,6 +132,9 @@ function serializeTask(task: {
     notes: personalized.notes,
     dueDate: personalized.dueDate?.toISOString() ?? null,
     recurrence: parseRepeatRule(personalized.recurrence) ?? undefined,
+    ...(task.reminderAt && task.reminderZone && task.reminderTime && {
+      reminder: { at: task.reminderAt.toISOString(), timeZone: task.reminderZone, time: task.reminderTime },
+    }),
     isCompleted: personalized.isCompleted,
     isImportant: personalized.isImportant,
     isMyDay: personalized.isMyDay,

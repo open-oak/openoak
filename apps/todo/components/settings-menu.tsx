@@ -4,7 +4,7 @@ import { downloadTodoExport } from "@/lib/download-export";
 
 import { buildVersion } from "../../../shared/build-version";
 
-import { Download, Keyboard, LogOut, Upload } from "lucide-react";
+import { Bell, Download, Keyboard, LogOut, Upload } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -18,6 +18,7 @@ import { RecoveryPanel } from "../../../shared/recovery-panel";
 import { loadDeletedTasks, restoreDeletedTask, purgeDeletedTask, setSmartListVisibility } from "@/app/actions";
 import { useRouter } from "next/navigation";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { NotificationsPanel } from "@/components/notifications-panel";
 import { ImportPanel } from "@/components/import-panel";
 
 const isMac = typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent);
@@ -164,7 +165,7 @@ function LicensesPanel({ onBack, isMobile }: { onBack: () => void; isMobile: boo
   );
 }
 
-function MainPanel({ isMobile, onShowLicenses, onShowTrash, onShowImport, onClose }: { isMobile: boolean; onShowLicenses: () => void; onShowTrash: () => void; onShowImport: () => void; onClose: () => void }) {
+function MainPanel({ isMobile, onShowLicenses, onShowTrash, onShowImport, onShowNotifications, onClose }: { isMobile: boolean; onShowLicenses: () => void; onShowTrash: () => void; onShowImport: () => void; onShowNotifications: () => void; onClose: () => void }) {
   const soundEnabled = useAppStore((s) => s.soundEnabled);
   const setSoundEnabled = useAppStore((s) => s.setSoundEnabled);
   const { data: session } = useSession();
@@ -215,6 +216,7 @@ function MainPanel({ isMobile, onShowLicenses, onShowTrash, onShowImport, onClos
           checked={soundEnabled}
           onChange={setSoundEnabled}
         />
+        <ActionRow icon={<Bell className="size-4" />} label="Notifications" onClick={onShowNotifications} />
       </SettingsSection>
 
       <SettingsSection title="Smart lists">
@@ -305,7 +307,7 @@ function MainPanel({ isMobile, onShowLicenses, onShowTrash, onShowImport, onClos
 
 export default function SettingsMenu() {
   const [open, setOpen] = useState(false);
-  const [view, setView] = useState<"main" | "licenses" | "trash" | "import">("main");
+  const [view, setView] = useState<"main" | "licenses" | "trash" | "import" | "notifications">("main");
   const router = useRouter();
   const isMobile = useIsMobile();
 
@@ -361,8 +363,10 @@ export default function SettingsMenu() {
           {view === "main" ? (
             <>
               {header(() => setOpen(false))}
-              <MainPanel isMobile={true} onShowLicenses={() => setView("licenses")} onShowTrash={() => setView("trash")} onShowImport={() => setView("import")} onClose={() => setOpen(false)} />
+              <MainPanel isMobile={true} onShowLicenses={() => setView("licenses")} onShowTrash={() => setView("trash")} onShowImport={() => setView("import")} onShowNotifications={() => setView("notifications")} onClose={() => setOpen(false)} />
             </>
+          ) : view === "notifications" ? (
+            <>{header(() => setView("main"), "Notifications")}<NotificationsPanel /></>
           ) : view === "import" ? (
             <>{header(() => setView("main"), "Import tasks")}<div className="min-h-0 flex-1 overflow-y-auto p-5"><ImportPanel /></div></>
           ) : view === "trash" ? (
@@ -378,10 +382,13 @@ export default function SettingsMenu() {
   return (
     <Dialog open={open} onOpenChange={(value) => { setOpen(value); if (!value) setView("main"); }}>
       <DialogContent showCloseButton={false} className="flex max-h-[80dvh] w-full max-w-[480px] flex-col gap-0 overflow-hidden rounded-2xl bg-[var(--solid-card)] p-0">
-        <DialogTitle className="sr-only">{view === "trash" ? "Deleted tasks" : view === "import" ? "Import tasks" : view === "licenses" ? "Software licenses" : "Settings"}</DialogTitle>
+        <DialogTitle className="sr-only">{view === "trash" ? "Deleted tasks" : view === "import" ? "Import tasks" : view === "licenses" ? "Software licenses" : view === "notifications" ? "Notifications" : "Settings"}</DialogTitle>
         {view === "main" ? <>
           {header(() => setOpen(false))}
-          <MainPanel isMobile={false} onShowLicenses={() => setView("licenses")} onShowTrash={() => setView("trash")} onShowImport={() => setView("import")} onClose={() => setOpen(false)} />
+          <MainPanel isMobile={false} onShowLicenses={() => setView("licenses")} onShowTrash={() => setView("trash")} onShowImport={() => setView("import")} onShowNotifications={() => setView("notifications")} onClose={() => setOpen(false)} />
+        </> : view === "notifications" ? <>
+          {header(() => setView("main"), "Notifications")}
+          <NotificationsPanel />
         </> : view === "import" ? <>
           {header(() => setView("main"), "Import tasks")}
           <div className="min-h-0 flex-1 overflow-y-auto p-5"><ImportPanel /></div>

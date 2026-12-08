@@ -18,6 +18,9 @@ export interface Task {
   completedAt?: Date | null;
   listId: string;
   dueDate: Date | null;
+  reminderAt?: Date | null;
+  reminderTime?: string | null;
+  reminderZone?: string | null;
   recurrence?: Prisma.JsonValue;
   repeatAdvanced?: boolean;
   sortOrder: number;
