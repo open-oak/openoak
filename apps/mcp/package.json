@@ -19,7 +19,7 @@
     "benchmark": "node scripts/benchmark.mjs"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "2.4.0",
+    "@modelcontextprotocol/server": "2.5.0",
     "@openoak/kanban": "0.1.0",
     "@openoak/outline": "0.1.0",
     "@openoak/todo": "0.1.0",

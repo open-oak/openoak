@@ -17,3 +17,8 @@ The enforced budgets are 300 ms for discovery, 1 second for connection status, 1
 The server separates read and write request buckets by a pseudonymous hash of the authenticated user/client pair. Defaults are generous: 240 reads and 90 writes per minute per warm instance. Raw user identifiers are neither stored in the bucket key nor logged.
 
 `MCP_RATE_LIMIT_MODE=observe` is the default. Review `rate_limit_observed` events after real traffic exists, then set `MCP_RATE_LIMIT_MODE=enforce` only if the normal client burst rate remains comfortably below the configured limits. This is intentionally best-effort per serverless instance; it adds no Redis or distributed session dependency.
+
+In enforce mode, an over-limit request receives HTTP 429 with a plain-text body.
+`Retry-After` gives the number of seconds to wait. `RateLimit-Limit` and
+`RateLimit-Remaining` report the limit and remaining requests for the affected
+bucket. The response includes `Cache-Control: no-store`.

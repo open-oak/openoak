@@ -133,6 +133,41 @@ test("creating a daily note requires an HTTP write scope challenge", async () =>
   assert.equal((await invalid.json()).result.isError, true);
 });
 
+test("rejects JSON-RPC batches in both eras before calling any tool", async (t) => {
+  const toolLog = t.mock.method(console, "info", () => {});
+  const handler = createMcpRequestHandler(() => authInfo(["openoak:read", "openoak:write"]));
+  const write = modernRequest("tools/call", {
+    name: "outline_create_note", arguments: { title: "Batch test", body: "Synthetic note" },
+  });
+  const call = await write.json();
+  const legacyWrite = { ...call, params: { name: call.params.name, arguments: call.params.arguments } };
+  const legacyHeaders = {
+    ...canonicalHeaders,
+    authorization: "Bearer test-token",
+    accept: "application/json, text/event-stream",
+    "content-type": "Application/JSON; charset=utf-8",
+    "mcp-protocol-version": "2025-11-25",
+  };
+  for (const [headers, batch] of [
+    [write.headers, [call]],
+    [legacyHeaders, [{ jsonrpc: "2.0", id: 2, method: "ping" }]],
+    [legacyHeaders, [legacyWrite]],
+    [legacyHeaders, []],
+  ] as const) {
+    const response = await handler(new Request(write.url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(batch),
+    }));
+    assert.equal(response.status, 400);
+    const { jsonrpc, id, error } = await response.json();
+    assert.equal(jsonrpc, "2.0");
+    assert.equal(id, null);
+    assert.equal(error.code, -32600);
+  }
+  assert.equal(toolLog.mock.callCount(), 0);
+});
+
 test("modular Kanban calls exhaust the write budget and leave the read budget available", async () => {
   enforceRateLimits("1", "1");
   const handler = createMcpRequestHandler(() => authInfo(["openoak:read", "openoak:write"]));
@@ -146,10 +181,27 @@ test("modular Kanban calls exhaust the write budget and leave the read budget av
   assert.equal(second.status, 429);
   assert.equal(second.headers.get("RateLimit-Limit"), "1");
   assert.equal(second.headers.get("RateLimit-Remaining"), "0");
+  assert.equal(second.headers.get("Cache-Control"), "no-store");
+  assert.match(second.headers.get("Retry-After") || "", /^(?:[1-9]|[1-5][0-9]|60)$/);
+  assert.match(second.headers.get("Content-Type") || "", /^text\/plain/);
+  assert.equal(await second.text(), "Too many requests. Try again shortly.");
 
   const read = await handler(modernRequest("tools/call", { name: "openoak_connection_status", arguments: {} }));
   assert.equal(read.status, 200);
   assert.equal((await read.json()).result.structuredContent.status, "connected");
+});
+
+test("the default rate limit mode observes excess requests and still serves them", async (t) => {
+  const log = t.mock.method(console, "info", () => {});
+  delete process.env.MCP_RATE_LIMIT_MODE;
+  process.env.MCP_READ_RATE_LIMIT_PER_MINUTE = "1";
+  const handler = createMcpRequestHandler(() => authInfo(["openoak:read"]));
+  for (let call = 0; call < 2; call++) {
+    const response = await handler(modernRequest("tools/list"));
+    assert.equal(response.status, 200);
+  }
+  assert.equal(log.mock.callCount(), 1);
+  assert.match(log.mock.calls[0].arguments[0], /rate_limit_observed/);
 });
 
 test("every advertised tool uses the rate budget for its required scope", async (t) => {
