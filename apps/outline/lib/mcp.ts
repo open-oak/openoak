@@ -1,5 +1,6 @@
 import { moveNoteToTrash } from "./note-recovery";
 import { prisma } from "./prisma";
+import { noteSearchFilter } from "./note-search";
 import { storedNoteBodyToMarkdown } from "./note-markdown-server";
 import { cleanNoteBody, cleanNoteTitle, MAX_NOTE_SORT_ORDER } from "./note-validation";
 import { cleanFolderName, folderNameKey } from "./folder-validation";
@@ -187,7 +188,7 @@ export async function outlineListNotes(userId: string, input: { query?: string; 
     where: {
       ownerId: userId,
       ...(input.folderId === undefined ? {} : { folderId: input.folderId }),
-      ...(query ? { OR: [{ title: { contains: query, mode: "insensitive" } }, { body: { contains: query, mode: "insensitive" } }] } : {}),
+      ...(query ? noteSearchFilter(query) : {}),
     },
     orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
     skip: offset,

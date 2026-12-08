@@ -96,9 +96,18 @@ Markdown includes the note title as a level-one heading. OPML keeps list
 nesting and uses `_complete` for checklist state.
 
 In **Settings**, choose **Import Markdown**. Select a folder and up to 20
-UTF-8 `.md` files, each up to 80 KB. Preview the title, checklist count, and
-size before confirming. The first level-one heading supplies the title when
-it starts the document. Otherwise the file name supplies the title. Import
-converts content to the editor's supported Markdown. Note colors and folder
-information are outside the file format. Repeat imports are marked as
-duplicates. Choose **Import as copy** to keep an independent copy.
+UTF-8 `.md` files. Each converted note body can contain up to 80,000 UTF-16
+code units, the same limit as a saved note. The request can contain up to
+4 MiB including JSON encoding. Preview the title, checklist count, file size,
+and warnings before confirming. The first level-one heading supplies the
+title when it starts the document. Otherwise the file name supplies the
+title. Import converts content to the editor's supported Markdown. Note
+colors and folder information are outside the file format. Repeat imports
+are marked as duplicates. Choose **Import as copy** to keep an independent
+copy.
+
+Tables and raw HTML blocks become code blocks that show the source. Markdown
+images become links with the image description as the label. If the editor
+cannot link to the image URL, it keeps the URL as text. A YAML front matter
+block at the start of the file is removed. Preview warns about these changes
+and about files that produce an empty note body.

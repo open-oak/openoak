@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { Prisma } from "@/generated/prisma/client";
 import { auth } from "@/lib/auth-server";
 import { prisma } from "@/lib/prisma";
+import { noteSearchFilter } from "@/lib/note-search";
 import {
   decodeNoteCursor,
   encodeNoteCursor,
@@ -186,15 +187,8 @@ export async function getNotesPageForProfile(
   const where = {
     ownerId: profileId,
     ...(query
-      ? {
-          OR: [
-            { title: { contains: query, mode: "insensitive" as const } },
-            { body: { contains: query, mode: "insensitive" as const } },
-          ],
-        }
-      : input.folderId === undefined
-        ? {}
-        : { folderId: input.folderId }),
+      ? noteSearchFilter(query)
+      : input.folderId === undefined ? {} : { folderId: input.folderId }),
   };
 
   const [notes, totalCount, folderData] = await Promise.all([
