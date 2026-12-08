@@ -140,7 +140,7 @@ export function Editor({
       immediatelyRender: false,
       editorProps: {
         attributes: {
-          class: "notes-editor-content text-[17px] leading-8 outline-none md:text-lg",
+          class: "notes-editor-content outline-none",
           "aria-label": "Note text",
         },
         handleDOMEvents: {
@@ -307,15 +307,15 @@ export function Editor({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <header className="hidden border-b border-border/60 px-5 py-4 md:block">
-        <div className="flex items-center gap-3">
+      <header className="notes-editor-header hidden border-b border-border/35 md:block">
+        <div className="notes-editor-column flex items-center gap-3 pt-4">
           <div className="min-w-0 flex-1">
             <input
               ref={desktopTitleRef}
               value={note.title}
               onChange={(event) => onChange(note.id, { title: event.target.value })}
               onBlur={() => onFlush(note.id)}
-              className="w-full bg-transparent text-2xl font-bold leading-tight text-foreground outline-none placeholder:text-muted-foreground lg:text-3xl"
+              className="notes-editor-title w-full bg-transparent outline-none placeholder:text-muted-foreground"
               placeholder="Untitled note"
               aria-label="Note title"
             />
@@ -325,7 +325,7 @@ export function Editor({
             <DesktopNoteActions saveState={saveState} note={note} folders={folders} onOpenAppearance={onOpenAppearance} onOpenAiEdits={onOpenAiEdits} onMoveToFolder={onMoveToFolder} onDownload={downloadNote} />
           )}
         </div>
-        <FormattingToolbar className="mt-3" editor={richEditor} publicUrl={publicUrl} onPickNote={setLinkSelection} />
+        <FormattingToolbar className="notes-editor-column mt-3 pb-4" editor={richEditor} publicUrl={publicUrl} onPickNote={setLinkSelection} />
       </header>
 
       <p role="status" className={cn("text-sm", copyMessage && "px-4 pt-2 md:px-5")}>
@@ -347,14 +347,14 @@ export function Editor({
       )}
 
       <div className="notes-editor-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-pb-24 [overflow-anchor:none] md:scroll-pb-8">
-        <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col px-4 py-4 md:px-8 md:py-8">
+        <div className="notes-editor-column flex min-h-full flex-col py-4 md:py-8">
           <div className="mb-4 flex items-center gap-3 md:hidden">
             <input
               ref={mobileTitleRef}
               value={note.title}
               onChange={(event) => onChange(note.id, { title: event.target.value })}
               onBlur={() => onFlush(note.id)}
-              className="min-w-0 flex-1 bg-transparent text-3xl font-bold leading-tight text-foreground outline-none placeholder:text-muted-foreground"
+              className="notes-editor-title min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
               placeholder="Untitled note"
               aria-label="Note title"
               enterKeyHint="done"
@@ -516,7 +516,7 @@ export function EditorFooter({ note, onDeleteRequest }: { note: NoteItem; onDele
   const words = wordCount(body);
 
   return (
-    <footer className="-mx-4 mt-8 border-t border-border/60 px-4 pt-4 md:-mx-8 md:px-8 md:pt-3">
+    <footer className="mt-8 border-t border-border/35 pt-4 md:pt-3">
       <div className="grid grid-cols-2 items-center gap-x-3 gap-y-4 text-xs sm:grid-cols-[repeat(4,minmax(0,1fr))_2.75rem] sm:gap-1 sm:whitespace-nowrap sm:text-[13px] md:grid-cols-[repeat(4,minmax(0,1fr))_2rem]">
         <Stat label="Words" value={String(words)} />
         <div>
