@@ -141,12 +141,13 @@ export default function SmartListPage({
   const dateClass = cn(
     "text-base font-medium",
     hasWallpaper
-      ? "text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]"
+      ? "mx-auto w-fit rounded-lg bg-[var(--solid-card)] px-2 py-1 text-foreground"
       : "text-foreground"
   );
 
   return (
     <div
+      data-list-wallpaper={hasWallpaper || undefined}
       className="todo-viewport-shell todo-safe-page-shell h-dvh flex flex-col relative overflow-hidden"
     >
       <div data-content className="relative z-10 flex flex-col flex-1 min-h-0 transition-opacity duration-150">
@@ -243,7 +244,7 @@ export default function SmartListPage({
       </div>
 
       <AppearancePickerWrapper
-        currentTheme={currentTheme}
+        currentTheme={themeValue}
         currentBg={backgroundRaw}
         smartListType={smartListType}
       />

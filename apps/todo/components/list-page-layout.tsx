@@ -103,7 +103,7 @@ export default function ListPageLayout({
   }, [themeValue, setCurrentPageTheme]);
 
   return (
-    <div className="todo-viewport-shell todo-safe-page-shell h-dvh flex flex-col relative overflow-hidden">
+    <div data-list-wallpaper={hasWallpaper || undefined} className="todo-viewport-shell todo-safe-page-shell h-dvh flex flex-col relative overflow-hidden">
       <div data-content className="relative z-10 flex flex-col flex-1 min-h-0 transition-opacity duration-150">
         <div className="absolute inset-x-0 top-0 z-20 pointer-events-auto">
           <ListPageHeader

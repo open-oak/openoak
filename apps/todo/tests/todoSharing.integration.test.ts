@@ -72,6 +72,26 @@ integration("Todo sharing service against migrated Postgres", () => {
     await prisma.$disconnect();
   });
 
+  it("saves both appearance fields for a shared list editor and rejects edits after revocation", async () => {
+    const { customList } = await seed();
+    const { updateAppearance } = await import("@/app/appearance-actions");
+    await prisma.listMember.create({ data: { listId: customList.id, userId: "editor" } });
+    activeUser.id = "editor";
+    const target = { listId: customList.id };
+    const appearance = {
+      themeColor: "purple",
+      backgroundImage: "url('/1.webp') center/cover no-repeat",
+    };
+
+    await expect(updateAppearance(appearance, target)).resolves.toBeUndefined();
+    await expect(prisma.list.findUnique({ where: { id: customList.id } })).resolves.toMatchObject(appearance);
+
+    await removeListMemberForOwner(customList.id, "owner", "editor");
+    await expect(updateAppearance({ themeColor: "gold", backgroundImage: null }, target))
+      .resolves.toEqual({ error: "Could not save appearance" });
+    await expect(prisma.list.findUnique({ where: { id: customList.id } })).resolves.toMatchObject(appearance);
+  });
+
   it("creates stable custom-list invites, rotates them, disables them, and rejects default lists", async () => {
     await seed();
     const enabled = await configureListInviteForOwner("custom", "owner", "enable");

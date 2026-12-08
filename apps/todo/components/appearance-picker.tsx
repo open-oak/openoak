@@ -1,10 +1,11 @@
 "use client";
 
 import { Check, Sun, Moon, Monitor } from "lucide-react";
-import { useState, useTransition, useEffect } from "react";
-import { updateTheme, updateBackground } from "@/app/actions";
-import { useRouter } from "next/navigation";
-import { cn, parseBackground, encodeBackground, getBackgroundWithStaticBlur } from "@/lib/utils";
+import { useState, useTransition, useEffect, useOptimistic } from "react";
+import { updateAppearance } from "@/app/appearance-actions";
+import { applyAppearancePatch, BACKGROUNDS, THEME_COLORS, type AppearancePatch } from "@/lib/appearance-options";
+import { toast } from "sonner";
+import { cn, parseBackground, encodeBackground } from "@/lib/utils";
 import type { SmartListType } from "@/lib/types";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { SheetHandle, SheetMenuScrollArea, bottomSheetContentClass } from "@/components/sheet-menu";
@@ -12,35 +13,6 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useAppStore } from "@/store/app-store";
 
 type ColorMode = "auto" | "light" | "dark";
-
-interface ThemeColor {
-  value: string;
-  label: string;
-  lightColor: string;
-  darkColor: string;
-}
-
-const THEME_COLORS: ThemeColor[] = [
-  { value: "default", label: "Default", lightColor: "", darkColor: "" },
-  { value: "blue", label: "Blue", lightColor: "#bfdbfe", darkColor: "#1e3a5f" },
-  { value: "purple", label: "Purple", lightColor: "#ddd6fe", darkColor: "#2d2450" },
-  { value: "coral", label: "Coral", lightColor: "#fecaca", darkColor: "#452828" },
-  { value: "green", label: "Green", lightColor: "#bbf7d0", darkColor: "#1e3525" },
-  { value: "gold", label: "Gold", lightColor: "#fde68a", darkColor: "#3d301a" },
-];
-
-const BACKGROUNDS = [
-  { id: "wp1", value: "url('/1.webp') center/cover no-repeat", preview: "/1-thumb.webp" },
-  { id: "wp2", value: "url('/2.webp') center/cover no-repeat", preview: "/2-thumb.webp" },
-  { id: "wp3", value: "url('/3.webp') center/cover no-repeat", preview: "/3-thumb.webp" },
-  { id: "wp4", value: "url('/4.webp') center/cover no-repeat", preview: "/4-thumb.webp" },
-  { id: "wp5", value: "url('/5.webp') center/cover no-repeat", preview: "/5-thumb.webp" },
-  { id: "wp6", value: "url('/6.webp') center/cover no-repeat", preview: "/6-thumb.webp" },
-  { id: "wp7", value: "url('/7.webp') center/cover no-repeat", preview: "/7-thumb.webp" },
-  { id: "wp8", value: "url('/8.webp') center/cover no-repeat", preview: "/8-thumb.webp" },
-  { id: "wp9", value: "url('/9.webp') center/cover no-repeat", preview: "/9-thumb.webp" },
-  { id: "wp10", value: "url('/10.webp') center/cover no-repeat", preview: "/10-thumb.webp" },
-];
 
 function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
   return (
@@ -84,10 +56,7 @@ export default function AppearancePicker({
   anchor?: { top: number; right: number } | null;
 }) {
   const [, startTransition] = useTransition();
-  const router = useRouter();
   const isMobile = useIsMobile();
-  const setWallpaper = useAppStore((s) => s.setWallpaper);
-  const setCurrentPageTheme = useAppStore((s) => s.setCurrentPageTheme);
   const colorMode = useAppStore((s) => s.colorMode);
   const setColorMode = useAppStore((s) => s.setColorMode);
   const glassEnabled = useAppStore((s) => s.glassEnabled);
@@ -96,30 +65,12 @@ export default function AppearancePicker({
   // For UI swatches, we need to know if we're "effectively" dark
   const [isDarkUI, setIsDarkUI] = useState(false);
 
-  const { bg: activeBgValue, blur: activeBlur } = parseBackground(currentBg);
-  const activeBlurEnabled = activeBlur > 0;
-
-  // Local optimistic state — updates immediately so picker UI and wallpaper respond without waiting for router.refresh()
-  const activeThemeValue = currentTheme || "default";
-  const [backgroundSelection, setBackgroundSelection] = useState(() => ({
-    base: activeBgValue,
-    value: activeBgValue,
-  }));
-  const [themeSelection, setThemeSelection] = useState(() => ({
-    base: activeThemeValue,
-    value: activeThemeValue,
-  }));
-  const [blurSelection, setBlurSelection] = useState(() => ({
-    base: activeBlurEnabled,
-    value: activeBlurEnabled,
-  }));
-  const localBgValue =
-    backgroundSelection.base === activeBgValue ? backgroundSelection.value : activeBgValue;
-  const localTheme =
-    themeSelection.base === activeThemeValue ? themeSelection.value : activeThemeValue;
-  const isBlurEnabled =
-    blurSelection.base === activeBlurEnabled ? blurSelection.value : activeBlurEnabled;
-
+  const [selection, selectAppearance] = useOptimistic(
+    { themeColor: currentTheme || "default", backgroundImage: currentBg ?? null },
+    applyAppearancePatch,
+  );
+  const { bg: localBgValue, blur } = parseBackground(selection.backgroundImage);
+  const isBlurEnabled = blur > 0;
   const hasWallpaper = Boolean(localBgValue) && localBgValue !== "none";
 
   useEffect(() => {
@@ -134,58 +85,13 @@ export default function AppearancePicker({
     return () => mq.removeEventListener("change", update);
   }, [colorMode]);
 
-  // Apply a wallpaper value immediately to PersistentBackground
-  const applyWallpaperNow = (bgValue: string, blur: boolean) => {
-    const { bg, blur: b } = parseBackground(encodeBackground(bgValue, blur ? 1 : 0));
-    setWallpaper(getBackgroundWithStaticBlur(bg, b));
-  };
-
-  const handleColorMode = (mode: ColorMode) => {
-    setColorMode(mode);
-  };
-
-  const handleSelectTheme = (color: ThemeColor) => {
-    // Immediate visual update
-    setThemeSelection({ base: activeThemeValue, value: color.value });
-    setBackgroundSelection({ base: activeBgValue, value: "none" });
-    setWallpaper(null);
-    setCurrentPageTheme(color.value !== "default" ? color.value : null);
+  const save = (patch: AppearancePatch) => {
     startTransition(async () => {
-      await updateBackground(encodeBackground("none", 0), listId, smartListType);
-      await updateTheme(color.value, listId, smartListType);
-      router.refresh();
+      selectAppearance(patch);
+      const result = await updateAppearance(patch, listId ? { listId } : { smartListType });
+      if (result?.error) toast.error(result.error);
     });
   };
-
-  const handleSelectBg = (bgValue: string) => {
-    // Immediate visual update — reset theme to "default" so colour doesn't cover the wallpaper
-    setBackgroundSelection({ base: activeBgValue, value: bgValue });
-    setThemeSelection({ base: activeThemeValue, value: "default" });
-    setCurrentPageTheme(null);
-    applyWallpaperNow(bgValue, isBlurEnabled);
-    startTransition(async () => {
-      const encoded = encodeBackground(bgValue, isBlurEnabled ? 1 : 0);
-      await updateBackground(encoded, listId, smartListType);
-      await updateTheme("default", listId, smartListType);
-      router.refresh();
-    });
-  };
-
-  const handleBlurToggle = (enabled: boolean) => {
-    setBlurSelection({ base: activeBlurEnabled, value: enabled });
-    if (localBgValue && localBgValue !== "none") applyWallpaperNow(localBgValue, enabled);
-    startTransition(async () => {
-      await updateBackground(encodeBackground(localBgValue, enabled ? 1 : 0), listId, smartListType);
-      router.refresh();
-    });
-  };
-
-  const getSwatchColor = (color: ThemeColor): string => {
-    if (color.value === "default") return "";
-    return isDarkUI ? color.darkColor : color.lightColor;
-  };
-
-  const activeTheme = localTheme;
 
   const pickerBody = (
     <>
@@ -199,7 +105,7 @@ export default function AppearancePicker({
         ]).map(({ mode, icon: Icon, label }) => (
           <button
             key={mode}
-            onClick={() => handleColorMode(mode)}
+            onClick={() => setColorMode(mode)}
             className={cn(
               "flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-medium transition-all",
               colorMode === mode
@@ -217,11 +123,12 @@ export default function AppearancePicker({
       <p className={sectionLabel}>Theme</p>
       <div className="grid grid-cols-6 gap-2.5 mb-5">
         {THEME_COLORS.map((color) => {
-          const isActive = (!localBgValue || localBgValue === "none") && activeTheme === color.value;
+          const isActive = selection.themeColor === color.value;
           return (
             <button
               key={color.value}
-              onClick={() => handleSelectTheme(color)}
+              onClick={() => save({ themeColor: color.value })}
+              aria-pressed={isActive}
               className={cn(
                 "w-8 h-8 rounded-full border-2 flex items-center justify-center transition-all hover:scale-125 active:scale-95 shadow-sm mx-auto",
                 isActive ? "border-foreground ring-1 ring-foreground" : "border-border"
@@ -229,7 +136,7 @@ export default function AppearancePicker({
               style={
                 color.value === "default"
                   ? { background: "var(--background)" }
-                  : { backgroundColor: getSwatchColor(color) }
+                  : { backgroundColor: isDarkUI ? color.darkColor : color.lightColor }
               }
               title={color.label}
             >
@@ -240,12 +147,24 @@ export default function AppearancePicker({
       </div>
 
       {/* Wallpaper */}
-      <p className={sectionLabel}>Wallpaper</p>
+      <div className="flex items-baseline justify-between">
+        <p className={sectionLabel}>Wallpaper</p>
+        <button
+          type="button"
+          className="text-xs underline underline-offset-2"
+          aria-pressed={!hasWallpaper}
+          onClick={() => save({ backgroundImage: null })}
+        >
+          None
+        </button>
+      </div>
       <div className="grid grid-cols-3 gap-2">
-        {BACKGROUNDS.map((bg) => (
+        {BACKGROUNDS.map((bg, index) => (
           <button
             key={bg.id}
-            onClick={() => handleSelectBg(bg.value)}
+            aria-label={`Wallpaper ${index + 1}`}
+            aria-pressed={localBgValue === bg.value}
+            onClick={() => save({ backgroundImage: encodeBackground(bg.value, isBlurEnabled ? 1 : 0) })}
             className={cn(
               "h-16 rounded-xl border-2 flex items-center justify-center transition-all hover:scale-105 active:scale-95 relative overflow-hidden",
               localBgValue === bg.value ? "border-foreground ring-1 ring-foreground" : "border-border"
@@ -270,7 +189,7 @@ export default function AppearancePicker({
         {hasWallpaper && (
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Wallpaper Blur</span>
-            <Toggle checked={isBlurEnabled} onChange={handleBlurToggle} />
+            <Toggle checked={isBlurEnabled} onChange={(enabled) => save({ backgroundImage: encodeBackground(localBgValue, enabled ? 1 : 0) })} />
           </div>
         )}
         <div className="flex items-center justify-between">

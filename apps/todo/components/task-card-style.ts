@@ -18,8 +18,9 @@ export function taskItemClass({
   isDragging?: boolean;
 }) {
   return cn(
-    "group flex items-center px-4 py-3 min-h-[4.25rem] rounded-2xl cursor-pointer border transition-[background-color,border-color,box-shadow,transform] duration-200",
+    "todo-task-row group flex items-center px-4 py-3 min-h-[4.25rem] rounded-2xl cursor-pointer border transition-[background-color,border-color,box-shadow,transform] duration-200",
     taskCardSurfaceClass(glassEnabled),
+    (isSelected || isMultiSelected) && "todo-task-row-selected",
     isMultiSelected
       ? "border-primary/35 ring-2 ring-primary/25 bg-muted hover:bg-muted shadow-sm"
       : isSelected
