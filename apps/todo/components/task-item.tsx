@@ -2,7 +2,7 @@
 
 import { Star, Circle, CheckCircle2, Calendar, Sun, StickyNote, ListChecks } from "lucide-react";
 import { toggleTask, toggleImportant } from "@/app/actions";
-import { useOptimistic, useTransition, useCallback } from "react";
+import { useOptimistic, useTransition, useCallback, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { playTaskCompleteSound } from "@/lib/sounds";
@@ -11,6 +11,29 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useAppStore } from "@/store/app-store";
 import { toast } from "sonner";
 import { taskItemClass } from "@/components/task-card-style";
+import { getDeviceTimeZone, getTaskDueDay, UTC } from "@/lib/todo-day";
+
+const subscribeToDeviceTimeZone = () => () => {};
+const getServerTimeZone = () => null;
+
+function TaskDueDate({ date }: { date: Date }) {
+  // Use an absolute label until hydration can read the viewer's time zone.
+  const timeZone = useSyncExternalStore(subscribeToDeviceTimeZone, getDeviceTimeZone, getServerTimeZone);
+  const due = new Date(date);
+  const day = timeZone ? getTaskDueDay(due, timeZone) : "later";
+  let label = due.toLocaleDateString("en-US", { timeZone: timeZone ?? UTC, month: "short", day: "numeric" });
+  if (day === "today") label = "Today";
+  if (day === "tomorrow") label = "Tomorrow";
+
+  return (
+    <span className={cn(
+      "flex items-center gap-1 text-[12px] font-medium",
+      day === "overdue" ? "text-destructive" : day === "today" ? "text-primary" : "text-muted-foreground/80"
+    )}>
+      <Calendar className="w-3.5 h-3.5" /> {label}
+    </span>
+  );
+}
 
 interface TaskItemProps {
   task: Task;
@@ -145,28 +168,7 @@ export default function TaskItem({
                 {task.subtasks.filter((s) => s.isCompleted).length} of {task.subtasks.length}
               </span>
             )}
-            {task.dueDate && (() => {
-              const due = new Date(task.dueDate);
-              const today = new Date();
-              today.setHours(0, 0, 0, 0);
-              const tomorrow = new Date(today);
-              tomorrow.setDate(tomorrow.getDate() + 1);
-              due.setHours(0, 0, 0, 0);
-              const isOverdue = due < today;
-              const isToday = due.getTime() === today.getTime();
-              const isTomorrow = due.getTime() === tomorrow.getTime();
-              let label = due.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-              if (isToday) label = "Today";
-              if (isTomorrow) label = "Tomorrow";
-              return (
-                <span className={cn(
-                  "flex items-center gap-1 text-[12px] font-medium",
-                  isOverdue ? "text-destructive" : isToday ? "text-primary" : "text-muted-foreground/80"
-                )}>
-                  <Calendar className="w-3.5 h-3.5" /> {label}
-                </span>
-              );
-            })()}
+            {task.dueDate && <TaskDueDate date={task.dueDate} />}
             {task.notes && (
               <span className="flex items-center text-[12px] text-muted-foreground/65">
                 <StickyNote className="w-3.5 h-3.5" />

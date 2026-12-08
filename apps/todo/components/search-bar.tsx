@@ -5,6 +5,7 @@ import { useState, useEffect, useRef, useTransition } from "react";
 import { searchTasks } from "@/app/actions";
 import { useAppStore } from "@/store/app-store";
 import { cn } from "@/lib/utils";
+import { getDeviceTimeZone } from "@/lib/todo-day";
 import { toast } from "sonner";
 import ActionRow from "@/components/action-row";
 
@@ -54,7 +55,7 @@ export default function SearchBar() {
         setCursorHistory([]);
         startTransition(async () => {
           try {
-            const data = await searchTasks(normalizedQuery, scope, PAGE_SIZE);
+            const data = await searchTasks(normalizedQuery, scope, PAGE_SIZE, null, getDeviceTimeZone());
             if (requestId !== latestRequestRef.current) return;
             setResults(data.items);
             setTotalCount(data.totalCount);
@@ -115,7 +116,7 @@ export default function SearchBar() {
     const normalizedQuery = query.trim().toLowerCase();
     const requestId = ++latestRequestRef.current;
     try {
-      const data = await searchTasks(normalizedQuery, scope, PAGE_SIZE, cursor);
+      const data = await searchTasks(normalizedQuery, scope, PAGE_SIZE, cursor, getDeviceTimeZone());
       if (requestId !== latestRequestRef.current) return;
       setResults(data.items);
       setTotalCount(data.totalCount);

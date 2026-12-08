@@ -134,6 +134,7 @@ model Task {
   notes          String?
   dueDate        DateTime?
   isCompleted    Boolean             @default(false)
+  completedAt    DateTime?
   isImportant    Boolean             @default(false)
   isMyDay        Boolean             @default(false)
   sortOrder      Int                 @default(0)

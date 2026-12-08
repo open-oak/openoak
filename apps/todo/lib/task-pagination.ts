@@ -79,20 +79,14 @@ export function buildTaskPageOrderBy(
   direction: SortDirection,
   completed: boolean,
 ): Prisma.TaskOrderByWithRelationInput[] {
-  if (completed || sort === "custom") {
+  // Importance pages apply viewer-specific buckets before this tie-break order.
+  if (completed || sort === "custom" || sort === "importance") {
     return [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }];
   }
 
   switch (sort) {
     case "alpha":
       return [{ title: direction }, { id: direction }];
-    case "importance":
-      return [
-        { isImportant: direction },
-        { sortOrder: "asc" },
-        { createdAt: "asc" },
-        { id: "asc" },
-      ];
     case "due":
       return [
         { dueDate: { sort: direction, nulls: "last" } },
