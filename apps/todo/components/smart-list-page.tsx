@@ -200,6 +200,7 @@ export default function SmartListPage({
                 <HeaderActionsMenu
                   currentBg={backgroundRaw}
                   currentTheme={currentTheme}
+                  listId={smartListType === "tasks" ? defaultListId : undefined}
                   smartListType={appearanceType}
                   allowSort={smartListType !== "planned" && smartListType !== "completed"}
                   allowAppearance={Boolean(appearanceType)}

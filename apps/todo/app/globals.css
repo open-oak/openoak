@@ -521,3 +521,16 @@ body[data-task-dragging] [data-add-task-bar] {
     transition: none !important;
   }
 }
+
+@media print {
+  body:has(.todo-print-list) {
+    background: white;
+    color: black;
+    height: auto;
+    overflow: visible;
+  }
+
+  body:has(.todo-print-list) > :not(.todo-print-list) {
+    display: none !important;
+  }
+}

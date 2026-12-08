@@ -8,6 +8,8 @@ import {
   parsePlainText,
 } from "@/lib/todo-import";
 import { applyImport, previewImport } from "@/lib/todo-import-server";
+import { parseTodoArchive } from "@/lib/todo-archive";
+import { applyTodoRestore, previewTodoRestore } from "@/lib/todo-restore";
 import { MAX_IMPORT_BYTES } from "@/lib/todo-validation";
 import { normalizeTodoTimeZone } from "@/lib/todo-day";
 import { BodyTooLargeError, readLimitedText } from "../../../../../shared/read-limited-text";
@@ -58,6 +60,10 @@ export async function POST(request: NextRequest) {
   if (!session) return fail("Sign in to import tasks.", 401);
   if (!request.headers.get("content-type")?.includes("application/json")) return fail("Send the import as JSON.", 415);
 
+  if (request.nextUrl.searchParams.get("format") === "opentodo") {
+    return restoreExport(request, session.user.id);
+  }
+
   let body: ImportRequest | null = null;
   try {
     body = parseBody(JSON.parse(await readLimitedText(request, MAX_IMPORT_BYTES + 4096)));
@@ -88,5 +94,25 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("Todo import failed:", error);
     return fail("The import could not finish. Try again.", 500);
+  }
+}
+
+async function restoreExport(request: NextRequest, userId: string) {
+  try {
+    const archive = parseTodoArchive(await readLimitedText(request, MAX_IMPORT_BYTES));
+    const preview = request.nextUrl.searchParams.get("preview") === "true";
+    if (preview) {
+      const summary = await previewTodoRestore(userId, archive);
+      return NextResponse.json({ summary }, { headers: responseHeaders });
+    }
+    const user = await ensureTodoProfile();
+    const summary = await applyTodoRestore(user.id, archive);
+    revalidatePath("/", "layout");
+    return NextResponse.json({ summary }, { headers: responseHeaders });
+  } catch (error) {
+    if (error instanceof BodyTooLargeError) return fail("The OpenTodo file is too large. The limit is 4 MiB.", 413);
+    if (error instanceof ImportFormatError) return fail(error.message, 422);
+    console.error("OpenTodo restore failed:", error);
+    return fail("The restore could not finish. Try again.", 500);
   }
 }

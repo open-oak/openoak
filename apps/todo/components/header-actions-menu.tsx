@@ -6,6 +6,7 @@ import {
   ArrowDown, ArrowUp, Check, GripVertical,
 } from "lucide-react";
 import { useState, useTransition, useRef } from "react";
+import { downloadTodoExport } from "@/lib/download-export";
 import { deleteList } from "@/app/actions";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { useAppStore } from "@/store/app-store";
@@ -161,6 +162,21 @@ export default function HeaderActionsMenu({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const mobileTriggerRef = useRef<HTMLButtonElement>(null);
   const activeList = listId ? lists.find((list) => list.id === listId) : null;
+  const outputActions = listId ? [
+    { label: "Export as Markdown", run: () => downloadList("markdown") },
+    { label: "Export as CSV", run: () => downloadList("csv") },
+    { label: "Print list", run: () => { window.open(`/print/list/${encodeURIComponent(listId)}`, "_blank", "noopener"); } },
+  ] : [];
+
+  async function downloadList(format: "markdown" | "csv") {
+    if (!listId) return;
+    try {
+      await downloadTodoExport(`/api/export/list/${encodeURIComponent(listId)}?format=${format}`, format === "csv" ? "list.csv" : "list.md");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not export the list.");
+    }
+  }
+
   const canShare = activeList?.kind === "CUSTOM";
   const canDelete = showDelete && activeList?.accessLevel === "owner";
   const restoreTriggerFocus = () => (window.matchMedia("(max-width: 767px)").matches ? mobileTriggerRef : triggerRef).current?.focus();
@@ -224,6 +240,12 @@ export default function HeaderActionsMenu({
               Theme & background
             </DropdownMenuItem>
             </>}
+            {outputActions.length > 0 && <>
+              <DropdownMenuSeparator />
+              {outputActions.map(({ label, run }) => (
+                <DropdownMenuItem key={label} onClick={() => void run()}>{label}</DropdownMenuItem>
+              ))}
+            </>}
             {canShare && listId && (
               <>
                 <DropdownMenuSeparator />
@@ -284,6 +306,12 @@ export default function HeaderActionsMenu({
                     label="Theme"
                     onClick={() => { setSheetOpen(false); openAppearancePicker(); }}
                   />
+                  </>}
+                  {outputActions.length > 0 && <>
+                    <SheetDivider />
+                    {outputActions.map(({ label, run }) => (
+                      <SheetMenuItem key={label} label={label} onClick={() => { setSheetOpen(false); void run(); }} />
+                    ))}
                   </>}
                   {canShare && listId && (
                     <>
