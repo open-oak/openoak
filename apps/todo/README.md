@@ -78,22 +78,26 @@ task. Clearing the due date also stops repeats.
 ## Importing tasks
 
 Settings > Import tasks, or open `/?import=microsoft-to-do` (the website links
-here). `POST /api/import` accepts same-origin JSON up to 4 MB and writes only
-into the signed-in user's own lists.
+here). Preview each list’s task, step, completion, due date, repeat, and skip
+counts before confirming. OpenTodo shows the same counts after import.
+`POST /api/import` accepts same-origin JSON up to 4 MB and writes only into
+the signed-in user's own lists. Use `preview: true` to get counts without writes.
 
 - **Microsoft To Do file:** the JSON (`--type json`) or generic CSV
   (`--type csv`) output of
   [Microsoft To Do Export](https://github.com/daylamtayari/Microsoft-To-Do-Export).
   A raw Microsoft Graph `{ "value": [...] }` list response also works.
   Lists, tasks, notes, steps, due dates, importance and completed state map
-  directly. Recurrence, reminders, start dates and categories are written into
-  the task notes. Attachments and the Flagged email list are skipped and
-  counted in the summary.
+  directly. JSON also maps completion times and supported daily, weekly,
+  absolute-monthly and absolute-yearly repeats. OpenTodo keeps relative repeats,
+  ranges with an end, reminders, start dates and categories in task notes.
+  Attachments and the Flagged email list are skipped and counted in the receipt.
 - **Pasted text:** one task per line, indented lines are steps, `# Name`
   starts a list, `[x]` or a check mark marks a task done.
 - The source default list goes into the built-in Tasks list; other lists match
-  an owned list by name (case-insensitive) or are created. Due dates are stored
-  at 12:00 UTC on the due day. Imported tasks keep their original creation time.
+  an owned list by name (case-insensitive) or are created. Due dates use noon
+  on the due day, in the repeat’s time zone when present and UTC otherwise.
+  Imported tasks keep their original creation time.
 - A task that already exists in the target list with the same title (and the
   same creation time, when the source has one) is skipped, so running an
   import again is safe.

@@ -4,11 +4,12 @@ import { auth } from "@/lib/auth-server";
 import { ensureTodoProfile } from "@/lib/auth";
 import {
   ImportFormatError,
-  MAX_IMPORT_BYTES,
   parseImportFile,
   parsePlainText,
 } from "@/lib/todo-import";
-import { applyImport } from "@/lib/todo-import-server";
+import { applyImport, previewImport } from "@/lib/todo-import-server";
+import { MAX_IMPORT_BYTES } from "@/lib/todo-validation";
+import { normalizeTodoTimeZone } from "@/lib/todo-day";
 import { BodyTooLargeError, readLimitedText } from "../../../../../shared/read-limited-text";
 
 export const dynamic = "force-dynamic";
@@ -31,19 +32,22 @@ function sameOrigin(request: NextRequest) {
   }
 }
 
-type ImportRequest =
+type ImportRequest = { preview: boolean; timeZone: string } & (
   | { kind: "file"; filename: string; content: string }
-  | { kind: "text"; content: string; listName: string };
+  | { kind: "text"; content: string; listName: string }
+);
 
 function parseBody(value: unknown): ImportRequest | null {
   if (!value || typeof value !== "object") return null;
   const body = value as Record<string, unknown>;
   if (typeof body.content !== "string") return null;
+  if (body.preview !== undefined && typeof body.preview !== "boolean") return null;
+  const options = { preview: body.preview === true, timeZone: normalizeTodoTimeZone(body.timeZone) };
   if (body.kind === "file") {
-    return { kind: "file", filename: typeof body.filename === "string" ? body.filename.slice(0, 255) : "", content: body.content };
+    return { ...options, kind: "file", filename: typeof body.filename === "string" ? body.filename.slice(0, 255) : "", content: body.content };
   }
   if (body.kind === "text") {
-    return { kind: "text", content: body.content, listName: typeof body.listName === "string" ? body.listName : "" };
+    return { ...options, kind: "text", content: body.content, listName: typeof body.listName === "string" ? body.listName : "" };
   }
   return null;
 }
@@ -65,15 +69,19 @@ export async function POST(request: NextRequest) {
   let document;
   try {
     document = body.kind === "file"
-      ? parseImportFile(body.filename, body.content)
+      ? parseImportFile(body.filename, body.content, body.timeZone)
       : parsePlainText(body.content, body.listName);
   } catch (error) {
     if (error instanceof ImportFormatError) return fail(error.message, 422);
     throw error;
   }
 
-  const user = await ensureTodoProfile();
   try {
+    if (body.preview) {
+      const summary = await previewImport(session.user.id, document);
+      return NextResponse.json({ summary }, { headers: responseHeaders });
+    }
+    const user = await ensureTodoProfile();
     const summary = await applyImport(user.id, document);
     revalidatePath("/", "layout");
     return NextResponse.json({ summary }, { headers: responseHeaders });

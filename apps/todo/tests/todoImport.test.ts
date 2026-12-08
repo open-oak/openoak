@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   ImportFormatError,
@@ -75,13 +76,55 @@ describe("Microsoft To Do JSON import", () => {
     expect(rent.createdAt?.toISOString()).toBe("2026-01-10T18:36:12.064Z");
     expect(rent.steps).toEqual([{ title: "Check balance", isCompleted: true }]);
     expect(rent.notes).toContain("Transfer before the 1st");
-    expect(rent.notes).toContain("Repeats: every month on day 1");
+    expect(rent.recurrence).toEqual({ frequency: "monthly", interval: 1, dayOfMonth: 1, timeZone: "UTC" });
+    expect(rent.notes).not.toContain("Repeats:");
     expect(rent.notes).toContain("Reminder: 2026-01-31 09:00 (UTC)");
     expect(rent.notes).toContain("Categories: Home");
 
     expect(old.isCompleted).toBe(true);
     expect(old.notes).toContain("Line one\nLine & two");
     expect(old.notes).toContain("attachments");
+  });
+
+  it.each([
+    [{ type: "daily", interval: 3 }, { frequency: "daily", interval: 3 }],
+    [{ type: "weekly", interval: 2, daysOfWeek: ["friday", "monday"], firstDayOfWeek: "sunday" },
+      { frequency: "weekly", interval: 2, weekdays: [1, 5], weekStartsOn: 0 }],
+    [{ type: "absoluteMonthly", interval: 4, dayOfMonth: 31 },
+      { frequency: "monthly", interval: 4, dayOfMonth: 31 }],
+    [{ type: "absoluteYearly", interval: 2, month: 10, dayOfMonth: 18 },
+      { frequency: "yearly", interval: 2, dayOfMonth: 18 }],
+  ])("maps supported repeat patterns (%o)", (pattern, expected) => {
+    const task = { title: "Test", dueDateTime: { dateTime: "2026-10-18T00:00:00" }, recurrence: { pattern } };
+    const [result] = parseImportFile("graph.json", JSON.stringify([{ displayName: "Tasks", tasks: [task] }]),
+      "Europe/Amsterdam").lists[0].tasks;
+    expect(result.recurrence).toEqual({ ...expected, timeZone: "Europe/Amsterdam" });
+    expect(result.dueDate?.toISOString()).toBe("2026-10-18T10:00:00.000Z");
+    expect(result.repeatKeptAsNote).toBe(false);
+  });
+
+  it.each([
+    [{ pattern: { type: "relativeMonthly", interval: 2, daysOfWeek: ["tuesday"], index: "last" } }, "every 2 months on the last Tuesday"],
+    [{ pattern: { type: "daily", interval: 1 }, range: { type: "numbered", numberOfOccurrences: 5 } }, "every day for 5 occurrences"],
+    [{ pattern: { type: "daily", interval: 1 }, range: { type: "endDate", endDate: "2027-01-22" } }, "every day until 2027-01-22"],
+  ])("keeps an unsupported repeat as note text (%o)", (recurrence, note) => {
+    const task = { title: "Test", recurrence };
+    const [result] = parseImportFile("graph.json", JSON.stringify([{ displayName: "Tasks", tasks: [task] }])).lists[0].tasks;
+    expect(result.recurrence).toBeUndefined();
+    expect(result.repeatKeptAsNote).toBe(true);
+    expect(result.notes).toContain(note);
+  });
+
+  it.each([
+    [{ dateTime: "2026-10-18T13:15:12.1234567", timeZone: "W. Europe Standard Time" }, "2026-10-18T11:15:12.123Z"],
+    [{ dateTime: "2026-10-18T13:15:12", timeZone: "America/New_York" }, "2026-10-18T17:15:12.000Z"],
+    [{ dateTime: "2026-10-18T13:15:12-05:00" }, "2026-10-18T18:15:12.000Z"],
+    ["2026-10-18T13:15:12Z", "2026-10-18T13:15:12.000Z"],
+  ])("keeps a Graph completion time (%o)", (completedDateTime, expected) => {
+    const task = { title: "Finished", status: "completed", completedDateTime };
+    const [result] = parseImportFile("graph.json", JSON.stringify([{ displayName: "Tasks", tasks: [task] }])).lists[0].tasks;
+    expect(result.isCompleted).toBe(true);
+    expect(result.completedAt?.toISOString()).toBe(expected);
   });
 
   it("accepts a raw Graph response with a value array", () => {
@@ -97,15 +140,7 @@ describe("Microsoft To Do JSON import", () => {
 });
 
 describe("Microsoft To Do Export CSV import", () => {
-  const csv = [
-    "Type,ID,Title,Status,Note,Due Date",
-    "list,l1,Tasks,,,",
-    "task,t1,\"Buy milk, eggs\",notStarted,\"Note with \"\"quotes\"\"\nand a new line\",2026-01-12 00:00:00 +0000 UTC",
-    "step,s1,Eggs,true,,",
-    "list,l2,Work,,,",
-    "task,t2,Report,completed,,",
-    "",
-  ].join("\n");
+  const csv = readFileSync(new URL("./fixtures/microsoft-todo-export.csv", import.meta.url), "utf8");
 
   it("parses lists, tasks and steps", () => {
     const document = parseImportFile("mstodo_export.csv", csv);
@@ -115,7 +150,10 @@ describe("Microsoft To Do Export CSV import", () => {
     expect(task.notes).toBe("Note with \"quotes\"\nand a new line");
     expect(task.dueDate?.toISOString()).toBe("2026-01-12T12:00:00.000Z");
     expect(task.steps).toEqual([{ title: "Eggs", isCompleted: true }]);
-    expect(document.lists[1].tasks[0].isCompleted).toBe(true);
+    const finished = document.lists[1].tasks[0];
+    expect(finished.isCompleted).toBe(true);
+    expect(finished.completedAt).toBeUndefined();
+    expect(finished.recurrence).toBeUndefined();
   });
 
   it("parses quoted CSV fields", () => {

@@ -26,7 +26,7 @@ vi.doMock("@/lib/prisma", () => {
   };
 });
 
-const { applyImport } = await import("@/lib/todo-import-server");
+const { applyImport, previewImport } = await import("@/lib/todo-import-server");
 
 const created = new Date("2026-01-10T18:36:12.000Z");
 
@@ -78,7 +78,7 @@ describe("applyImport", () => {
     expect(mocks.lock).toHaveBeenCalledExactlyOnceWith(expect.any(Array), "user-1");
     expect(mocks.lock).toHaveBeenCalledBefore(mocks.listFindMany);
     expect(mocks.listFindMany.mock.calls[0][0].where).toEqual({ ownerId: "user-1" });
-    expect(summary).toEqual({
+    expect(summary).toMatchObject({
       listsCreated: 1,
       listsUpdated: 2,
       tasksImported: 3,
@@ -102,6 +102,23 @@ describe("applyImport", () => {
     // A new list is created after the existing ones; an empty source list creates nothing.
     expect(mocks.listCreate).toHaveBeenCalledTimes(1);
     expect(mocks.listCreate.mock.calls[0][0].data).toEqual({ name: "Brand new", ownerId: "user-1", kind: "CUSTOM", sortOrder: 4 });
+  });
+
+  it("previews the same per-list counts without a write or an import lock", async () => {
+    const value = document();
+    value.lists.push({ name: "BRAND NEW", isDefault: false, tasks: [value.lists[2].tasks[0]] });
+    const preview = await previewImport("user-1", value);
+    expect(preview.lists).toMatchObject([
+      { name: "Tasks", tasks: 1, steps: 1, duplicatesSkipped: 1 },
+      { name: "groceries", tasks: 1, completed: 1 },
+      { name: "Brand new", tasks: 1 },
+      { name: "Empty source list", tasks: 0 },
+      { name: "BRAND NEW", tasks: 0, duplicatesSkipped: 1 },
+    ]);
+    for (const write of [mocks.lock, mocks.listCreate, mocks.taskCreateMany, mocks.subtaskCreateMany, mocks.listUpdate]) {
+      expect(write).not.toHaveBeenCalled();
+    }
+    expect(await applyImport("user-1", value)).toEqual(preview);
   });
 
   it("does not import a task twice when the source repeats it", async () => {

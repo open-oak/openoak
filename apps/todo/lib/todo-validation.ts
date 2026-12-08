@@ -1,3 +1,6 @@
+// Keep the request under the hosted function body limit.
+export const MAX_IMPORT_BYTES = 4 * 1024 * 1024;
+
 export const MAX_TASK_TITLE_LENGTH = 255;
 export const MAX_LIST_NAME_LENGTH = 255;
 export const MAX_SUBTASK_TITLE_LENGTH = 500;

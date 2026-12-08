@@ -1,17 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { MAX_IMPORT_BYTES } from "@/lib/todo-import";
+import { MAX_IMPORT_BYTES } from "@/lib/todo-validation";
 
 const mocks = {
   getSession: vi.fn(),
   ensureTodoProfile: vi.fn(),
   applyImport: vi.fn(),
+  previewImport: vi.fn(),
 };
 
 vi.doMock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.doMock("@/lib/auth-server", () => ({ auth: { api: { getSession: mocks.getSession } } }));
 vi.doMock("@/lib/auth", () => ({ ensureTodoProfile: mocks.ensureTodoProfile }));
-vi.doMock("@/lib/todo-import-server", () => ({ applyImport: mocks.applyImport }));
+vi.doMock("@/lib/todo-import-server", () => ({ applyImport: mocks.applyImport, previewImport: mocks.previewImport }));
 
 const route = await import("@/app/api/import/route");
 
@@ -38,6 +39,15 @@ describe("POST /api/import", () => {
     const [userId, document] = mocks.applyImport.mock.calls[0];
     expect(userId).toBe("user-1");
     expect(document.lists[0]).toMatchObject({ name: "Inbox", tasks: [expect.objectContaining({ title: "Buy milk" })] });
+  });
+
+  it("previews the signed-in user's data without initializing their profile or importing", async () => {
+    mocks.previewImport.mockResolvedValue({ tasksImported: 1 });
+    const response = await route.POST(request({ kind: "text", content: "Try a preview", preview: true }));
+    expect(await response.json()).toEqual({ summary: { tasksImported: 1 } });
+    expect(mocks.previewImport).toHaveBeenCalledWith("user-1", expect.objectContaining({ source: "text" }));
+    expect(mocks.ensureTodoProfile).not.toHaveBeenCalled();
+    expect(mocks.applyImport).not.toHaveBeenCalled();
   });
 
   it("rejects cross-site requests before reading the session", async () => {

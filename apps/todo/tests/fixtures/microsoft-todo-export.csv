@@ -1,0 +1,7 @@
+Type,ID,Title,Status,Note,Due Date
+list,l1,Tasks,,,
+task,t1,"Buy milk, eggs",notStarted,"Note with ""quotes""
+and a new line",2026-01-12 00:00:00 +0000 UTC
+step,s1,Eggs,true,,
+list,l2,Work,,,
+task,t2,Report,completed,,

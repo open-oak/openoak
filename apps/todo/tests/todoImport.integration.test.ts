@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { parseImportFile, parsePlainText } from "@/lib/todo-import";
 
@@ -7,6 +8,7 @@ const integration = describe.runIf(Boolean(process.env.TODO_INTEGRATION_DATABASE
 
 let prisma: (typeof import("@/lib/prisma"))["prisma"];
 let applyImport: (typeof import("@/lib/todo-import-server"))["applyImport"];
+let previewImport: (typeof import("@/lib/todo-import-server"))["previewImport"];
 
 const exportFile = JSON.stringify([
   {
@@ -34,7 +36,7 @@ const exportFile = JSON.stringify([
 integration("Todo import against migrated Postgres", () => {
   beforeAll(async () => {
     ({ prisma } = await import("@/lib/prisma"));
-    ({ applyImport } = await import("@/lib/todo-import-server"));
+    ({ applyImport, previewImport } = await import("@/lib/todo-import-server"));
   });
 
   beforeEach(async () => {
@@ -69,6 +71,53 @@ integration("Todo import against migrated Postgres", () => {
     const second = await applyImport("owner", parseImportFile("mstodo_export.json", exportFile));
     expect(second).toMatchObject({ listsCreated: 0, tasksImported: 0, tasksSkipped: 2, stepsImported: 0 });
     expect(await prisma.task.count({ where: { createdById: "owner" } })).toBe(2);
+  });
+
+  it("previews and imports Graph recurrence, timestamps, and skips with matching counts", async () => {
+    const raw = await readFile(new URL("./fixtures/microsoft-todo-repeats.json", import.meta.url), "utf8");
+    const document = parseImportFile("tasks.json", raw);
+    const preview = await previewImport("owner", document);
+    expect(preview.lists).toMatchObject([
+      {
+        name: "From Microsoft To Do", tasks: 2, steps: 1, completed: 1, withDueDate: 1,
+        repeatsMapped: 1, repeatsKeptAsNote: 1, remindersKeptAsNote: 1, attachmentsSkipped: 1, duplicatesSkipped: 0,
+      },
+      { name: "Flagged email", tasks: 0, flaggedEmail: true, flaggedEmailTasksSkipped: 1 },
+    ]);
+    expect(await prisma.task.count()).toBe(0);
+    expect(await prisma.list.count({ where: { ownerId: "owner" } })).toBe(1);
+    expect(await applyImport("owner", document)).toEqual(preview);
+
+    const closed = await prisma.task.findFirstOrThrow({ where: { title: "Old report" } });
+    expect(closed).toMatchObject({ isCompleted: true, completedAt: new Date("2026-02-20T19:30:01.120Z"), recurrence: null });
+    expect(closed.notes).toContain("on the last Friday");
+    const weekly = await prisma.task.findFirstOrThrow({ where: { title: "Weekly cleanup" } });
+    expect(weekly.recurrence).toMatchObject({ frequency: "weekly", interval: 2, weekdays: [1, 5], weekStartsOn: 1 });
+    expect(weekly.dueDate).toEqual(new Date("2026-03-06T11:00:00.000Z"));
+    expect(weekly.notes).toContain("Reminder:");
+
+    const retry = await previewImport("owner", document);
+    expect(retry.lists[0]).toMatchObject({ tasks: 0, duplicatesSkipped: 2, repeatsMapped: 0 });
+    expect(await applyImport("owner", document)).toEqual(retry);
+    expect(await prisma.task.count()).toBe(2);
+
+    const { todoUpdateTask } = await import("@/lib/mcp");
+    await todoUpdateTask("owner", { id: weekly.id, expectedUpdatedAt: weekly.updatedAt.toISOString(), isCompleted: true });
+    const next = await prisma.task.findFirstOrThrow({ where: { title: weekly.title, isCompleted: false } });
+    expect(next.dueDate).toEqual(new Date("2026-03-16T11:00:00.000Z"));
+  });
+
+  it("previews and confirms generic CSV without creating repeats", async () => {
+    const raw = await readFile(new URL("./fixtures/microsoft-todo-export.csv", import.meta.url), "utf8");
+    const document = parseImportFile("tasks.csv", raw);
+    const preview = await previewImport("owner", document);
+    expect(preview.lists).toMatchObject([
+      { name: "Tasks", tasks: 1, steps: 1, withDueDate: 1, completed: 0, repeatsMapped: 0 },
+      { name: "Work", tasks: 1, steps: 0, withDueDate: 0, completed: 1, repeatsMapped: 0 },
+    ]);
+    expect(await prisma.task.count()).toBe(0);
+    expect(await applyImport("owner", document)).toEqual(preview);
+    expect(await prisma.task.count({ where: { listId: "default" } })).toBe(1);
   });
 
   it("appends pasted tasks after existing ones", async () => {
