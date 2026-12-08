@@ -22,5 +22,6 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  // The backup route checks its own session and streams the body with its own limit.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/import/backup$).*)"],
 };

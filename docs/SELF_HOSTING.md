@@ -301,6 +301,9 @@ have no automatic purge schedule. Account deletion includes them.
 
 Outline's JSON export includes settings, folders, active and deleted notes,
 their stored bodies, and a Markdown representation. Keep exports private.
-Outline currently provides export only. For shared account deletion, follow
+Use **Settings**, then **Restore from backup** to preview and restore an
+OpenOutline version 1 JSON export. The restore endpoint accepts files up to
+32 MiB. A reverse proxy or hosting service may enforce a smaller request limit.
+For shared account deletion, follow
 [Privacy operations](PRIVACY_OPERATIONS.md) and install the validated account
 foreign keys before enabling the form.
