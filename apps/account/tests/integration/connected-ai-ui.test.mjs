@@ -60,9 +60,16 @@ try {
         await page.getByRole('tabpanel').getByRole('link', { name: 'Sign in', exact: true }).click();
         await page.getByLabel('Email', { exact: true }).fill(email);
         await page.getByLabel('Password', { exact: true }).fill('test-password-only');
+        let completionRequests = 0;
+        const countCompletionRequest = request => {
+            if (new URL(request.url()).pathname === '/auth/complete') completionRequests++;
+        };
+        page.on('request', countCompletionRequest);
         await page.getByRole('button', { name: 'Sign in', exact: true }).click();
         await page.waitForURL(origin + '/connected-ai?tab=services');
         await page.getByRole('heading', { name: 'No AI apps connected yet' }).waitFor();
+        page.off('request', countCompletionRequest);
+        assert.equal(completionRequests, 1, 'Sign-in should request account completion once');
         await page.getByRole('tab', { name: 'Connected services', exact: true }).press('ArrowLeft');
         await page.getByRole('heading', { name: 'One address for your OpenOak apps' }).waitFor();
         await page.getByRole('tab', { name: 'Connected services', exact: true }).click();
@@ -108,7 +115,9 @@ try {
         assert.equal((await db.pool.query('SELECT count(*)::int n FROM "OauthRevocation" WHERE "userId"=$1', [userId])).rows[0].n, 1);
         assert.deepEqual(errors, []);
         await page.goto(origin + '/apps');
-        assert.equal(await page.getByRole('link', { name: 'AI connections', exact: true }).count(), 1);
+        const aiConnections = page.getByRole('link', { name: 'AI connections', exact: true });
+        await aiConnections.waitFor();
+        assert.equal(await aiConnections.count(), 1);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         console.log(device + ': public setup, clipboard success/failure, keyboard tabs, sign-in continuation, earliest consent timestamp, missing-date fallback, single AI entry, empty state, readable access, combined consents, accessibility, scoped disconnect PASS');
         await context.close();
