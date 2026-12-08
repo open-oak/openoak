@@ -197,7 +197,7 @@ export function ImportPanel() {
           <button type="button" className={button} disabled={busy} onClick={() => {
             setPending(null);
             setError("");
-          }}>Back</button>
+          }}>Edit import</button>
         )}
         <button type="button" className={cn(button, "bg-foreground text-background hover:bg-foreground/90")} disabled={busy} onClick={() => void runImport()}>
           {pending ? (busy ? "Importing…" : "Confirm import") : (busy ? "Preparing preview…" : "Preview import")}
