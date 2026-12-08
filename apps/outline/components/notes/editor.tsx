@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore, type Ref } from "react";
 import type { Editor as TiptapEditor } from "@tiptap/core";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import Placeholder from "@tiptap/extension-placeholder";
@@ -401,7 +401,11 @@ function FormattingToolbar({ className, editor }: { className?: string; editor: 
   );
 }
 
+// Local dates can differ from the server's dates during hydration.
+const subscribeToHydration = () => () => {};
+
 export function EditorFooter({ note, onDeleteRequest }: { note: NoteItem; onDeleteRequest: (note: NoteItem) => void }) {
+  const hydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   const body = note.body ?? "";
   const plainText = statisticTextFromNoteBody(body);
   const words = wordCount(body);
@@ -416,8 +420,8 @@ export function EditorFooter({ note, onDeleteRequest }: { note: NoteItem; onDele
             <p className="text-center text-xs text-muted-foreground">80,000 character limit</p>
           )}
         </div>
-        <Stat label="Created" value={formatDate(note.createdAt)} />
-        <Stat label="Updated" value={formatDate(note.updatedAt)} />
+        <Stat label="Created" value={hydrated ? formatDate(note.createdAt) : ""} />
+        <Stat label="Updated" value={hydrated ? formatDate(note.updatedAt) : ""} />
         <button
           className="col-span-2 flex h-11 w-full items-center justify-center gap-2 justify-self-end rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:col-span-1 sm:size-11 md:size-8 md:rounded-md"
           type="button"
