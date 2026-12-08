@@ -14,6 +14,7 @@ import type { FolderItem, NoteItem } from "@/lib/types";
 
 export interface NoteMenuActions {
   onCopy?: () => void;
+  onFoldAll?: (collapse: boolean) => void;
   onDelete?: (note: NoteItem) => void;
 }
 
@@ -22,6 +23,7 @@ const shortcuts = [
   ["Bulleted, numbered, checklist", "Ctrl/Cmd+Shift+8, 7, or 9"],
   ["Indent or outdent a list item", "Tab or Shift+Tab"],
   ["Add or edit a link", "Ctrl/Cmd+K"],
+  ["Toggle section at caret", "Ctrl/Cmd+."],
   ["Undo or redo", "Ctrl/Cmd+Z or Ctrl/Cmd+Shift+Z"],
   ["New note", "Ctrl/Cmd+Alt+N"],
   ["Search notes", "Ctrl/Cmd+Alt+F"],
@@ -34,6 +36,7 @@ export function HeaderActionsMenu({
   onMoveToFolder,
   onDownload,
   onCopy,
+  onFoldAll,
   onDelete,
   triggerClassName,
 }: NoteMenuActions & {
@@ -70,6 +73,10 @@ export function HeaderActionsMenu({
   const [info, setInfo] = useState<"Details" | "Keyboard shortcuts" | null>(null);
   const items = [
     ...(note && onCopy ? [{ label: "Copy note", run: onCopy }] : []),
+    ...(note && onFoldAll ? [
+      { label: "Collapse all", run: () => onFoldAll(true) },
+      { label: "Expand all", run: () => onFoldAll(false) },
+    ] : []),
     ...(note ? [{ label: "Details", run: () => setInfo("Details") }] : []),
     { label: "Keyboard shortcuts", run: () => setInfo("Keyboard shortcuts") },
     ...(note && onDelete ? [{ label: "Delete note", run: () => onDelete(note) }] : []),

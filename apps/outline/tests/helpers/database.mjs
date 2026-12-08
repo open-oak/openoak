@@ -5,11 +5,12 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { postgresConnectionConfig } from "../../lib/postgres-connection.ts";
 
-export async function createOutlineTestDatabase() {
+export async function createOutlineTestDatabase(prefix = "outline_test") {
   if (!process.env.OUTLINE_TEST_DATABASE_URL) throw new Error("Set OUTLINE_TEST_DATABASE_URL to a disposable PostgreSQL database");
   const url = new URL(process.env.OUTLINE_TEST_DATABASE_URL);
   url.searchParams.delete("schema");
-  const schema = `outline_test_${randomUUID().replaceAll("-", "")}`;
+  if (!/^[a-z][a-z0-9_]{0,29}$/.test(prefix)) throw new Error("Invalid test schema prefix");
+  const schema = `${prefix}_${randomUUID().replaceAll("-", "")}`;
   const admin = new pg.Pool(postgresConnectionConfig(url.toString()));
   const pool = new pg.Pool({ ...postgresConnectionConfig(url.toString()), options: `-c search_path=${schema}` });
   let created = false;

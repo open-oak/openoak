@@ -21,6 +21,7 @@ import {
   Undo2,
   type LucideIcon,
 } from "lucide-react";
+import { HeadingFolds, revealHeadingSelection, searchHeadingFolds, setAllHeadingFolds } from "@/lib/heading-folds";
 import { cn } from "@/lib/utils";
 import {
   displayTitle,
@@ -41,6 +42,8 @@ export type NoteDownload = (format: "md" | "opml") => void;
 export function Editor({
   downloadRef,
   copyRef,
+  foldRef,
+  searchQuery,
   note,
   loading,
   saveState,
@@ -60,6 +63,8 @@ export function Editor({
 }: {
   downloadRef: Ref<NoteDownload>;
   copyRef: Ref<() => void>;
+  foldRef: Ref<(collapse: boolean) => void>;
+  searchQuery: string;
   note: NoteItem | null;
   loading: boolean;
   saveState: SaveState;
@@ -113,6 +118,7 @@ export function Editor({
       extensions: [
         ...createNoteEditorExtensions(),
         LinkShortcut,
+        HeadingFolds.configure({ noteId }),
         Placeholder.configure({ placeholder: "Start outlining..." }),
       ],
       content: editorContent.content,
@@ -130,7 +136,7 @@ export function Editor({
         bodyUpdateTimerRef.current = window.setTimeout(() => commitPendingBody(editor), 120);
       },
       onBlur: ({ editor }) => {
-        commitPendingBody(editor);
+        if (pendingBodyEditorRef.current === editor) commitPendingBody(editor);
         const currentNote = activeNoteRef.current;
         if (currentNote) onFlushRef.current(currentNote.id);
       },
@@ -186,6 +192,15 @@ export function Editor({
       if (secondFrame !== null) window.cancelAnimationFrame(secondFrame);
     };
   }, [richEditor]);
+
+  const foldAll = useCallback((collapse: boolean) => {
+    if (!loading && richEditor && !richEditor.isDestroyed) setAllHeadingFolds(richEditor, collapse);
+  }, [loading, richEditor]);
+  useImperativeHandle(foldRef, () => foldAll, [foldAll]);
+
+  useEffect(() => {
+    if (richEditor && !richEditor.isDestroyed) searchHeadingFolds(richEditor, searchQuery);
+  }, [richEditor, searchQuery]);
 
   const downloadNote = useCallback<NoteDownload>((format) => {
     if (loading || !note || !richEditor || richEditor.isDestroyed) return;
@@ -273,7 +288,7 @@ export function Editor({
             />
           </div>
           {desktopActionsInside && (
-            <DesktopNoteActions saveState={saveState} note={note} folders={folders} onOpenAppearance={onOpenAppearance} onMoveToFolder={onMoveToFolder} onDownload={downloadNote} onCopy={copyNote} onDelete={onDeleteRequest} />
+            <DesktopNoteActions saveState={saveState} note={note} folders={folders} onOpenAppearance={onOpenAppearance} onMoveToFolder={onMoveToFolder} onDownload={downloadNote} onCopy={copyNote} onFoldAll={loading ? undefined : foldAll} onDelete={onDeleteRequest} />
           )}
         </div>
         <FormattingToolbar className="notes-editor-column mt-3 pb-4" editor={richEditor} />
@@ -339,6 +354,7 @@ interface ToolbarAction {
 }
 
 function setLink(editor: TiptapEditor) {
+  revealHeadingSelection(editor);
   const previous = editor.getAttributes("link").href as string | undefined;
   const href = window.prompt("Link URL", previous || "https://");
   if (href === null) return;
