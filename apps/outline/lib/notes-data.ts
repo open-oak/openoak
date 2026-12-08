@@ -24,13 +24,13 @@ import type {
 import { loginUrl, usesSharedAuth } from "@/lib/auth-mode";
 import { excerptFromNoteBody } from "@/lib/notes-view";
 import { qualifiedPostgresTable } from "@/lib/postgres-connection";
+import { toWallpaperChoice } from "./appearance-options";
+import { THEMES } from "../../../shared/appearance/catalogue";
 
-const ACCENTS = ["default", "green", "blue", "purple", "coral", "gold"] as const;
 const COLOR_MODES = ["auto", "light", "dark"] as const;
-const WALLPAPERS = ["none", "wp1", "wp2", "wp3", "wp4", "wp5", "wp6", "wp7", "wp8", "wp9", "wp10"] as const;
 
 export function isAccentColor(value: unknown): value is AccentColor {
-  return typeof value === "string" && ACCENTS.includes(value as AccentColor);
+  return THEMES.some(({ id }) => id === value);
 }
 
 export function isColorMode(value: unknown): value is ColorMode {
@@ -38,7 +38,7 @@ export function isColorMode(value: unknown): value is ColorMode {
 }
 
 export function isWallpaperId(value: unknown): value is WallpaperId {
-  return typeof value === "string" && WALLPAPERS.includes(value as WallpaperId);
+  return value === "none" || (typeof value === "string" && toWallpaperChoice(value) !== "none");
 }
 
 function serializeNote(note: {

@@ -1,6 +1,8 @@
-export type ColorMode = "auto" | "light" | "dark";
-export type AccentColor = "default" | "green" | "blue" | "purple" | "coral" | "gold";
-export type WallpaperId = "none" | "wp1" | "wp2" | "wp3" | "wp4" | "wp5" | "wp6" | "wp7" | "wp8" | "wp9" | "wp10";
+import type { ColorMode, ThemeId, WallpaperImageId } from "../../../shared/appearance/catalogue";
+export type { ColorMode };
+
+export type AccentColor = ThemeId;
+export type WallpaperId = "none" | `wp${WallpaperImageId}`;
 
 export interface FolderItem {
   id: string;

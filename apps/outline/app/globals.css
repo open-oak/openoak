@@ -260,20 +260,8 @@ button {
   }
 }
 
-@keyframes wallpaper-in {
-  from {
-    opacity: 0;
-  }
-}
-
 .animate-surface-in {
   animation: surface-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.animate-wallpaper-in {
-  animation-name: wallpaper-in;
-  animation-timing-function: ease;
-  animation-fill-mode: both;
 }
 
 .notes-root {
