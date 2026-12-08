@@ -3,7 +3,7 @@
 import { buildVersion } from "../../../shared/build-version";
 
 import { Download, Keyboard, LogOut, Upload } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { SheetHandle } from "@/components/sheet-menu";
@@ -13,7 +13,7 @@ import { useSession, signOut } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 import ActionRow from "@/components/action-row";
 import { RecoveryPanel } from "../../../shared/recovery-panel";
-import { loadDeletedTasks, restoreDeletedTask, purgeDeletedTask } from "@/app/actions";
+import { loadDeletedTasks, restoreDeletedTask, purgeDeletedTask, setSmartListVisibility } from "@/app/actions";
 import { useRouter } from "next/navigation";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { ImportPanel } from "@/components/import-panel";
@@ -205,6 +205,21 @@ function MainPanel({ isMobile, onShowLicenses, onShowTrash, onShowImport, onClos
     }
   };
 
+  const userSettings = useAppStore((state) => state.userSettings);
+  const router = useRouter();
+  const [savingSmartList, startSmartListUpdate] = useTransition();
+  const updateSmartList = (list: "all" | "completed", visible: boolean) => {
+    startSmartListUpdate(async () => {
+      try {
+        const result = await setSmartListVisibility(list, visible);
+        if (result?.error) { toast.error(result.error); return; }
+        router.refresh();
+      } catch {
+        toast.error("Couldn’t update smart list settings.");
+      }
+    });
+  };
+
   return (
     <div className="overflow-y-auto p-5 flex-1 min-h-0">
       <SettingsSection title="Tasks">
@@ -214,6 +229,19 @@ function MainPanel({ isMobile, onShowLicenses, onShowTrash, onShowImport, onClos
           checked={soundEnabled}
           onChange={setSoundEnabled}
         />
+      </SettingsSection>
+
+      <SettingsSection title="Smart lists">
+        <fieldset disabled={savingSmartList || !userSettings}>
+          <label className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-accent/40">
+            Show All
+            <input type="checkbox" checked={userSettings?.showAllTasks ?? false} onChange={(event) => updateSmartList("all", event.target.checked)} />
+          </label>
+          <label className="flex cursor-pointer items-center justify-between gap-3 border-t border-border/40 px-4 py-3 text-sm hover:bg-accent/40">
+            Show Completed
+            <input type="checkbox" checked={userSettings?.showCompletedTasks ?? false} onChange={(event) => updateSmartList("completed", event.target.checked)} />
+          </label>
+        </fieldset>
       </SettingsSection>
 
       <SettingsSection title="Data">

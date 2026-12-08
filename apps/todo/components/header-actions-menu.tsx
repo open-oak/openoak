@@ -46,12 +46,16 @@ type SheetView = "main" | "sort";
 
 export default function HeaderActionsMenu({
   listId,
+  allowSort = true,
+  allowAppearance = true,
   showDelete = false,
   triggerClassName,
   currentBg,
   currentTheme,
   smartListType,
 }: {
+  allowSort?: boolean;
+  allowAppearance?: boolean;
   currentBg?: string | null;
   currentTheme?: string | null;
   listId?: string;
@@ -181,7 +185,7 @@ export default function HeaderActionsMenu({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
             <DropdownMenuLabel>View</DropdownMenuLabel>
-            <DropdownMenuSub>
+            {allowSort && <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <ArrowUpDown className="w-4 h-4" />
                 Sort
@@ -207,17 +211,19 @@ export default function HeaderActionsMenu({
                   </>
                 )}
               </DropdownMenuSubContent>
-            </DropdownMenuSub>
+            </DropdownMenuSub>}
             <DropdownMenuItem onClick={() => window.dispatchEvent(new Event("open-multi-select-mode"))}>
               <CheckSquare className="w-4 h-4" />
               Multi-select
             </DropdownMenuItem>
+            {allowAppearance && <>
             <DropdownMenuSeparator />
             <DropdownMenuLabel>Appearance</DropdownMenuLabel>
             <DropdownMenuItem onClick={openAppearancePicker}>
               <Paintbrush className="w-4 h-4" />
               Theme & background
             </DropdownMenuItem>
+            </>}
             {canShare && listId && (
               <>
                 <DropdownMenuSeparator />
@@ -258,18 +264,19 @@ export default function HeaderActionsMenu({
             <SheetMenuScrollArea>
               {sheetView === "main" && (
                 <>
-                  <SheetMenuItem
+                  {allowSort && <SheetMenuItem
                     icon={<ArrowUpDown className="w-5 h-5" />}
                     label="Sort"
                     sublabel={sortOptions.find(s => s.value === currentSort)?.label}
                     chevron
                     onClick={() => setSheetView("sort")}
-                  />
+                  />}
                   <SheetMenuItem
                     icon={<CheckSquare className="w-5 h-5" />}
                     label="Multi-select"
                     onClick={() => { setSheetOpen(false); window.dispatchEvent(new Event("open-multi-select-mode")); }}
                   />
+                  {allowAppearance && <>
                   <SheetDivider />
                   <SheetSectionLabel>Appearance</SheetSectionLabel>
                   <SheetMenuItem
@@ -277,6 +284,7 @@ export default function HeaderActionsMenu({
                     label="Theme"
                     onClick={() => { setSheetOpen(false); openAppearancePicker(); }}
                   />
+                  </>}
                   {canShare && listId && (
                     <>
                       <SheetDivider />

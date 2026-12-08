@@ -3,11 +3,14 @@ import { prisma } from "@/lib/prisma";
 import { createTodoExport } from "@/lib/todo-export";
 import { projectPersonalTaskFlags } from "@/lib/todo-access";
 
+import { getMyDayDates } from "@/lib/todo-day";
+
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   const user = await ensureTodoProfile();
   const { id: userId, ...settings } = user;
+  const { today } = getMyDayDates(user.timeZone);
   const [ownedLists, sharedPersonalStates] = await Promise.all([
     prisma.list.findMany({
       where: { ownerId: userId },
@@ -31,14 +34,14 @@ export async function GET() {
           recurrence: true,
           isCompleted: true,
           isImportant: true,
-          isMyDay: true,
+          myDayDate: true,
           createdById: true,
           sortOrder: true,
           createdAt: true,
           updatedAt: true,
           personalStates: {
             where: { userId },
-            select: { isImportant: true, isMyDay: true },
+            select: { isImportant: true, myDayDate: true },
             take: 1,
           },
           subtasks: {
@@ -71,7 +74,7 @@ export async function GET() {
       select: {
         taskId: true,
         isImportant: true,
-        isMyDay: true,
+        myDayDate: true,
         updatedAt: true,
         task: { select: { listId: true } },
       },
@@ -79,7 +82,7 @@ export async function GET() {
   ]);
   const lists = ownedLists.map((list) => ({
     ...list,
-    tasks: list.tasks.map((task) => projectPersonalTaskFlags(task, userId)),
+    tasks: list.tasks.map((task) => projectPersonalTaskFlags(task, userId, today)),
   }));
 
   const exportedAt = new Date();
@@ -89,6 +92,8 @@ export async function GET() {
     sharedPersonalStates: sharedPersonalStates.map(({ task, ...state }) => ({
       ...state,
       listId: task.listId,
+      myDayDate: state.myDayDate?.toISOString().slice(0, 10) ?? null,
+      isMyDay: state.myDayDate?.getTime() === today.getTime(),
     })),
   }, exportedAt);
   const filename = `opentodo-export-${exportedAt.toISOString().slice(0, 10)}.json`;

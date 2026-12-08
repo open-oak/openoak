@@ -66,9 +66,11 @@ export function taskViewCacheKey(
   scope: TaskPageScope,
   sort: SortOption,
   direction: SortDirection,
+  calendarKey = "",
 ): string {
   const scopeKey = scope.kind === "list" ? `list:${scope.listId}` : scope.kind;
-  return `${scopeKey}:${sort}:${direction}`;
+  const key = `${scopeKey}:${sort}:${direction}`;
+  return calendarKey ? `${key}:${calendarKey}` : key;
 }
 
 export function readTaskViewCache(key: string): CachedTaskView | null {

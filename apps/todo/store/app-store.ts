@@ -23,6 +23,8 @@ interface AppState {
   counts: SidebarCounts;
   prefetched: boolean;
   refreshVersion: number;
+  calendarKey: string;
+  setCalendarKey: (key: string) => void;
   syncRequest: TodoSyncRequest | null;
   lastSyncPage: { requestKey: string; snapshot: TodoSyncSnapshot; revision: number } | null;
   pendingTaskMutations: Record<string, PendingTaskMutation>;
@@ -106,9 +108,11 @@ export const useAppStore = create<AppState>()(
       lists: [],
       userSettings: null,
       defaultListId: "",
-      counts: { myDay: 0, important: 0, importantAny: 0, planned: 0, plannedAny: 0, all: 0, lists: {} },
+      counts: { myDay: 0, important: 0, importantAny: 0, planned: 0, plannedAny: 0, all: 0, allIncomplete: 0, completed: 0, lists: {} },
       prefetched: false,
       refreshVersion: 0,
+      calendarKey: "",
+      setCalendarKey: (calendarKey) => set({ calendarKey }),
       syncRequest: null,
       lastSyncPage: null,
       pendingTaskMutations: {},

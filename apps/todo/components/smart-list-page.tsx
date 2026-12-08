@@ -1,6 +1,6 @@
 "use client";
 
-import { Sun, Star, Calendar, Home, type LucideIcon, CheckSquare2, Square, X } from "lucide-react";
+import { Sun, Star, Calendar, Home, type LucideIcon, CheckSquare2, Square, X, ListChecks, CircleCheck } from "lucide-react";
 import AddTaskBar from "@/components/add-task-bar";
 import TaskListView from "@/components/task-list-view";
 import HeaderActionsMenu from "@/components/header-actions-menu";
@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import MultiSelectActionsMenu from "@/components/multi-select-actions-menu";
 import { Button } from "@/components/ui/button";
 import PageHeader from "@/components/page-header";
+import MyDaySections from "@/components/my-day-sections";
 import { usePaginatedTasks } from "@/hooks/use-paginated-tasks";
 
 const ICON_MAP: Record<string, LucideIcon> = {
@@ -20,6 +21,8 @@ const ICON_MAP: Record<string, LucideIcon> = {
   star: Star,
   calendar: Calendar,
   home: Home,
+  all: ListChecks,
+  completed: CircleCheck,
 };
 
 export default function SmartListPage({
@@ -37,12 +40,12 @@ export default function SmartListPage({
   showDate = false,
 }: {
   title: string;
-  iconName: "sun" | "star" | "calendar" | "home";
+  iconName: "sun" | "star" | "calendar" | "home" | "all" | "completed";
   tasks: Task[];
   themeValue: string;
   backgroundRaw?: string | null;
   currentTheme?: string | null;
-  smartListType: SmartListType;
+  smartListType: SmartListType | "all" | "completed";
   defaultListId: string;
   addTaskBarProps?: { isMyDay?: boolean; isImportant?: boolean; isPlanned?: boolean };
   emptyTitle: string;
@@ -55,6 +58,7 @@ export default function SmartListPage({
   const hasWallpaperForBg = Boolean(bgImage) && bgImage !== "none";
   const setWallpaper = useAppStore((s) => s.setWallpaper);
   const setCurrentPageTheme = useAppStore((s) => s.setCurrentPageTheme);
+  const appearanceType = smartListType === "all" || smartListType === "completed" ? undefined : smartListType;
   const pagination = usePaginatedTasks({ kind: smartListType });
 
   useLayoutEffect(() => {
@@ -196,7 +200,9 @@ export default function SmartListPage({
                 <HeaderActionsMenu
                   currentBg={backgroundRaw}
                   currentTheme={currentTheme}
-                  smartListType={smartListType}
+                  smartListType={appearanceType}
+                  allowSort={smartListType !== "planned" && smartListType !== "completed"}
+                  allowAppearance={Boolean(appearanceType)}
                   triggerClassName={buttonClass}
                 />
               )
@@ -211,9 +217,12 @@ export default function SmartListPage({
           >
             <div className={cn("px-4 md:px-8 pb-28", contentTopPaddingClass)}>
               <div className="max-w-4xl mx-auto w-full flex flex-col min-h-full">
+                {smartListType === "my-day" && !isMultiSelectMode && <MyDaySections />}
                 <TaskListView
                   tasks={tasks}
                   pagination={pagination}
+                  completedOnly={smartListType === "completed"}
+                  fixedOrder={smartListType === "planned" || smartListType === "all" || smartListType === "completed"}
                   isMultiSelectMode={isMultiSelectMode}
                   selectedIds={selectedIds}
                   onToggleSelect={toggleSelect}
@@ -236,18 +245,18 @@ export default function SmartListPage({
           </div>
         </div>
 
-        <div className="absolute bottom-0 inset-x-0 px-4 md:px-8 pb-6 md:pb-4 pt-2" data-add-task-bar>
+        {smartListType !== "completed" && <div className="absolute bottom-0 inset-x-0 px-4 md:px-8 pb-6 md:pb-4 pt-2" data-add-task-bar>
           <div className="max-w-4xl mx-auto w-full">
             <AddTaskBar listId={defaultListId} {...addTaskBarProps} />
           </div>
-        </div>
+        </div>}
       </div>
 
-      <AppearancePickerWrapper
+      {appearanceType && <AppearancePickerWrapper
         currentTheme={themeValue}
         currentBg={backgroundRaw}
-        smartListType={smartListType}
-      />
+        smartListType={appearanceType}
+      />}
     </div>
   );
 }

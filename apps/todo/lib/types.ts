@@ -1,4 +1,5 @@
 import type { Prisma } from "../generated/prisma/client";
+import type { PlannedGroup } from "./todo-day";
 
 export interface Subtask {
   id: string;
@@ -13,6 +14,8 @@ export interface Task {
   isCompleted: boolean;
   isImportant: boolean;
   isMyDay: boolean;
+  myDayDate?: string | null;
+  completedAt?: Date | null;
   listId: string;
   dueDate: Date | null;
   recurrence?: Prisma.JsonValue;
@@ -45,6 +48,8 @@ export interface ListItem {
 export interface UserSettings {
   id: string;
   themeColor: string | null;
+  showAllTasks: boolean;
+  showCompletedTasks: boolean;
   myDayTheme: string | null;
   importantTheme: string | null;
   plannedTheme: string | null;
@@ -62,6 +67,8 @@ export interface SidebarCounts {
   planned: number;
   plannedAny: number;
   all: number;
+  allIncomplete: number;
+  completed: number;
   lists: Record<string, number>;
 }
 
@@ -73,10 +80,7 @@ export type SortDirection = "asc" | "desc";
 export const TASK_PAGE_SIZE = 100;
 
 export type TaskPageScope =
-  | { kind: "my-day" }
-  | { kind: "important" }
-  | { kind: "planned" }
-  | { kind: "tasks" }
+  | { kind: SmartListType | "all" | "completed" }
   | { kind: "list"; listId: string };
 
 export interface TaskPageRequest {
@@ -92,6 +96,7 @@ export interface TaskPageResult<T> {
   items: T[];
   totalCount: number;
   nextCursor: string | null;
+  plannedCounts?: Record<PlannedGroup, number>;
 }
 
 export interface TaskViewRequest {

@@ -15,6 +15,7 @@ import Logo from "@/components/logo";
 import { MobileViewportSync } from "@/components/mobile-viewport-sync";
 import { Suspense } from "react";
 import { CollaborationSync } from "@/components/collaboration-sync";
+import { TodoCalendarSync } from "@/components/todo-calendar-sync";
 import { TaskViewPrefetcher } from "@/components/task-view-prefetcher";
 
 function InitialAppLoading() {
@@ -36,6 +37,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     <Suspense fallback={<InitialAppLoading />}>
       <DataHydrator>
         <MobileViewportSync />
+        <TodoCalendarSync />
         <BackgroundPrefetcher />
         <TaskViewPrefetcher />
         <CollaborationSync />

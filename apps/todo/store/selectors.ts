@@ -66,9 +66,14 @@ export function usePlannedTasks() {
     () =>
       getVisibleTasks(tasks)
         .filter((t) => t.dueDate !== null)
-        .sort(byStoredOrder),
+        .sort((a, b) => a.dueDate!.getTime() - b.dueDate!.getTime() || a.id.localeCompare(b.id)),
     [tasks]
   );
+}
+
+export function useAggregateTasks(completed: boolean) {
+  const tasks = useAppStore((s) => s.tasks);
+  return useMemo(() => getVisibleTasks(tasks).filter((task) => task.isCompleted === completed), [tasks, completed]);
 }
 
 export function useListTasks(listId: string) {

@@ -70,6 +70,9 @@ model TodoProfile {
   displayName        String?
   email              String?
   themeColor         String?
+  timeZone           String              @default("UTC")
+  showAllTasks       Boolean             @default(false)
+  showCompletedTasks Boolean             @default(false)
   myDayTheme         String?
   importantTheme     String?
   plannedTheme       String?
@@ -139,6 +142,7 @@ model Task {
   completedAt    DateTime?
   isImportant    Boolean             @default(false)
   isMyDay        Boolean             @default(false)
+  myDayDate      DateTime?           @db.Date
   sortOrder      Int                 @default(0)
   listId         String
   createdById    String              @map("userId")
@@ -150,6 +154,9 @@ model Task {
   createdBy      TodoProfile         @relation("CreatedTasks", fields: [createdById], references: [id], onDelete: Cascade)
 
   @@index([createdById, isMyDay, isCompleted])
+  @@index([createdById, myDayDate, isCompleted])
+  @@index([listId, isCompleted, completedAt(sort: Desc)])
+  @@index([listId, isCompleted, dueDate])
   @@index([createdById, isImportant, isCompleted])
   @@index([createdById, dueDate, isCompleted])
   @@index([createdById, listId, isCompleted])
@@ -161,6 +168,7 @@ model TaskPersonalState {
   userId      String
   isImportant Boolean     @default(false)
   isMyDay     Boolean     @default(false)
+  myDayDate   DateTime?   @db.Date
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
   task        Task        @relation(fields: [taskId], references: [id], onDelete: Cascade)
@@ -168,6 +176,7 @@ model TaskPersonalState {
 
   @@id([taskId, userId])
   @@index([userId, isMyDay, taskId])
+  @@index([userId, myDayDate, taskId])
   @@index([userId, isImportant, taskId])
 }
 

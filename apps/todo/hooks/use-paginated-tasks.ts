@@ -25,6 +25,7 @@ const DEFAULT_DIR: Record<SortOption, SortDirection> = {
 
 interface LoadedPage {
   items: Task[];
+  plannedCounts?: TaskPageResult<Task>["plannedCounts"];
   totalCount: number;
   nextCursor: string | null;
   cursor: string | null;
@@ -48,6 +49,7 @@ export interface PaginatedTaskView {
   direction: SortDirection;
   isInitialLoading: boolean;
   error: string | null;
+  plannedCounts?: TaskPageResult<Task>["plannedCounts"];
   active: TaskPageControls;
   completed: TaskPageControls;
 }
@@ -85,6 +87,7 @@ export function usePaginatedTasks(scope: TaskPageScope): PaginatedTaskView {
   const searchParams = useSearchParams();
   const storedSortPreference = useAppStore((state) => state.sortPreferences[pathname]);
   const setSortPreference = useAppStore((state) => state.setSortPreference);
+  const calendarKey = useAppStore((state) => state.calendarKey);
   const refreshVersion = useAppStore((state) => state.refreshVersion);
   const replaceTasks = useAppStore((state) => state.hydrateAllTasks);
   const setSyncRequest = useAppStore((state) => state.setSyncRequest);
@@ -100,10 +103,10 @@ export function usePaginatedTasks(scope: TaskPageScope): PaginatedTaskView {
     sortParam === "custom"
       ? sortParam
       : null;
-  const sort = sortFromParam ?? storedSortPreference?.sort ?? "created";
+  const sort = scope.kind === "planned" ? "due" : scope.kind === "completed" ? "created" : sortFromParam ?? storedSortPreference?.sort ?? "created";
   const directionFromParam: SortDirection | null =
     directionParam === "asc" || directionParam === "desc" ? directionParam : null;
-  const direction =
+  const direction = scope.kind === "planned" ? "asc" : scope.kind === "completed" ? "desc" :
     directionFromParam ??
     (sortFromParam ? DEFAULT_DIR[sort] : (storedSortPreference?.dir ?? DEFAULT_DIR[sort]));
 
@@ -116,7 +119,7 @@ export function usePaginatedTasks(scope: TaskPageScope): PaginatedTaskView {
     () => (scope.kind === "list" ? { kind: "list", listId: scopeListId! } : { kind: scope.kind }),
     [scope.kind, scopeListId],
   );
-  const viewKey = taskViewCacheKey(stableScope, sort, direction);
+  const viewKey = taskViewCacheKey(stableScope, sort, direction, calendarKey);
   const cachedView = useSyncExternalStore(
     subscribeToStaticCache,
     () => readTaskViewCache(viewKey),
@@ -136,16 +139,17 @@ export function usePaginatedTasks(scope: TaskPageScope): PaginatedTaskView {
     active: loadedPage(cachedView.active),
     completed: loadedPage(cachedView.completed),
   } : null, [cachedView]);
-  const visibleActivePage = loadedViewKey !== viewKey && cachedPages ? cachedPages.active : activePage;
-  const visibleCompletedPage = loadedViewKey !== viewKey && cachedPages ? cachedPages.completed : completedPage;
+  const visibleActivePage = loadedViewKey !== viewKey ? cachedPages?.active ?? EMPTY_PAGE : activePage;
+  const visibleCompletedPage = loadedViewKey !== viewKey ? cachedPages?.completed ?? EMPTY_PAGE : completedPage;
   const isInitialLoading = loadedViewKey !== viewKey && cachedPages === null;
   const syncRequest = useMemo<TodoSyncRequest>(() => ({
     scope: stableScope,
     sort,
     direction,
+    calendarKey,
     activeCursor: visibleActivePage.cursor,
     completedCursor: visibleCompletedPage.cursor,
-  }), [stableScope, sort, direction, visibleActivePage.cursor, visibleCompletedPage.cursor]);
+  }), [stableScope, sort, direction, calendarKey, visibleActivePage.cursor, visibleCompletedPage.cursor]);
   const syncKey = todoSyncRequestKey(syncRequest);
 
   useEffect(() => {
@@ -324,6 +328,7 @@ export function usePaginatedTasks(scope: TaskPageScope): PaginatedTaskView {
     direction,
     isInitialLoading,
     error,
+    plannedCounts: syncedPages.active.plannedCounts,
     active: {
       totalCount: syncedPages.active.totalCount,
       itemCount: syncedPages.active.items.length,
