@@ -50,11 +50,12 @@ try {
     "run", "test", "--workspace=@openoak/todo", "--", "--no-file-parallelism",
     "tests/todoSharing.integration.test.ts", "tests/todoReminder.integration.test.ts",
     "tests/todoReminderMigration.integration.test.ts", "tests/todoRestore.integration.test.ts",
+    "tests/todoSync.integration.test.ts",
   ], {
     cwd: new URL("../", import.meta.url), timeout: 90_000,
     env: { ...process.env, TODO_INTEGRATION_DATABASE_URL: todoUrl.toString(), TODO_DATABASE_URL: todoUrl.toString(), TODO_DATABASE_SCHEMA: schemas.todo },
   });
-  console.log("Passed Todo sharing, reminder, migration and archive restore database tests.");
+  console.log("Passed Todo sharing, reminder, migration, archive restore and sync database tests.");
 
   const todo = productClient(TodoClient, "todo"), outline = productClient(OutlineClient, "outline"), account = productClient(AccountClient, "account"), kanban = productClient(KanbanClient, "kanban");
   for (const id of ["owner", "editor", "outsider"]) {

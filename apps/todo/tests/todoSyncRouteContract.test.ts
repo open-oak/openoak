@@ -28,7 +28,7 @@ describe("Todo polling transport contract", () => {
     const startup = client.slice(listenerSetup, cleanup);
     expect(startup).toContain("schedule();");
     expect(startup).not.toContain("void poll();");
-    expect(route).toContain("getTaskView({");
+    expect(route).toContain("loadTodoTaskView(tx");
   });
 
   it("handles unchanged, logged-out, offline, and unmounted requests explicitly", () => {

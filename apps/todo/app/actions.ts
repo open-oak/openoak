@@ -21,18 +21,10 @@ import {
   projectPersonalTaskFlags,
   readableTaskWhere,
 } from "@/lib/todo-access";
-import {
-  buildTaskPageOrderBy,
-  buildTaskPageWhere,
-  decodeTaskCursor,
-  encodeTaskCursor,
-  normalizeTaskPageSize,
-  normalizeTaskSort,
-  emptyTaskPage,
-  plannedDueFilters,
-} from "@/lib/task-pagination";
+import { decodeTaskCursor, encodeTaskCursor, normalizeTaskPageSize } from "@/lib/task-pagination";
+import { loadTaskPage, loadTodoLists, loadTodoSidebar, loadTodoTaskView, taskPersonalState } from "@/lib/todo-view-data";
 import { readMyDaySection, type MyDaySection } from "@/lib/my-day-plans";
-import { getMyDayDates, getTodoDay, normalizeTodoTimeZone, type PlannedGroup } from "@/lib/todo-day";
+import { getMyDayDates, getTodoDay, normalizeTodoTimeZone } from "@/lib/todo-day";
 import { nextRepeatDueDate, parseRepeatRule, type RepeatRule } from "@/lib/todo-recurrence";
 import { carryTaskReminder, parseReminderZone, reminderInstant } from "@/lib/todo-reminder-time";
 import { invalidateTodoReminderCache } from "@/lib/todo-reminder-cache";
@@ -62,16 +54,6 @@ function revalidateAppLayout() {
 
 export async function ensureUser() {
   return ensureTodoProfile();
-}
-
-function taskPersonalState(userId: string) {
-  return {
-    personalStates: {
-      where: { userId },
-      select: { isImportant: true, myDayDate: true },
-      take: 1,
-    },
-  } as const;
 }
 
 async function setPersonalFlags(
@@ -536,40 +518,7 @@ export async function updateList(listId: string, name: string) {
 
 export async function getLists() {
   const user = await ensureUser();
-  const listSelect = {
-    id: true,
-    name: true,
-    themeColor: true,
-    backgroundImage: true,
-    sortOrder: true,
-    ownerId: true,
-    kind: true,
-    createdAt: true,
-    updatedAt: true,
-    owner: { select: { displayName: true, email: true } },
-    _count: { select: { members: true } },
-  } as const;
-  const [owned, joined] = await Promise.all([
-    prisma.list.findMany({ where: { ownerId: user.id }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: listSelect }),
-    prisma.list.findMany({ where: { kind: "CUSTOM", members: { some: { userId: user.id } } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: listSelect }),
-  ]);
-  return [...owned.map((list) => ({ list, section: "owned" as const })), ...joined.map((list) => ({ list, section: "joined" as const }))]
-    .map(({ list, section }) => ({
-      id: list.id,
-      name: list.name,
-      themeColor: list.themeColor,
-      backgroundImage: list.backgroundImage,
-      sortOrder: list.sortOrder,
-      ownerId: list.ownerId,
-      kind: list.kind,
-      createdAt: list.createdAt,
-      updatedAt: list.updatedAt,
-      accessLevel: section === "owned" ? "owner" as const : "editor" as const,
-      ownerDisplay: section === "owned" ? "You" : list.owner.displayName || list.owner.email || "Shared list owner",
-      shared: list._count.members > 0,
-      memberCount: list._count.members,
-      section,
-    }));
+  return loadTodoLists(prisma, user.id);
 }
 
 export async function updateTheme(color: string, listId?: string, smartListType?: "my-day" | "important" | "planned" | "tasks") {
@@ -757,6 +706,7 @@ export async function updateBackground(bg: string, listId?: string, smartListTyp
 async function getDefaultListIdForUser(userId: string) {
   const defaultList = await prisma.list.findFirst({
     where: { ownerId: userId, kind: "DEFAULT" },
+    orderBy: { id: "asc" },
     select: { id: true },
   });
   if (defaultList) return defaultList.id;
@@ -773,101 +723,16 @@ export const getDefaultListId = cache(async () => {
   return getDefaultListIdForUser(user.id);
 });
 
-async function loadTaskPage(
-  userId: string,
-  input: TaskPageRequest,
-  defaultListId?: string,
-  timeZone?: string,
-  now = new Date(),
-): Promise<TaskPageResult<Task>> {
-  const pageSize = normalizeTaskPageSize(input.limit);
-  const cursorId = decodeTaskCursor(input.cursor);
-  const { sort, direction } = normalizeTaskSort(input.sort, input.direction);
-  const completed = input.completed === true;
-  if ((input.scope.kind === "all" && completed) || (input.scope.kind === "completed" && !completed)) {
-    return emptyTaskPage<Task>();
-  }
-  const today = getMyDayDates(timeZone, now).today;
-  const where = buildTaskPageWhere(userId, input.scope, completed, defaultListId, today);
-  const orderBy = buildTaskPageOrderBy(sort, direction, completed, input.scope);
-  const readRows = (db: Prisma.TransactionClient, filter: Prisma.TaskWhereInput, take: number, after?: string | null) =>
-    db.task.findMany({
-      where: filter,
-      include: {
-        subtasks: {
-          select: { id: true, title: true, isCompleted: true },
-          orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-        },
-        list: { select: { name: true } },
-        ...taskPersonalState(userId),
-      },
-      orderBy,
-      ...(after ? { cursor: { id: after }, skip: 1 } : {}),
-      take,
-    });
-
-  const take = pageSize + 1;
-  const [totalCount, rows] = !completed && input.scope.kind !== "planned" && sort === "importance"
-    ? await prisma.$transaction(async (tx) => {
-        // Use the smart-list filter, including its legacy creator fallback.
-        // Read both buckets from the same snapshot if the page crosses them.
-        const important = personalFlagWhere(userId, "isImportant");
-        const starred = { AND: [where, important] };
-        const unstarred = { AND: [where, { NOT: important }] };
-        const [first, second] = direction === "desc" ? [starred, unstarred] : [unstarred, starred];
-        const count = await tx.task.count({ where });
-        if (cursorId) {
-          const anchorInFirst = await tx.task.findFirst({ where: { ...first, id: cursorId }, select: { id: true } });
-          if (!anchorInFirst) return [count, await readRows(tx, second, take, cursorId)] as const;
-        }
-        const firstRows = await readRows(tx, first, take, cursorId);
-        if (firstRows.length === take) return [count, firstRows] as const;
-        const secondRows = await readRows(tx, second, take - firstRows.length);
-        return [count, [...firstRows, ...secondRows]] as const;
-      }, { isolationLevel: "RepeatableRead" })
-    : await Promise.all([
-        prisma.task.count({ where }),
-        readRows(prisma, where, take, cursorId),
-      ]);
-  const hasMore = rows.length > pageSize;
-  const page = hasMore ? rows.slice(0, pageSize) : rows;
-  const items = page.map((task) => projectPersonalTaskFlags(task, userId, today));
-  const plannedCounts = input.scope.kind === "planned" && !completed
-    ? Object.fromEntries(await Promise.all(
-        Object.entries(plannedDueFilters(timeZone, now)).map(async ([group, dueDate]) =>
-          [group, await prisma.task.count({ where: { ...where, dueDate } })] as const),
-      )) as Record<PlannedGroup, number>
-    : undefined;
-
-  return {
-    items,
-    totalCount,
-    ...(plannedCounts ? { plannedCounts } : {}),
-    nextCursor: hasMore ? encodeTaskCursor(items.at(-1)!.id) : null,
-  };
-}
-
 export async function getTaskPage(input: TaskPageRequest): Promise<TaskPageResult<Task>> {
   const user = await ensureUser();
   const defaultListId = input.scope.kind === "tasks" ? await getDefaultListIdForUser(user.id) : undefined;
-  return loadTaskPage(user.id, input, defaultListId, user.timeZone);
+  return loadTaskPage(prisma, user.id, input, defaultListId, user.timeZone);
 }
 
 export async function getTaskView(input: TaskViewRequest): Promise<TaskViewResult<Task>> {
   const user = await ensureUser();
   const defaultListId = input.scope.kind === "tasks" ? await getDefaultListIdForUser(user.id) : undefined;
-  const common = {
-    scope: input.scope,
-    sort: input.sort,
-    direction: input.direction,
-    limit: input.limit,
-  };
-  const now = new Date();
-  const [active, completed] = await Promise.all([
-    loadTaskPage(user.id, { ...common, completed: false, cursor: input.activeCursor }, defaultListId, user.timeZone, now),
-    loadTaskPage(user.id, { ...common, completed: true, cursor: input.completedCursor }, defaultListId, user.timeZone, now),
-  ]);
-  return { active, completed };
+  return loadTodoTaskView(prisma, user.id, input, defaultListId, user.timeZone);
 }
 
 export async function searchTasks(
@@ -1263,45 +1128,7 @@ export async function createBlankTask(listId: string, isMyDay?: boolean, isImpor
 
 export async function getSidebarData() {
   const user = await ensureUser();
-  const visible = { title: { not: "" }, ...readableTaskWhere(user.id) } satisfies Prisma.TaskWhereInput;
-  const incomplete = { ...visible, isCompleted: false } satisfies Prisma.TaskWhereInput;
-  // One parallel batch. The default list's count comes from the grouped counts,
-  // so no query waits for the default list id.
-  const [lists, defaultListId, myDay, important, importantAny, planned, plannedAny, completed, groupedListCounts] = await Promise.all([
-    getLists(),
-    getDefaultListId(),
-    prisma.task.count({ where: { ...incomplete, ...personalMyDayWhere(user.id, getMyDayDates(user.timeZone).today) } }),
-    prisma.task.count({ where: { ...incomplete, ...personalFlagWhere(user.id, "isImportant") } }),
-    prisma.task.count({ where: { ...visible, ...personalFlagWhere(user.id, "isImportant") } }),
-    prisma.task.count({ where: { ...incomplete, dueDate: { not: null } } }),
-    prisma.task.count({ where: { ...visible, dueDate: { not: null } } }),
-    prisma.task.count({ where: { ...visible, isCompleted: true } }),
-    prisma.task.groupBy({
-      by: ["listId"],
-      where: incomplete,
-      _count: { _all: true },
-    }),
-  ]);
-
-  const listCounts = Object.fromEntries(lists.map((list) => [list.id, 0]));
-  for (const group of groupedListCounts) listCounts[group.listId] = group._count._all;
-  const all = listCounts[defaultListId] ?? 0;
-
-  return {
-    lists,
-    counts: {
-      myDay,
-      important,
-      importantAny,
-      planned,
-      plannedAny,
-      all,
-      allIncomplete: groupedListCounts.reduce((sum, group) => sum + group._count._all, 0),
-      completed,
-      lists: listCounts,
-    },
-    defaultListId,
-  };
+  return loadTodoSidebar(prisma, user.id, getDefaultListId(), user.timeZone);
 }
 
 export async function reorderLists(listIds: string[]) {

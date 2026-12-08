@@ -39,6 +39,7 @@ export function todoSyncSearchParams(request: TodoSyncRequest) {
     direction: request.direction,
   });
   if (request.scope.kind === "list") params.set("listId", request.scope.listId);
+  if (request.calendarKey) params.set("calendarKey", request.calendarKey);
   if (request.activeCursor) params.set("activeCursor", request.activeCursor);
   if (request.completedCursor) params.set("completedCursor", request.completedCursor);
   return params;
