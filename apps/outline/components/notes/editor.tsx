@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore, type Ref } from "react";
 import type { Editor as TiptapEditor } from "@tiptap/core";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import Placeholder from "@tiptap/extension-placeholder";
 import {
@@ -22,6 +23,12 @@ import {
   Undo2,
   type LucideIcon,
 } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import {
   displayTitle,
@@ -36,9 +43,14 @@ import {
   noteBodyToEditorContent,
 } from "@/lib/note-markdown";
 import { formatNoteMarkdown, noteDownloadFilename, noteToOpml } from "@/lib/note-portability";
+import { noteHref, noteLinkTarget } from "@/lib/note-link-url";
 import { MAX_NOTE_BODY_LENGTH } from "@/lib/note-validation";
 import type { FolderItem, NoteItem } from "@/lib/types";
 import { DesktopNoteActions } from "./desktop-note-actions";
+import { NoteBacklinks } from "./note-backlinks";
+import { NoteLinkPicker } from "./note-link-picker";
+
+type LinkSelection = { from: number; to: number; doc: ProseMirrorNode };
 
 export type NoteDownload = (format: "md" | "opml") => void;
 
@@ -61,6 +73,8 @@ export function Editor({
   folders,
   onMoveToFolder,
   desktopActionsInside,
+  publicUrl,
+  backlinksRefresh,
 }: {
   downloadRef: Ref<NoteDownload>;
   note: NoteItem | null;
@@ -81,6 +95,8 @@ export function Editor({
   folders: FolderItem[];
   onMoveToFolder: (noteId: string, folderId: string | null) => void | Promise<void>;
   desktopActionsInside: boolean;
+  publicUrl: string;
+  backlinksRefresh: number;
 }) {
   const desktopTitleRef = useRef<HTMLInputElement>(null);
   const mobileTitleRef = useRef<HTMLInputElement>(null);
@@ -89,6 +105,7 @@ export function Editor({
   const onFlushRef = useRef(onFlush);
   const pendingBodyEditorRef = useRef<TiptapEditor | null>(null);
   const bodyUpdateTimerRef = useRef<number | null>(null);
+  const [linkSelection, setLinkSelection] = useState<LinkSelection | null>(null);
   const [copyMessage, setCopyMessage] = useState("");
   const noteId = note?.id ?? null;
   const noteBody = note?.body ?? "";
@@ -126,8 +143,24 @@ export function Editor({
           class: "notes-editor-content text-[17px] leading-8 outline-none md:text-lg",
           "aria-label": "Note text",
         },
+        handleDOMEvents: {
+          click: (_view, event) => {
+            if (!(event.metaKey || event.ctrlKey) || !(event.target instanceof Element)) return false;
+            const href = event.target.closest("a")?.getAttribute("href");
+            if (!href || !noteLinkTarget(href, publicUrl)) return false;
+            event.preventDefault();
+            window.open(href, "_blank", "noopener,noreferrer");
+            return true;
+          },
+        },
       },
-      onUpdate: ({ editor }) => {
+      onUpdate: ({ editor, transaction }) => {
+        const { selection, doc } = editor.state;
+        const { $from, empty, from } = selection;
+        if (empty && !transaction.getMeta("paste") && !editor.isActive("codeBlock") && !editor.isActive("code")
+          && $from.parentOffset >= 2 && doc.textBetween(from - 2, from) === "[[") {
+          setLinkSelection((current) => current ?? { from: from - 2, to: from, doc });
+        }
         pendingBodyEditorRef.current = editor;
         if (bodyUpdateTimerRef.current !== null) return;
         bodyUpdateTimerRef.current = window.setTimeout(() => commitPendingBody(editor), 120);
@@ -138,7 +171,7 @@ export function Editor({
         if (currentNote) onFlushRef.current(currentNote.id);
       },
     },
-    [commitPendingBody, noteId]
+    [commitPendingBody, noteId, publicUrl]
   );
 
   useEffect(() => {
@@ -235,6 +268,25 @@ export function Editor({
     );
   }
 
+  function chooseLink({ id, title }: { id: string; title: string }) {
+    if (!linkSelection || !richEditor || richEditor.isDestroyed) return;
+    const { from, to, doc } = linkSelection;
+    if (richEditor.state.doc === doc) {
+      richEditor.chain()
+        .insertContentAt({ from, to }, {
+          type: "text",
+          text: title.replace(/[\r\n]+/g, " "),
+          marks: [{ type: "link", attrs: { href: noteHref(id) } }],
+        })
+        .command(({ tr, state }) => {
+          tr.removeStoredMark(state.schema.marks.link);
+          return true;
+        })
+        .run();
+    }
+    setLinkSelection(null);
+  }
+
   async function copyNote() {
     if (!note || !richEditor || richEditor.isDestroyed) return;
     const text = formatNoteMarkdown(displayTitle(note), richEditor.getMarkdown());
@@ -273,7 +325,7 @@ export function Editor({
             <DesktopNoteActions saveState={saveState} note={note} folders={folders} onOpenAppearance={onOpenAppearance} onOpenAiEdits={onOpenAiEdits} onMoveToFolder={onMoveToFolder} onDownload={downloadNote} />
           )}
         </div>
-        <FormattingToolbar className="mt-3" editor={richEditor} />
+        <FormattingToolbar className="mt-3" editor={richEditor} publicUrl={publicUrl} onPickNote={setLinkSelection} />
       </header>
 
       <p role="status" className={cn("text-sm", copyMessage && "px-4 pt-2 md:px-5")}>
@@ -309,11 +361,19 @@ export function Editor({
             />
             {copyButton}
           </div>
-          <FormattingToolbar className="mb-4 md:hidden" editor={richEditor} />
+          <FormattingToolbar className="mb-4 md:hidden" editor={richEditor} publicUrl={publicUrl} onPickNote={setLinkSelection} />
           <EditorContent editor={richEditor} className="notes-rich-editor min-h-64 min-w-0 max-w-full flex-1 md:min-h-[calc(100dvh-25rem)]" />
+          <NoteBacklinks noteId={note.id} refresh={backlinksRefresh} />
           <EditorFooter note={note} onDeleteRequest={onDeleteRequest} />
         </div>
       </div>
+      {linkSelection && (
+        <NoteLinkPicker
+          onChoose={chooseLink}
+          onClose={() => setLinkSelection(null)}
+          onRestoreFocus={() => richEditor?.commands.focus()}
+        />
+      )}
     </div>
   );
 }
@@ -329,7 +389,12 @@ interface ToolbarAction {
   run: () => void;
 }
 
-function FormattingToolbar({ className, editor }: { className?: string; editor: TiptapEditor | null }) {
+function FormattingToolbar({ className, editor, publicUrl, onPickNote }: {
+  className?: string;
+  editor: TiptapEditor | null;
+  publicUrl: string;
+  onPickNote: (selection: LinkSelection) => void;
+}) {
   const state = useEditorState({
     editor,
     selector: ({ editor: current }) => ({
@@ -340,7 +405,7 @@ function FormattingToolbar({ className, editor }: { className?: string; editor: 
       bulletList: current?.isActive("bulletList") ?? false,
       orderedList: current?.isActive("orderedList") ?? false,
       taskList: current?.isActive("taskList") ?? false,
-      link: current?.isActive("link") ?? false,
+      href: current?.getAttributes("link").href as string | undefined,
       canUndo: current?.can().chain().undo().run() ?? false,
       canRedo: current?.can().chain().redo().run() ?? false,
     }),
@@ -348,10 +413,6 @@ function FormattingToolbar({ className, editor }: { className?: string; editor: 
 
   function setLink() {
     if (!editor) return;
-    if (editor.isActive("link")) {
-      editor.chain().focus().unsetLink().run();
-      return;
-    }
     const previous = editor.getAttributes("link").href as string | undefined;
     const href = window.prompt("Link URL", previous || "https://");
     if (href === null) return;
@@ -370,33 +431,77 @@ function FormattingToolbar({ className, editor }: { className?: string; editor: 
     { id: "bullet-list", label: "Bulleted list", icon: List, active: state?.bulletList, run: () => editor?.chain().focus().toggleBulletList().run() },
     { id: "numbered-list", label: "Numbered list", icon: ListOrdered, active: state?.orderedList, run: () => editor?.chain().focus().toggleOrderedList().run() },
     { id: "checklist", label: "Checklist", icon: ListChecks, active: state?.taskList, run: () => editor?.chain().focus().toggleTaskList().run() },
-    { id: "link", label: "Link", shortcut: "Ctrl+K", icon: Link, active: state?.link, divider: true, run: setLink },
+  ];
+  const historyActions: ToolbarAction[] = [
     { id: "undo", label: "Undo", shortcut: "Ctrl+Z", icon: Undo2, disabled: !state?.canUndo, divider: true, run: () => editor?.chain().focus().undo().run() },
     { id: "redo", label: "Redo", shortcut: "Ctrl+Shift+Z", icon: Redo2, disabled: !state?.canRedo, run: () => editor?.chain().focus().redo().run() },
   ];
 
+  function renderButton({ id, label, shortcut, icon: Icon, active, disabled, divider, run }: ToolbarAction) {
+    return (
+      <div key={id} className={cn("flex shrink-0 items-center", divider && "ml-1 border-l border-border/70 pl-2")}>
+        <button
+          type="button"
+          className={cn(
+            "flex size-11 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-35 md:size-8 md:rounded-lg",
+            active && "bg-[var(--notes-accent)] text-[var(--notes-accent-text)] hover:bg-[var(--notes-accent)] hover:text-[var(--notes-accent-text)]"
+          )}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={run}
+          disabled={!editor || disabled}
+          aria-label={label}
+          aria-keyshortcuts={shortcut}
+          aria-pressed={active || undefined}
+          title={shortcut ? `${label} (${shortcut})` : label}
+        >
+          <Icon className="size-4" aria-hidden />
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className={cn("notes-format-toolbar flex max-w-full items-center gap-1 overflow-x-auto", className)} role="toolbar" aria-label="Text formatting">
-      {actions.map(({ id, label, shortcut, icon: Icon, active, disabled, divider, run }) => (
-        <div key={id} className={cn("flex shrink-0 items-center", divider && "ml-1 border-l border-border/70 pl-2")}>
-          <button
-            type="button"
-            className={cn(
-              "flex size-11 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-35 md:size-8 md:rounded-lg",
-              active && "bg-[var(--notes-accent)] text-[var(--notes-accent-text)] hover:bg-[var(--notes-accent)] hover:text-[var(--notes-accent-text)]"
+      {actions.map(renderButton)}
+      <div className="ml-1 shrink-0 border-l border-border/70 pl-2">
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              disabled={!editor}
+              aria-label="Link"
+              title="Link"
+              className={cn(
+                "flex size-11 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-35 md:size-8 md:rounded-lg",
+                state?.href && "bg-[var(--notes-accent)] text-[var(--notes-accent-text)]",
+              )}
+            >
+              <Link className="size-4" aria-hidden />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuItem className="min-h-11 md:min-h-0" onSelect={() => {
+              if (!editor) return;
+              const { from, to } = editor.state.selection;
+              onPickNote({ from, to, doc: editor.state.doc });
+            }}>Link to a note</DropdownMenuItem>
+            <DropdownMenuItem className="min-h-11 md:min-h-0" onSelect={setLink}>
+              {state?.href ? "Edit link URL" : "Link to a URL"}
+            </DropdownMenuItem>
+            {state?.href && noteLinkTarget(state.href, publicUrl) && (
+              <DropdownMenuItem className="min-h-11 md:min-h-0" onSelect={() => window.open(state.href, "_blank", "noopener,noreferrer")}>
+                Open note
+              </DropdownMenuItem>
             )}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={run}
-            disabled={!editor || disabled}
-            aria-label={label}
-            aria-keyshortcuts={shortcut}
-            aria-pressed={active || undefined}
-            title={shortcut ? `${label} (${shortcut})` : label}
-          >
-            <Icon className="size-4" aria-hidden />
-          </button>
-        </div>
-      ))}
+            {state?.href && (
+              <DropdownMenuItem className="min-h-11 md:min-h-0" onSelect={() => editor?.chain().focus().extendMarkRange("link").unsetLink().run()}>
+                Remove link
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      {historyActions.map(renderButton)}
     </div>
   );
 }

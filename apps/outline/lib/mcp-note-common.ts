@@ -1,3 +1,5 @@
+import { noteHref, outlinePublicUrl } from "./note-link-url";
+
 export type OutlineMcpErrorCode = "invalid" | "not_found" | "conflict" | "operation_id_reused";
 
 export class OutlineMcpError extends Error {
@@ -12,6 +14,5 @@ export class OutlineMcpError extends Error {
 }
 
 export function noteUrl(id: string) {
-  const base = (process.env.OUTLINE_PUBLIC_URL || "https://outline.openoak.org").replace(/\/$/, "");
-  return `${base}/?note=${encodeURIComponent(id)}`;
+  return outlinePublicUrl(process.env.OUTLINE_PUBLIC_URL) + noteHref(id);
 }

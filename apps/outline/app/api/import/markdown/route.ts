@@ -4,6 +4,7 @@ import { ensureNotesProfile } from "@/lib/notes-data";
 import { MAX_MARKDOWN_FILE_BYTES, MAX_MARKDOWN_FILES, MAX_MARKDOWN_REQUEST_BYTES } from "@/lib/markdown-import-limits";
 import { parseMarkdownImport } from "@/lib/markdown-import";
 import { MAX_NOTE_BODY_LENGTH, MAX_NOTE_SORT_ORDER } from "@/lib/note-validation";
+import { replaceNoteLinks } from "@/lib/note-links";
 import { prisma } from "@/lib/prisma";
 import { BodyTooLargeError, readLimitedText } from "../../../../../../shared/read-limited-text";
 
@@ -88,8 +89,9 @@ export async function POST(request: Request) {
       sortOrder: Math.min((_max.sortOrder ?? -1) + index + 1, MAX_NOTE_SORT_ORDER),
     }]);
     // The primary key also handles a retry or concurrent confirmation.
-    const { count } = await tx.note.createMany({ data, skipDuplicates: true });
-    return { imported: count, skipped: files.length - count };
+    const created = await tx.note.createManyAndReturn({ data, skipDuplicates: true, select: { id: true, ownerId: true, body: true } });
+    for (const note of created) await replaceNoteLinks(tx, note);
+    return { imported: created.length, skipped: files.length - created.length };
   });
   return result ? respond(result) : fail("Folder not found.", 404);
 }

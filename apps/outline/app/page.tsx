@@ -1,4 +1,5 @@
 import { NotesApp } from "@/components/notes-app";
+import { outlinePublicUrl } from "@/lib/note-link-url";
 import { getNotesAppData } from "@/lib/notes-data";
 import { NOTE_PAGE_SIZE } from "@/lib/note-pagination";
 
@@ -20,6 +21,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ n
       initialFolders={data.folders}
       initialUnfiledCount={data.unfiledCount}
       accountUrl={accountUrl}
+      publicUrl={outlinePublicUrl(process.env.OUTLINE_PUBLIC_URL)}
       initialSelectedId={data.selectedNote?.id}
     />
   );

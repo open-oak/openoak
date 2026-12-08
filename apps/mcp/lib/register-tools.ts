@@ -114,7 +114,10 @@ const noteSummary = z.object({
   updatedAt: isoTimestamp,
   url,
 }).strict();
-const noteDetail = noteSummary.omit({ excerpt: true }).extend({ body: z.string() }).strict();
+const noteDetail = noteSummary.omit({ excerpt: true }).extend({
+  body: z.string(),
+  backlinks: z.array(z.object({ id, title: z.string() }).strict()).max(20),
+}).strict();
 const dailyDate = z.iso.date().refine((date) => !date.startsWith("0000"));
 const dailyNoteInput = z.object({ date: dailyDate, create: z.boolean().optional() }).strict();
 const compactEntityWrite = z.object({ id, updatedAt: isoTimestamp, url }).strict();
@@ -298,7 +301,7 @@ export const OPENOAK_OUTPUT_SCHEMAS = {
   outline_open_daily_note: z.object({
     status: z.enum(["found", "not_found", "trashed"]),
     date: dailyDate,
-    note: noteDetail.optional(),
+    note: noteDetail.omit({ backlinks: true }).optional(),
   }).strict(),
   outline_delete_note: deletion.extend({ revision: noteRevision.optional() }).strict(),
   kanban_v2_list_boards: kanbanV2ReadSchemas.boards.output,
@@ -564,7 +567,7 @@ const tools = [
   defineTool(
     "outline_get_note",
     "Get Outline note",
-    "Get one owned Outline note, including its complete canonical Markdown body and revision and timestamp.",
+    "Get one owned Outline note, including its complete Markdown body, revision, timestamp, and up to 20 backlinks from owned active notes.",
     z.object({ id }).strict(),
     "read",
     (userId, input) => outlineGetNote(userId, input.id as string),

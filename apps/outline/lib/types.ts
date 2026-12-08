@@ -26,6 +26,12 @@ export interface NoteItem {
   updatedAt: string;
 }
 
+export interface NoteBacklink {
+  id: string;
+  title: string;
+  excerpt: string;
+}
+
 export interface NotesPage {
   items: NoteItem[];
   totalCount: number;
