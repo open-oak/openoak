@@ -57,11 +57,13 @@ integration("Todo import against migrated Postgres", () => {
     expect(rent).toMatchObject({ listId: "default", createdById: "owner", isImportant: true, isCompleted: false, notes: "Before the 1st" });
     expect(rent.dueDate?.toISOString()).toBe("2026-02-01T12:00:00.000Z");
     expect(rent.createdAt.toISOString()).toBe("2026-01-10T18:36:12.064Z");
+    expect(rent.completedAt).toBeNull();
     expect(rent.subtasks.map((step) => [step.title, step.isCompleted])).toEqual([["Check balance", true], ["Transfer", false]]);
 
     // The user's own new list, never another user's list with the same name.
     const groceries = await prisma.list.findFirstOrThrow({ where: { ownerId: "owner", name: "Groceries" }, include: { tasks: true } });
     expect(groceries.tasks.map((task) => [task.title, task.isCompleted])).toEqual([["Milk", true]]);
+    expect(groceries.tasks[0].completedAt).toBeInstanceOf(Date);
     expect(await prisma.task.count({ where: { listId: "others-groceries" } })).toBe(0);
 
     const second = await applyImport("owner", parseImportFile("mstodo_export.json", exportFile));

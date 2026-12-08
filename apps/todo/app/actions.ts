@@ -28,6 +28,7 @@ import {
   normalizeTaskPageSize,
   normalizeTaskSort,
 } from "@/lib/task-pagination";
+import { getTodoDay } from "@/lib/todo-day";
 import type {
   Task,
   TaskPageRequest,
@@ -652,11 +653,9 @@ async function loadTaskPage(
   const completed = input.completed === true;
   const where = buildTaskPageWhere(userId, input.scope, completed, defaultListId);
   const orderBy = buildTaskPageOrderBy(sort, direction, completed);
-
-  const [totalCount, rows] = await Promise.all([
-    prisma.task.count({ where }),
-    prisma.task.findMany({
-      where,
+  const readRows = (db: Prisma.TransactionClient, filter: Prisma.TaskWhereInput, take: number, after?: string | null) =>
+    db.task.findMany({
+      where: filter,
       include: {
         subtasks: {
           select: { id: true, title: true, isCompleted: true },
@@ -666,10 +665,33 @@ async function loadTaskPage(
         ...taskPersonalState(userId),
       },
       orderBy,
-      ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),
-      take: pageSize + 1,
-    }),
-  ]);
+      ...(after ? { cursor: { id: after }, skip: 1 } : {}),
+      take,
+    });
+
+  const take = pageSize + 1;
+  const [totalCount, rows] = !completed && sort === "importance"
+    ? await prisma.$transaction(async (tx) => {
+        // Use the smart-list filter, including its legacy creator fallback.
+        // Read both buckets from the same snapshot if the page crosses them.
+        const important = personalFlagWhere(userId, "isImportant");
+        const starred = { AND: [where, important] };
+        const unstarred = { AND: [where, { NOT: important }] };
+        const [first, second] = direction === "desc" ? [starred, unstarred] : [unstarred, starred];
+        const count = await tx.task.count({ where });
+        if (cursorId) {
+          const anchorInFirst = await tx.task.findFirst({ where: { ...first, id: cursorId }, select: { id: true } });
+          if (!anchorInFirst) return [count, await readRows(tx, second, take, cursorId)] as const;
+        }
+        const firstRows = await readRows(tx, first, take, cursorId);
+        if (firstRows.length === take) return [count, firstRows] as const;
+        const secondRows = await readRows(tx, second, take - firstRows.length);
+        return [count, [...firstRows, ...secondRows]] as const;
+      }, { isolationLevel: "RepeatableRead" })
+    : await Promise.all([
+        prisma.task.count({ where }),
+        readRows(prisma, where, take, cursorId),
+      ]);
   const hasMore = rows.length > pageSize;
   const page = hasMore ? rows.slice(0, pageSize) : rows;
   const items = page.map((task) => projectPersonalTaskFlags(task, userId));
@@ -708,6 +730,7 @@ export async function searchTasks(
   scope: "all" | "today" | "upcoming" | "important" = "all",
   limit = 20,
   cursor?: string | null,
+  timeZone?: string,
 ) {
   const normalizedQuery = query.trim();
   if (!normalizedQuery && scope === "all") {
@@ -717,24 +740,19 @@ export async function searchTasks(
   const pageSize = normalizeTaskPageSize(limit);
   const cursorId = decodeTaskCursor(cursor);
 
-  const todayStart = new Date();
-  todayStart.setHours(0, 0, 0, 0);
-  const tomorrowStart = new Date(todayStart);
-  tomorrowStart.setDate(tomorrowStart.getDate() + 1);
-
-  const scopeWhere =
-    scope === "important"
-      ? personalFlagWhere(user.id, "isImportant")
-      : scope === "today"
-        ? { dueDate: { gte: todayStart, lt: tomorrowStart } }
-        : scope === "upcoming"
-          ? { dueDate: { gte: tomorrowStart } }
-          : {};
+  const constraints: Prisma.TaskWhereInput[] = [];
+  if (scope === "important") constraints.push(personalFlagWhere(user.id, "isImportant"));
+  if (scope === "today" || scope === "upcoming") {
+    const { todayStart, tomorrowStart } = getTodoDay(timeZone);
+    constraints.push({
+      dueDate: scope === "today" ? { gte: todayStart, lt: tomorrowStart } : { gte: tomorrowStart },
+    });
+  }
 
   const where: Prisma.TaskWhereInput = {
     ...readableTaskWhere(user.id),
     title: { not: "" },
-    ...scopeWhere,
+    AND: constraints,
     ...(normalizedQuery
       ? {
           OR: [
@@ -957,6 +975,7 @@ export async function bulkCopyTasksToList(taskIds: string[], listId: string) {
             title: task.title,
             notes: task.notes,
             isCompleted: task.isCompleted,
+            completedAt: task.completedAt,
             isImportant: task.isImportant,
             isMyDay: task.isMyDay,
             dueDate: task.dueDate,

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Prisma } from "@/generated/prisma/client";
 
 const activeUser = vi.hoisted(() => ({ id: "owner" }));
 
@@ -8,6 +9,14 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 let prisma: (typeof import("@/lib/prisma"))["prisma"];
+let getTaskPage: (typeof import("@/app/actions"))["getTaskPage"];
+let searchTasks: (typeof import("@/app/actions"))["searchTasks"];
+let bulkCompleteTasks: (typeof import("@/app/actions"))["bulkCompleteTasks"];
+let bulkUncompleteTasks: (typeof import("@/app/actions"))["bulkUncompleteTasks"];
+let todoCreateTask: (typeof import("@/lib/mcp"))["todoCreateTask"];
+let todoUpdateTask: (typeof import("@/lib/mcp"))["todoUpdateTask"];
+let moveTaskToTrash: (typeof import("@/lib/task-recovery"))["moveTaskToTrash"];
+let restoreTrashedTask: (typeof import("@/lib/task-recovery"))["restoreTrashedTask"];
 let bulkCopyTasksToList: (typeof import("@/app/actions"))["bulkCopyTasksToList"];
 let bulkMoveTasksToList: (typeof import("@/app/actions"))["bulkMoveTasksToList"];
 let moveTaskToList: (typeof import("@/app/actions"))["moveTaskToList"];
@@ -43,6 +52,9 @@ integration("Todo sharing service against migrated Postgres", () => {
   beforeAll(async () => {
     ({ prisma } = await import("@/lib/prisma"));
     const actions = await import("@/app/actions");
+    ({ getTaskPage, searchTasks, bulkCompleteTasks, bulkUncompleteTasks } = actions);
+    ({ todoCreateTask, todoUpdateTask } = await import("@/lib/mcp"));
+    ({ moveTaskToTrash, restoreTrashedTask } = await import("@/lib/task-recovery"));
     bulkCopyTasksToList = actions.bulkCopyTasksToList;
     bulkMoveTasksToList = actions.bulkMoveTasksToList;
     moveTaskToList = actions.moveTaskToList;
@@ -207,10 +219,122 @@ integration("Todo sharing service against migrated Postgres", () => {
       createdById: "owner",
     });
     expect(updated.dueDate?.toISOString()).toBe("2026-09-10T00:00:00.000Z");
+    expect(updated.completedAt).toBeInstanceOf(Date);
     expect(updated.personalStates).toEqual([
       expect.objectContaining({ userId: "editor", isImportant: true, isMyDay: true }),
       expect.objectContaining({ userId: "owner", isImportant: false, isMyDay: false }),
     ]);
+  });
+
+  it("pages shared tasks by each viewer's projected stars in either direction", async () => {
+    await seed();
+    await prisma.listMember.create({ data: { listId: "custom", userId: "editor" } });
+    await prisma.task.createMany({
+      data: [
+        { id: "owner-star", sortOrder: 1, isImportant: true },
+        { id: "editor-star", sortOrder: 2 },
+        { id: "unstarred", sortOrder: 3, isImportant: true },
+      ].map((task) => ({ ...task, title: task.id, listId: "custom", createdById: "owner" })),
+    });
+    await prisma.taskPersonalState.createMany({
+      data: [
+        { taskId: "editor-star", userId: "editor", isImportant: true },
+        { taskId: "unstarred", userId: "owner", isImportant: false },
+      ],
+    });
+
+    for (const [user, direction, expected] of [
+      ["owner", "desc", [["owner-star", true], ["editor-star", false], ["unstarred", false]]],
+      ["editor", "desc", [["editor-star", true], ["owner-star", false], ["unstarred", false]]],
+      ["editor", "asc", [["owner-star", false], ["unstarred", false], ["editor-star", true]]],
+    ] as const) {
+      activeUser.id = user;
+      let cursor: string | null = null;
+      const observed: Array<[string, boolean]> = [];
+      do {
+        const page = await getTaskPage({
+          scope: { kind: "list", listId: "custom" }, completed: false, sort: "importance", direction, cursor, limit: 1,
+        });
+        expect(page.totalCount).toBe(3);
+        expect(page.items).toHaveLength(1);
+        observed.push(...page.items.map(({ id, isImportant }): [string, boolean] => [id, isImportant]));
+        expect(observed.length).toBeLessThanOrEqual(3);
+        cursor = page.nextCursor;
+      } while (cursor);
+      expect(observed).toEqual(expected);
+    }
+
+    activeUser.id = "outsider";
+    await expect(getTaskPage({
+      scope: { kind: "list", listId: "custom" }, completed: false, sort: "importance", direction: "desc",
+    })).resolves.toEqual({ items: [], totalCount: 0, nextCursor: null });
+  });
+
+  it("filters search by local midnight across the spring DST change", async () => {
+    await seed();
+    await prisma.task.createMany({
+      data: [
+        { id: "overdue", dueDate: "2026-03-08T04:59:59.999Z" },
+        { id: "today-start", dueDate: "2026-03-08T05:00:00.000Z" },
+        { id: "today-end", dueDate: "2026-03-09T03:59:59.999Z" },
+        { id: "tomorrow", dueDate: "2026-03-09T04:00:00.000Z" },
+      ].map((task) => ({ ...task, title: task.id, listId: "custom", createdById: "owner" })),
+    });
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-03-09T03:30:00Z"));
+    try {
+      const today = await searchTasks("", "today", 1, null, "America/New_York");
+      expect(today.totalCount).toBe(2);
+      expect(today.items.map(({ id }) => id)).toEqual(["today-start"]);
+      const next = await searchTasks("", "today", 1, today.nextCursor, "America/New_York");
+      expect(next.items.map(({ id }) => id)).toEqual(["today-end"]);
+      const upcoming = await searchTasks("", "upcoming", 20, null, "America/New_York");
+      expect(upcoming.items.map(({ id }) => id)).toEqual(["tomorrow"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the first completion time on retries and clears it on reopen", async () => {
+    await seed();
+    const task = await todoCreateTask("owner", { title: "Complete through MCP", listId: "custom", isCompleted: true });
+    const read = () => prisma.task.findUniqueOrThrow({ where: { id: task.id } });
+    const completed = await read();
+    expect(completed.completedAt).toBeInstanceOf(Date);
+    await todoUpdateTask("owner", { id: task.id, expectedUpdatedAt: task.updatedAt, isCompleted: true });
+    await bulkCompleteTasks([task.id]);
+    expect((await read()).completedAt).toEqual(completed.completedAt);
+    await bulkUncompleteTasks([task.id]);
+    expect(await read()).toMatchObject({ isCompleted: false, completedAt: null });
+
+    const reopened = await read();
+    await todoUpdateTask("owner", { id: task.id, expectedUpdatedAt: reopened.updatedAt.toISOString(), isCompleted: true });
+    expect((await read()).completedAt!.getTime()).toBeGreaterThan(completed.completedAt!.getTime());
+  });
+
+  it("restores the recorded completion time and estimates it for older Trash entries", async () => {
+    await seed();
+    const updatedAt = new Date("2026-10-12T10:00:00Z");
+    const completedAt = new Date("2026-10-10T10:00:00Z");
+    const task = await prisma.task.create({
+      data: { updatedAt, completedAt, isCompleted: true, title: "Recover me", listId: "custom", createdById: "owner" },
+    });
+    await prisma.$transaction((tx) => moveTaskToTrash(tx, "owner", task.id));
+    const trash = await prisma.taskTrash.findUniqueOrThrow({ where: { taskId: task.id } });
+    const restored = await prisma.$transaction((tx) => restoreTrashedTask(tx, "owner", trash.id));
+    expect(restored.completedAt).toEqual(completedAt);
+
+    await prisma.$transaction((tx) => moveTaskToTrash(tx, "owner", task.id));
+    const legacy = await prisma.taskTrash.findUniqueOrThrow({ where: { taskId: task.id } });
+    const snapshot: Record<string, Prisma.InputJsonValue | null> = {
+      ...(legacy.snapshot as Prisma.InputJsonObject),
+      updatedAt: updatedAt.toISOString(),
+    };
+    delete snapshot.completedAt;
+    await prisma.taskTrash.update({ where: { id: legacy.id }, data: { snapshot } });
+    const restoredLegacy = await prisma.$transaction((tx) => restoreTrashedTask(tx, "owner", legacy.id));
+    expect(restoredLegacy.completedAt).toEqual(updatedAt);
   });
 
   it("moves and copies across owned/shared audiences without copying memberships or another user's flags", async () => {
@@ -226,6 +350,8 @@ integration("Todo sharing service against migrated Postgres", () => {
         notes: "Shared notes",
         listId: customList.id,
         createdById: "owner",
+        isCompleted: true,
+        completedAt: new Date("2026-10-12T10:00:00Z"),
         isImportant: false,
         isMyDay: true,
         personalStates: {
@@ -255,6 +381,8 @@ integration("Todo sharing service against migrated Postgres", () => {
       isImportant: true,
       isMyDay: false,
       notes: "Shared notes",
+      isCompleted: true,
+      completedAt: source.completedAt,
     });
     expect(copied.personalStates).toEqual([
       expect.objectContaining({ userId: "editor", isImportant: true, isMyDay: false }),
