@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { auth } from "@/lib/auth-server";
 import { ensureNotesProfile } from "@/lib/notes-data";
-import { MAX_MARKDOWN_FILE_BYTES, MAX_MARKDOWN_FILES, MAX_MARKDOWN_REQUEST_BYTES } from "@/lib/markdown-import-limits";
+import { MAX_MARKDOWN_FILES, MAX_MARKDOWN_REQUEST_BYTES } from "@/lib/markdown-import-limits";
 import { parseMarkdownImport } from "@/lib/markdown-import";
 import { MAX_NOTE_BODY_LENGTH, MAX_NOTE_SORT_ORDER } from "@/lib/note-validation";
 import { replaceNoteLinks } from "@/lib/note-links";
@@ -55,10 +55,9 @@ export async function POST(request: Request) {
       return fail("Select Markdown (.md) files.", 400);
     }
     const bytes = Buffer.byteLength(file.content);
-    if (bytes > MAX_MARKDOWN_FILE_BYTES) return fail("Each file must be 80 KB or smaller.", 413);
     try {
       const parsed = parseMarkdownImport(file.name, file.content);
-      if (parsed.body.length > MAX_NOTE_BODY_LENGTH) return fail("The converted note is too large.", 413);
+      if (parsed.body.length > MAX_NOTE_BODY_LENGTH) return fail("Each converted note body must be 80,000 characters or fewer.", 413);
       files.push({ ...parsed, bytes, id: importId(profile.id, parsed.title, parsed.body) });
     } catch {
       return fail("A Markdown file could not be converted.", 422);
@@ -75,11 +74,11 @@ export async function POST(request: Request) {
     const notes = await tx.note.findMany({ where: { ownerId: profile.id, id: { in: ids } }, select: { id: true } });
     const trashed = await tx.noteTrash.findMany({ where: { ownerId: profile.id, noteId: { in: ids } }, select: { noteId: true } });
     const seen = new Set([...notes.map((note) => note.id), ...trashed.map((note) => note.noteId)]);
-    const preview = files.map(({ title, bytes, checklistItems }, index) => {
+    const preview = files.map(({ title, bytes, checklistItems, warnings }, index) => {
       const id = ids[index];
       const duplicate = seen.has(id);
       seen.add(id);
-      return { title, bytes, checklistItems, duplicate };
+      return { title, bytes, checklistItems, warnings, duplicate };
     });
     if (input.mode === "preview") return { files: preview, operationId: randomUUID() };
 

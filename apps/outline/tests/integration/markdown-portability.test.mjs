@@ -5,15 +5,17 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { once } from "node:events";
 import { createRequire } from "node:module";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, devices, request } from "playwright";
+import { formatNoteMarkdown } from "../../lib/note-portability.ts";
 import { createOutlineTestDatabase } from "../helpers/database.mjs";
 
-const db = await createOutlineTestDatabase();
-const listener = createServer().listen(0);
+const listener = createServer().listen(Number(process.env.OUTLINE_TEST_PORT ?? 0));
 await once(listener, "listening");
 const { port } = listener.address();
 await new Promise((resolve) => listener.close(resolve));
+const db = await createOutlineTestDatabase("impl_1e");
 const origin = `http://localhost:${port}`;
 const server = spawn(process.execPath, [
   createRequire(import.meta.url).resolve("next/dist/bin/next"), "start", "-p", String(port),
@@ -21,9 +23,12 @@ const server = spawn(process.execPath, [
   cwd: fileURLToPath(new URL("../../", import.meta.url)),
   env: {
     ...process.env,
+    DATABASE_URL: db.url,
+    DATABASE_SCHEMA: db.schema,
     OUTLINE_DATABASE_URL: db.url,
     OUTLINE_DATABASE_SCHEMA: db.schema,
     ACCOUNT_DATABASE_URL: "",
+    ACCOUNT_DATABASE_SCHEMA: "",
     NEXT_PUBLIC_ACCOUNT_URL: "",
     AUTH_COOKIE_DOMAIN: "",
     AUTH_COOKIE_PREFIX: "open-outline",
@@ -90,6 +95,45 @@ try {
   }
   assert.equal((await upload(owner.context.request, { files: [{ name: "large.md", content: "x".repeat(80_001) }] })).status(), 413);
   assert.equal((await upload(owner.context.request, { files: [{ name: "large.md", content: "x".repeat(4 * 1024 * 1024) }] })).status(), 413);
+  const maxBody = "日".repeat(80_000);
+  const maxFiles = [{ name: "max.md", content: formatNoteMarkdown("Limit test", maxBody, true) }];
+  const maxPreview = await upload(owner.context.request, { mode: "preview", files: maxFiles });
+  assert.equal(maxPreview.status(), 200);
+  assert.ok((await maxPreview.json()).files[0].bytes > 80_000);
+  assert.equal((await upload(owner.context.request, { files: maxFiles })).status(), 200);
+  const savedLimit = await db.pool.query(
+    'SELECT body FROM "Note" WHERE title = $1 AND "ownerId" = $2', ["Limit test", owner.id],
+  );
+  assert.equal(savedLimit.rows[0].body, maxBody);
+
+  const search = owner.page.getByRole("searchbox", { name: "Search notes" }).filter({ visible: true });
+  const fixtures = [
+    { name: "percent.md", content: "# Project Percent\n\nProgress: 50% complete." },
+    { name: "underscore.md", content: "# Project_under\n\nLiteral underscore." },
+    { name: "backslash.md", content: "# Project Backslash\n\n```\nC:\\home\n```" },
+    { name: "control.md", content: "# Project Control\n\nProgress: 500 complete. Chome." },
+  ];
+  assert.equal((await upload(owner.context.request, { files: fixtures })).status(), 200);
+  await owner.page.reload();
+
+  process.env.OUTLINE_DATABASE_URL = db.url;
+  process.env.OUTLINE_DATABASE_SCHEMA = db.schema;
+  const { outlineListNotes } = await import("../../lib/mcp.ts");
+  const { prisma } = await import("../../lib/prisma.ts");
+  try {
+    for (const [query, title] of [["%", "Project Percent"], ["_", "Project_under"], ["\\", "Project Backslash"]]) {
+      await search.fill(query);
+      const matches = owner.page.getByRole("list", { name: "Notes", exact: true }).getByRole("listitem");
+      await matches.getByText(title, { exact: true }).waitFor();
+      assert.equal(await matches.count(), 1);
+      assert.deepEqual((await outlineListNotes(owner.id, { query })).items.map((note) => note.title), [title]);
+      assert.deepEqual((await outlineListNotes(other.id, { query })).items, []);
+    }
+  } finally {
+    await prisma.$disconnect();
+  }
+  await search.clear();
+
   const count = async (id) => (await db.pool.query('SELECT count(*)::int AS count FROM "Note" WHERE title = $1 AND "ownerId" = $2', ["Project plan", id])).rows[0].count;
   assert.equal(await count(owner.id), 0);
   assert.equal(await count(other.id), 0);
@@ -99,6 +143,30 @@ try {
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Import Markdown" }).click();
   await page.getByLabel("Destination folder").selectOption(folderId);
+  const warningFixture = [
+    "---\ntags: [example]\n---",
+    "# Imported examples",
+    "| Key | Value |\n| --- | --- |\n| A | B |",
+    "![Sample diagram](https://example.test/diagram.png)",
+    "<details>Example</details>",
+  ].join("\n\n");
+  await page.getByLabel("Markdown files").setInputFiles([
+    { name: "example.md", mimeType: "text/markdown", buffer: Buffer.from(warningFixture) },
+    { name: "empty.md", mimeType: "text/markdown", buffer: Buffer.from("# Empty example") },
+  ]);
+  await page.getByRole("button", { name: "Preview files" }).click();
+  const warnings = page.getByRole("list", { name: "Import preview" });
+  for (const message of ["Tables are imported", "Images are imported", "YAML front matter", "HTML blocks", "no content Outline can import"]) {
+    await warnings.getByText(message, { exact: false }).waitFor();
+  }
+  const screenshotDir = process.env.OUTLINE_TEST_SCREENSHOT_DIR;
+  if (screenshotDir) {
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.screenshot({ path: join(screenshotDir, `impl-1E-${width}.png`) });
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+  }
   await page.getByLabel("Markdown files").setInputFiles({
     name: "plan.md", mimeType: "text/markdown", buffer: Buffer.from(markdown),
   });
