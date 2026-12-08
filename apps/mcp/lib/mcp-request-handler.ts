@@ -6,7 +6,7 @@ import {
 } from "@modelcontextprotocol/server";
 import { createMcpHandler, withMcpAuth } from "mcp-handler";
 import { mcpAuthConfig, verifyOpenOakToken } from "@/lib/auth";
-import { isWriteToolName, registerOpenOakTools } from "@/lib/register-tools";
+import { getOpenOakToolScope, registerOpenOakTools } from "@/lib/register-tools";
 import {
   applyMcpCors,
   forbiddenMcpRequest,
@@ -20,7 +20,8 @@ const transport = createMcpHandler(registerOpenOakTools, {
     "OpenOak provides authenticated access to Outline notes, Kanban projects, and Todo tasks.",
     "Read the latest updatedAt or revision before mutating an existing record.",
     "Never retry a conflict by overwriting newer data; read again and reconcile first.",
-    "Deletion tools are permanent and should be called only after the client has confirmed the destructive action.",
+    "Todo task and Outline note deletion move items to Trash.",
+    "Check the tool description for the effect of a destructive action and get confirmation before proceeding.",
   ].join(" "),
   cacheHints: {
     "server/discover": { ttlMs: 300_000, cacheScope: "public" },
@@ -49,14 +50,15 @@ async function requestedToolName(request: Request) {
 
 async function scopeAwareTransport(request: Request) {
   const toolName = await requestedToolName(request);
-  if (toolName && isWriteToolName(toolName) && !request.auth?.scopes.includes("openoak:write")) {
+  const toolScope = toolName ? getOpenOakToolScope(toolName) : undefined;
+  if (toolScope === "openoak:write" && !request.auth?.scopes.includes(toolScope)) {
     return bearerAuthChallengeResponse(
-      new OAuthError(OAuthErrorCode.InsufficientScope, "This tool requires openoak:write."),
-      { requiredScopes: ["openoak:write"], resourceMetadataUrl },
+      new OAuthError(OAuthErrorCode.InsufficientScope, `This tool requires ${toolScope}.`),
+      { requiredScopes: [toolScope], resourceMetadataUrl },
     );
   }
   if (request.method === "POST" && request.auth) {
-    const rateLimit = checkMcpRateLimit(request, Boolean(toolName && isWriteToolName(toolName)));
+    const rateLimit = checkMcpRateLimit(request, toolScope ?? "openoak:read");
     if (rateLimit.exceeded) {
       console.info(JSON.stringify({
         requestId: typeof request.auth.extra?.requestId === "string" ? request.auth.extra.requestId : crypto.randomUUID(),

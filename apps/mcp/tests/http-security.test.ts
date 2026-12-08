@@ -4,6 +4,8 @@ import type { AuthInfo } from "@modelcontextprotocol/server";
 
 import { OPTIONS } from "../app/route";
 import { createMcpRequestHandler } from "../lib/mcp-request-handler";
+import { checkMcpRateLimit, resetMcpRateLimitsForTests } from "../lib/rate-limit";
+import { getOpenOakToolScope } from "../lib/register-tools";
 
 const canonicalHeaders = { host: "mcp.openoak.org" };
 
@@ -17,6 +19,47 @@ function authInfo(scopes: string[]): AuthInfo {
     extra: { userId: "user-1", requestId: "request-1" },
   };
 }
+
+function modernRequest(method: "tools/call" | "tools/list", params: Record<string, unknown> = {}) {
+  return new Request("https://mcp.openoak.org", {
+    method: "POST",
+    headers: {
+      ...canonicalHeaders,
+      authorization: "Bearer test-token",
+      accept: "application/json",
+      "content-type": "application/json",
+      "mcp-method": method,
+      ...(typeof params.name === "string" ? { "mcp-name": params.name } : {}),
+      "mcp-protocol-version": "2026-07-28",
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method,
+      params: {
+        ...params,
+        _meta: {
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "io.modelcontextprotocol/clientCapabilities": {},
+          "io.modelcontextprotocol/clientInfo": { name: "openoak-http-test", version: "1" },
+        },
+      },
+    }),
+  });
+}
+
+function enforceRateLimits(read: string, write: string) {
+  process.env.MCP_RATE_LIMIT_MODE = "enforce";
+  process.env.MCP_READ_RATE_LIMIT_PER_MINUTE = read;
+  process.env.MCP_WRITE_RATE_LIMIT_PER_MINUTE = write;
+}
+
+test.afterEach(() => {
+  delete process.env.MCP_RATE_LIMIT_MODE;
+  delete process.env.MCP_READ_RATE_LIMIT_PER_MINUTE;
+  delete process.env.MCP_WRITE_RATE_LIMIT_PER_MINUTE;
+  resetMcpRateLimitsForTests();
+});
 
 test("rejects an unapproved host before authentication", async () => {
   const handler = createMcpRequestHandler(() => undefined);
@@ -67,27 +110,55 @@ test("preflight advertises modern routing headers and echoes only approved origi
 
 test("read-only tokens receive an HTTP insufficient_scope challenge for write tools", async () => {
   const handler = createMcpRequestHandler(() => authInfo(["openoak:read"]));
-  const response = await handler(new Request("https://mcp.openoak.org", {
-    method: "POST",
-    headers: {
-      ...canonicalHeaders,
-      authorization: "Bearer test-token",
-      accept: "application/json",
-      "content-type": "application/json",
-      "mcp-method": "tools/call",
-      "mcp-name": "todo_create_task",
-      "mcp-protocol-version": "2026-07-28",
-    },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "tools/call",
-      params: { name: "todo_create_task", arguments: {} },
-    }),
-  }));
-  assert.equal(response.status, 403);
-  const challenge = response.headers.get("www-authenticate") || "";
-  assert.match(challenge, /insufficient_scope/);
-  assert.match(challenge, /scope="openoak:write"/);
-  assert.match(challenge, /resource_metadata=/);
+  for (const name of ["todo_create_task", "kanban_v2_apply_operation"]) {
+    const response = await handler(modernRequest("tools/call", { name, arguments: {} }));
+    assert.equal(response.status, 403, name);
+    const challenge = response.headers.get("www-authenticate") || "";
+    assert.match(challenge, /insufficient_scope/, name);
+    assert.match(challenge, /scope="openoak:write"/, name);
+    assert.match(challenge, /resource_metadata=/, name);
+  }
+});
+
+test("modular Kanban calls exhaust the write budget and leave the read budget available", async () => {
+  enforceRateLimits("1", "1");
+  const handler = createMcpRequestHandler(() => authInfo(["openoak:read", "openoak:write"]));
+  // An empty input lets the call reach transport validation without writing to a database.
+  const operation = { name: "kanban_v2_apply_operation", arguments: {} };
+  const first = await handler(modernRequest("tools/call", operation));
+  assert.equal(first.status, 200);
+  assert.equal((await first.json()).result.isError, true);
+
+  const second = await handler(modernRequest("tools/call", operation));
+  assert.equal(second.status, 429);
+  assert.equal(second.headers.get("RateLimit-Limit"), "1");
+  assert.equal(second.headers.get("RateLimit-Remaining"), "0");
+
+  const read = await handler(modernRequest("tools/call", { name: "openoak_connection_status", arguments: {} }));
+  assert.equal(read.status, 200);
+  assert.equal((await read.json()).result.structuredContent.status, "connected");
+});
+
+test("every advertised tool uses the rate budget for its required scope", async (t) => {
+  enforceRateLimits("1", "2");
+  t.mock.method(console, "info", () => {});
+  const auth = authInfo(["openoak:read", "openoak:write"]);
+  const handler = createMcpRequestHandler(() => auth);
+  const list = await handler(modernRequest("tools/list"));
+  assert.equal(list.status, 200);
+  const { result: { tools } } = await list.json();
+
+  // Exhaust both budgets so each call identifies its bucket without running the tool.
+  const request = modernRequest("tools/list");
+  request.auth = auth;
+  checkMcpRateLimit(request, "openoak:write");
+  checkMcpRateLimit(request, "openoak:write");
+
+  for (const { name, annotations } of tools) {
+    const scope = getOpenOakToolScope(name);
+    assert.equal(scope, annotations.readOnlyHint ? "openoak:read" : "openoak:write", name);
+    const response = await handler(modernRequest("tools/call", { name, arguments: {} }));
+    assert.equal(response.status, 429, name);
+    assert.equal(response.headers.get("RateLimit-Limit"), scope === "openoak:write" ? "2" : "1", name);
+  }
 });

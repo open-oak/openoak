@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { OpenOakScope } from "./tool-runtime";
 
 type Bucket = { count: number; resetAt: number };
 const buckets = new Map<string, Bucket>();
@@ -18,7 +19,8 @@ function pseudonymousKey(request: Request) {
   return createHash("sha256").update(`${clientId}\0${userId}`).digest("base64url").slice(0, 24);
 }
 
-export function checkMcpRateLimit(request: Request, isWrite: boolean, now = Date.now()) {
+export function checkMcpRateLimit(request: Request, scope: OpenOakScope, now = Date.now()) {
+  const isWrite = scope === "openoak:write";
   const limit = positiveInteger(
     isWrite ? process.env.MCP_WRITE_RATE_LIMIT_PER_MINUTE : process.env.MCP_READ_RATE_LIMIT_PER_MINUTE,
     isWrite ? 90 : 240,

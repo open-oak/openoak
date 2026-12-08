@@ -8,7 +8,6 @@ import { createMcpHandler, generateProtectedResourceMetadata } from "mcp-handler
 import { OPENOAK_OUTPUT_SCHEMAS, registerOpenOakTools } from "../lib/register-tools.ts";
 
 const appRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
-const registrySource = readFileSync(join(appRoot, "lib/register-tools.ts"), "utf8");
 
 const expectedTools = [
   "openoak_connection_status",
@@ -60,9 +59,7 @@ const expectedTools = [
   "todo_delete_subtask",
 ];
 
-test("the public registry contains the legacy tools and explicit modular reads", () => {
-  const actual = [...registrySource.matchAll(/\n\s{4}"((?:openoak|outline|kanban|todo)_[a-z0-9_]+)",/g)].map((match) => match[1]);
-  assert.deepEqual(actual, expectedTools);
+test("the public output schemas cover the legacy and modular tools", () => {
   assert.deepEqual(Object.keys(OPENOAK_OUTPUT_SCHEMAS), expectedTools);
 });
 
@@ -149,6 +146,9 @@ test("every tool publishes strict input and output schemas plus matching safety 
     const name = tool.name;
     assert.equal(tool.inputSchema.additionalProperties, false, `${name} input must reject unknown fields`);
     assert.equal(tool.outputSchema.additionalProperties, false, `${name} output must reject unknown fields`);
+    if (name === "todo_delete_task" || name === "outline_delete_note") {
+      assert.match(tool.description, /^Move .* to Trash/);
+    }
     if (reads.has(name)) {
       assert.deepEqual(tool.annotations, {
         readOnlyHint: true,

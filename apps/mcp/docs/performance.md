@@ -8,7 +8,7 @@ Use a short-lived full-access token belonging only to the dedicated MCP test acc
 MCP_BENCHMARK_TOKEN=... npm --workspace @openoak/mcp run benchmark
 ```
 
-The benchmark takes 20 warm samples plus a first-call sample for discovery, connection status, paginated reads, and search. Set `MCP_BENCHMARK_OUTLINE_NOTE_ID` to include a detailed read. Disposable writes are opt-in with `MCP_BENCHMARK_ALLOW_WRITES=true`; they create and immediately delete notes in the test account.
+The benchmark takes 20 warm samples plus a first-call sample for discovery, connection status, paginated reads, and search. Set `MCP_BENCHMARK_OUTLINE_NOTE_ID` to include a detailed read. Disposable writes are opt-in with `MCP_BENCHMARK_ALLOW_WRITES=true`; they create notes in the test account and immediately move them to Trash.
 
 The enforced budgets are 300 ms for discovery, 1 second for connection status, 1.5 seconds for reads/search, 2 seconds for mutations, and 3 seconds for each observed first call. Preserve the JSON or table output with the client-compatibility record when making a release decision.
 

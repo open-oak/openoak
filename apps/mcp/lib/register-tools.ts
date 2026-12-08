@@ -43,46 +43,7 @@ import {
   todoUpdateTask,
 } from "@openoak/todo/mcp";
 import { z } from "zod";
-import {
-  createAnnotations,
-  deleteAnnotations,
-  readAnnotations,
-  runTool,
-  updateAnnotations,
-  type OpenOakScope,
-} from "./tool-runtime";
-
-export const OPENOAK_WRITE_TOOL_NAMES = new Set([
-  "outline_create_folder",
-  "outline_update_folder",
-  "outline_delete_folder",
-  "outline_create_note",
-  "outline_update_note",
-  "outline_delete_note",
-  "kanban_create_board",
-  "kanban_update_board",
-  "kanban_delete_board",
-  "kanban_create_list",
-  "kanban_update_list",
-  "kanban_delete_list",
-  "kanban_create_card",
-  "kanban_update_card",
-  "kanban_move_card",
-  "kanban_delete_card",
-  "todo_create_list",
-  "todo_update_list",
-  "todo_delete_list",
-  "todo_create_task",
-  "todo_update_task",
-  "todo_delete_task",
-  "todo_create_subtask",
-  "todo_update_subtask",
-  "todo_delete_subtask",
-]);
-
-export function isWriteToolName(name: string) {
-  return OPENOAK_WRITE_TOOL_NAMES.has(name);
-}
+import { runTool, type OpenOakScope } from "./tool-runtime";
 
 const id = z.string().trim().min(1).max(500).describe("Opaque OpenOak ID.");
 const cursor = z.string().min(1).max(500).optional().describe("Opaque cursor returned by the previous page.");
@@ -287,28 +248,43 @@ function summaryCount(result: Record<string, unknown>, singular: string, plural 
   return `${count} ${count === 1 ? singular : plural}.`;
 }
 
-function register<T extends z.ZodRawShape>(
-  server: McpServer,
+type ToolKind = "read" | "create" | "update" | "destructive";
+
+function defineTool<T extends z.ZodRawShape>(
   name: OpenOakToolName,
   title: string,
   description: string,
   inputSchema: z.ZodObject<T>,
-  annotations: ToolAnnotations,
-  requiredScope: OpenOakScope,
+  kind: ToolKind,
   operation: (userId: string, input: z.output<z.ZodObject<T>>, context: ServerContext) => Promise<unknown>,
   summarize: (result: Record<string, unknown>) => string,
 ) {
-  server.registerTool(
+  const readOnly = kind === "read";
+  const requiredScope: OpenOakScope = readOnly ? "openoak:read" : "openoak:write";
+  const annotations: ToolAnnotations = {
+    readOnlyHint: readOnly,
+    destructiveHint: kind === "destructive",
+    idempotentHint: kind !== "create",
+    openWorldHint: false,
+  };
+
+  return {
     name,
-    { title, description, inputSchema, outputSchema: OPENOAK_OUTPUT_SCHEMAS[name], annotations },
-    async (input, context: ServerContext) => runTool(
-      name,
-      requiredScope,
-      context,
-      (userId) => operation(userId, input, context),
-      summarize,
-    ),
-  );
+    requiredScope,
+    register(server: McpServer) {
+      server.registerTool(
+        name,
+        { title, description, inputSchema, outputSchema: OPENOAK_OUTPUT_SCHEMAS[name], annotations },
+        async (input, context: ServerContext) => runTool(
+          name,
+          requiredScope,
+          context,
+          (userId) => operation(userId, input, context),
+          summarize,
+        ),
+      );
+    },
+  };
 }
 
 function noteExcerpt(body: string) {
@@ -366,15 +342,13 @@ function compactTodoTask(task: Record<string, unknown>) {
   };
 }
 
-export function registerOpenOakTools(server: McpServer) {
-  register(
-    server,
+const tools = [
+  defineTool(
     "openoak_connection_status",
     "Check OpenOak connection",
     "Confirm that the authenticated OpenOak connection is active and show only its granted OpenOak scopes and available products. Returns no account identity or private content.",
     z.object({}).strict(),
-    readAnnotations,
-    "openoak:read",
+    "read",
     async (_userId, _input, context) => ({
       status: "connected" as const,
       serviceVersion: process.env.VERCEL_GIT_COMMIT_SHA || process.env.npm_package_version || "0.1.0",
@@ -384,16 +358,14 @@ export function registerOpenOakTools(server: McpServer) {
       products: ["outline", "kanban", "todo"] as const,
     }),
     () => "OpenOak is connected.",
-  );
+  ),
 
-  register(
-    server,
+  defineTool(
     "openoak_search",
     "Search OpenOak",
     "Bounded keyword search across the authenticated user's Outline notes, Kanban boards/lists/cards, and Todo tasks. This is literal keyword search, not semantic search.",
     z.object({ query: z.string().trim().min(1).max(200), limit }).strict(),
-    readAnnotations,
-    "openoak:read",
+    "read",
     async (userId, input) => {
       const [outline, kanban, todo] = await Promise.all([
         outlineListNotes(userId, { query: input.query, limit: input.limit }),
@@ -429,60 +401,50 @@ export function registerOpenOakTools(server: McpServer) {
       return { query: input.query, items, count: items.length };
     },
     (result) => summaryCount(result, "match", "matches"),
-  );
+  ),
 
-  register(
-    server,
+  defineTool(
     "outline_list_folders",
     "List Outline folders",
     "List the authenticated user's flat note folders with note counts.",
     z.object({}).strict(),
-    readAnnotations,
-    "openoak:read",
+    "read",
     (userId) => outlineListFolders(userId),
     (result) => summaryCount(result, "folder"),
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "outline_create_folder",
     "Create Outline folder",
     "Create a flat folder for organizing Outline notes.",
     z.object({ name: z.string().trim().min(1).max(80) }).strict(),
-    createAnnotations,
-    "openoak:write",
+    "create",
     async (userId, input) => compactFolderMutation(await outlineCreateFolder(userId, input)),
     (result) => `Created folder ${String(result.id)}.`,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "outline_update_folder",
     "Update Outline folder",
     "Rename an owned Outline folder. Requires expectedUpdatedAt and rejects stale changes.",
     z.object({ id, expectedUpdatedAt, name: z.string().trim().min(1).max(80) }).strict(),
-    updateAnnotations,
-    "openoak:write",
+    "update",
     async (userId, input) => compactFolderMutation(await outlineUpdateFolder(userId, input)),
     (result) => `Updated folder ${String(result.id)}.`,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "outline_delete_folder",
     "Delete Outline folder",
     "Delete an owned folder and safely move its notes back to unfiled Notes. Requires expectedUpdatedAt.",
     z.object({ id, expectedUpdatedAt }).strict(),
-    deleteAnnotations,
-    "openoak:write",
+    "destructive",
     (userId, input) => outlineDeleteFolder(userId, input),
     (result) => result.alreadyAbsent ? "The folder was already absent." : `Deleted folder ${String(result.id)} and unfiled ${String(result.movedNoteCount)} notes.`,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "outline_list_notes",
     "List Outline notes",
     "List or keyword-filter the authenticated user's notes. Bodies are returned as canonical Markdown excerpts; use outline_get_note for the complete body.",
     z.object({ query: z.string().trim().max(200).optional(), folderId: folderFilterId, limit, cursor }).strict(),
-    readAnnotations,
-    "openoak:read",
+    "read",
     async (userId, input) => {
       const page = await outlineListNotes(userId, input);
       return {
@@ -491,20 +453,17 @@ export function registerOpenOakTools(server: McpServer) {
       };
     },
     (result) => summaryCount(result, "note"),
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "outline_get_note",
     "Get Outline note",
     "Get one owned Outline note, including its complete canonical Markdown body and concurrency timestamp.",
     z.object({ id }).strict(),
-    readAnnotations,
-    "openoak:read",
+    "read",
     (userId, input) => outlineGetNote(userId, input.id as string),
     (result) => `Read note ${String(result.id)}.`,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "outline_create_note",
     "Create Outline note",
     "Create an Outline note. The body is stored as unprefixed canonical Markdown.",
@@ -514,13 +473,11 @@ export function registerOpenOakTools(server: McpServer) {
       color: z.enum(["default", "green", "blue", "purple", "coral", "gold"]).optional(),
       folderId: createFolderId,
     }).strict(),
-    createAnnotations,
-    "openoak:write",
+    "create",
     async (userId, input) => compactEntityMutation(await outlineCreateNote(userId, input)),
     (result) => `Created note ${String(result.id)}.`,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "outline_update_note",
     "Update Outline note",
     "Update fields on an owned Outline note. Requires expectedUpdatedAt and returns a conflict instead of overwriting a newer edit.",
@@ -532,128 +489,110 @@ export function registerOpenOakTools(server: McpServer) {
       color: z.enum(["default", "green", "blue", "purple", "coral", "gold"]).optional(),
       folderId: updateFolderId,
     }).strict(),
-    updateAnnotations,
-    "openoak:write",
+    "update",
     async (userId, input) => compactEntityMutation(await outlineUpdateNote(userId, input as Parameters<typeof outlineUpdateNote>[1])),
     (result) => `Updated note ${String(result.id)}.`,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "outline_delete_note",
-    "Delete Outline note",
-    "Permanently delete an owned Outline note. Requires expectedUpdatedAt; repeating a completed deletion is safe.",
+    "Move Outline note to Trash",
+    "Move an owned Outline note to Trash. Requires expectedUpdatedAt; repeating a completed move to Trash is safe.",
     z.object({ id, expectedUpdatedAt }).strict(),
-    deleteAnnotations,
-    "openoak:write",
+    "destructive",
     (userId, input) => outlineDeleteNote(userId, input as Parameters<typeof outlineDeleteNote>[1]),
-    (result) => result.alreadyAbsent ? "The note was already absent." : `Deleted note ${String(result.id)}.`,
-  );
+    (result) => result.alreadyAbsent ? "The note was already absent." : `Moved note ${String(result.id)} to Trash.`,
+  ),
 
-  register(
-    server,
+  defineTool(
     "kanban_v2_list_boards",
     "List modular Kanban boards",
     "Read bounded board summaries and stable board keys. Cursors restart explicitly if records change. Available after this account's modular cutover.",
-    kanbanV2ReadSchemas.boards.input, readAnnotations, "openoak:read", (userId, input) => listV2Boards(userId, input),
+    kanbanV2ReadSchemas.boards.input, "read", (userId, input) => listV2Boards(userId, input),
     () => KANBAN_V2_SUMMARY,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "kanban_v2_list_lists",
     "List modular Kanban lists",
     "Read bounded list metadata, ordering versions and counts for one authorized board without card content.",
-    kanbanV2ReadSchemas.lists.input, readAnnotations, "openoak:read", (userId, input) => listV2Lists(userId, input),
+    kanbanV2ReadSchemas.lists.input, "read", (userId, input) => listV2Lists(userId, input),
     () => KANBAN_V2_SUMMARY,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "kanban_v2_list_cards",
     "List modular Kanban cards",
     "Read compact card summaries for one board with optional list, keyword and ID filters. Does not read the account aggregate. Use detail pages for complete descriptions.",
-    kanbanV2ReadSchemas.cards.input, readAnnotations, "openoak:read", (userId, input) => listV2Cards(userId, input),
+    kanbanV2ReadSchemas.cards.input, "read", (userId, input) => listV2Cards(userId, input),
     () => KANBAN_V2_SUMMARY,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "kanban_v2_get_card",
     "Get modular Kanban card",
     "Read one complete card with independent content and placement versions. Set archived=true for an archived card; use the same flag for detail chunks. An oversized legacy card returns detail_required; follow its cursor with kanban_v2_read_detail_chunk.",
-    kanbanV2ReadSchemas.card.input, readAnnotations, "openoak:read", (userId, input) => getV2Card(userId, input),
+    kanbanV2ReadSchemas.card.input, "read", (userId, input) => getV2Card(userId, input),
     () => KANBAN_V2_SUMMARY,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "kanban_v2_read_card_details",
     "Read complete Kanban card details",
     "Read up to 50 complete cards, bounded by response bytes as well as count. Follow nextCursor until absent. Resolve detail_required entries with detail chunks; descriptions are never silently truncated. Restart from the first page on restart_read.",
-    kanbanV2ReadSchemas["card-details"].input, readAnnotations, "openoak:read", (userId, input) => readV2CardDetails(userId, input),
+    kanbanV2ReadSchemas["card-details"].input, "read", (userId, input) => readV2CardDetails(userId, input),
     () => KANBAN_V2_SUMMARY,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "kanban_v2_read_detail_chunk",
     "Read oversized Kanban detail chunk",
     "Follow the cursor for one oversized legacy card. Concatenate jsonFragment strings in sequence and parse the completed JSON. Reauthorization and card versions are checked on every chunk; restart_read means discard the old partial result.",
-    kanbanV2ReadSchemas["detail-chunks"].input, readAnnotations, "openoak:read", (userId, input) => readV2DetailChunk(userId, input),
+    kanbanV2ReadSchemas["detail-chunks"].input, "read", (userId, input) => readV2DetailChunk(userId, input),
     () => KANBAN_V2_SUMMARY,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "kanban_v2_get_changes",
     "Read modular Kanban changes",
     "Read bounded identity/deletion markers since a board revision, or continue a large operation's refreshCursor. Refetch affected items through detail/list reads. Restart a stale page cursor.",
-    kanbanV2ReadSchemas.changes.input, readAnnotations, "openoak:read", (userId, input) => getV2Changes(userId, input),
+    kanbanV2ReadSchemas.changes.input, "read", (userId, input) => getV2Changes(userId, input),
     () => KANBAN_V2_SUMMARY,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "kanban_v2_list_archive",
     "Search archived Kanban cards",
     "Read paginated archived cards, optionally searching title and content with query. Read a complete archived card with kanban_v2_get_card archived=true, and pass archived=true for its detail chunks. Restore with card.restore and the current deletionId; choose destinationListId when needed. Only the owner can permanently delete using card.purge with confirmPermanent=true.",
-    kanbanV2ReadSchemas.archive.input, readAnnotations, "openoak:read", (userId, input) => listV2Archive(userId, input),
+    kanbanV2ReadSchemas.archive.input, "read", (userId, input) => listV2Archive(userId, input),
     () => KANBAN_V2_SUMMARY,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "kanban_v2_list_trash",
     "Read archived Kanban cards (compatibility)",
     "Compatibility alias for archive reads. New clients should use kanban_v2_list_archive. Use deletionId with card.restore or owner-only card.purge. Restore appends to the original list, or the first remaining list when the original is gone. Board deletion also permanently removes its archive.",
-    kanbanV2ReadSchemas.trash.input, readAnnotations, "openoak:read", (userId, input) => listV2Trash(userId, input),
+    kanbanV2ReadSchemas.trash.input, "read", (userId, input) => listV2Trash(userId, input),
     () => KANBAN_V2_SUMMARY,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "kanban_v2_apply_operation",
     "Apply modular Kanban operation",
     "Apply one strictly validated board/list/card operation with a stable operationId and the epoch/item versions from v2 reads. Retry the exact same payload/ID after a lost response. Changed payloads need new IDs; conflicts never overwrite unseen edits. card.archive retains a card in Archive indefinitely; card.delete is a compatibility alias for archiving; card.restore requires its current deletionId. card.purge permanently deletes an archived card and requires the owner plus confirmPermanent=true. archive.purge deletes all archived cards atomically for the owner with confirmPermanent=true and the expectedRevision from an unfiltered archive read; a changed board rejects the deletion. Board deletion remains permanent, including its archive. Profile selection is web-only.",
     z.object({ operation: kanbanOperationSchema.refine((operation) => operation.type !== "profile.selectBoard", "Profile selection is web-only.") }).strict(),
-    deleteAnnotations, "openoak:write", (userId, input) => applyKanbanOperation(userId, input.operation),
+    "destructive", (userId, input) => applyKanbanOperation(userId, input.operation),
     () => KANBAN_V2_SUMMARY,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "kanban_list_boards",
     "List Kanban boards",
     "List owned Kanban boards with counts, stable links, and the document revision required by mutations.",
     z.object({ limit, cursor }).strict(),
-    readAnnotations,
-    "openoak:read",
+    "read",
     (userId, input) => kanbanListBoards(userId, input),
     (result) => summaryCount(result, "board"),
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "kanban_get_board",
     "Get Kanban board",
     "Get one owned Kanban board with metadata, list summaries, card counts, and the document revision required by mutations. Use kanban_list_cards and kanban_get_card for card content.",
     z.object({ id }).strict(),
-    readAnnotations,
-    "openoak:read",
+    "read",
     (userId, input) => kanbanGetBoard(userId, input.id as string),
     (result) => `Read board ${String((result.board as Record<string, unknown> | undefined)?.id ?? "")}.`,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "kanban_list_cards",
     "List Kanban cards",
     "List compact Kanban card summaries with optional board, list, and keyword filters. Use kanban_get_card for a complete description.",
@@ -664,35 +603,29 @@ export function registerOpenOakTools(server: McpServer) {
       limit,
       cursor,
     }).strict(),
-    readAnnotations,
-    "openoak:read",
+    "read",
     (userId, input) => kanbanListCards(userId, input),
     (result) => summaryCount(result, "card"),
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "kanban_get_card",
     "Get Kanban card",
     "Get one complete Kanban card and the document revision required by mutations.",
     z.object({ boardId: id, id }).strict(),
-    readAnnotations,
-    "openoak:read",
+    "read",
     (userId, input) => kanbanGetCard(userId, input.boardId as string, input.id as string),
     (result) => `Read card ${String((result.card as Record<string, unknown> | undefined)?.id ?? "")}.`,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "kanban_create_board",
     "Create Kanban board",
     "Create a board using document-level compare-and-swap. Pass the exact expectedRevision from the latest Kanban read.",
     z.object({ name: z.string().trim().min(1).max(160), expectedRevision }).strict(),
-    createAnnotations,
-    "openoak:write",
+    "create",
     (userId, input) => kanbanCreateBoard(userId, input as Parameters<typeof kanbanCreateBoard>[1]),
     (result) => `Created board ${String(result.id)}.`,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "kanban_update_board",
     "Update Kanban board",
     "Update board name or appearance using document-level compare-and-swap. Stale revisions are rejected.",
@@ -704,25 +637,21 @@ export function registerOpenOakTools(server: McpServer) {
       wallpaper: z.enum(["none", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]).optional(),
       wallpaperBlur: z.boolean().optional(),
     }).strict(),
-    updateAnnotations,
-    "openoak:write",
+    "update",
     (userId, input) => kanbanUpdateBoard(userId, input as Parameters<typeof kanbanUpdateBoard>[1]),
     (result) => `Updated board ${String(result.id)}.`,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "kanban_delete_board",
     "Delete Kanban board",
     "Permanently delete a board using document-level compare-and-swap. Deleting the final board resets it to an empty Main board; repeating a completed deletion is safe.",
     z.object({ id, expectedRevision }).strict(),
-    deleteAnnotations,
-    "openoak:write",
+    "destructive",
     (userId, input) => kanbanDeleteBoard(userId, input as Parameters<typeof kanbanDeleteBoard>[1]),
     (result) => result.alreadyAbsent ? "The board was already absent." : `Deleted board ${String(result.id)}.`,
-  );
+  ),
 
-  register(
-    server,
+  defineTool(
     "kanban_create_list",
     "Create Kanban list",
     "Create a list on a board using document-level compare-and-swap.",
@@ -733,13 +662,11 @@ export function registerOpenOakTools(server: McpServer) {
       color: z.enum(["default", "blue", "purple", "coral", "green", "gold"]).optional(),
       icon: z.enum(["circle", "clock", "check", "flag", "briefcase", "star", "calendar", "todo"]).optional(),
     }).strict(),
-    createAnnotations,
-    "openoak:write",
+    "create",
     (userId, input) => kanbanCreateList(userId, input as Parameters<typeof kanbanCreateList>[1]),
     (result) => `Created list ${String(result.id)}.`,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "kanban_update_list",
     "Update Kanban list",
     "Update a board list using document-level compare-and-swap. Stale revisions are rejected.",
@@ -751,25 +678,21 @@ export function registerOpenOakTools(server: McpServer) {
       color: z.enum(["default", "blue", "purple", "coral", "green", "gold"]).optional(),
       icon: z.enum(["circle", "clock", "check", "flag", "briefcase", "star", "calendar", "todo"]).optional(),
     }).strict(),
-    updateAnnotations,
-    "openoak:write",
+    "update",
     (userId, input) => kanbanUpdateList(userId, input as Parameters<typeof kanbanUpdateList>[1]),
     (result) => `Updated list ${String(result.id)}.`,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "kanban_delete_list",
     "Delete Kanban list",
     "Permanently delete a board list using compare-and-swap. Its cards move to the first remaining list; the final list cannot be deleted; repeating a completed deletion is safe.",
     z.object({ boardId: id, id, expectedRevision }).strict(),
-    deleteAnnotations,
-    "openoak:write",
+    "destructive",
     (userId, input) => kanbanDeleteList(userId, input as Parameters<typeof kanbanDeleteList>[1]),
     (result) => result.alreadyAbsent ? "The list was already absent." : `Deleted list ${String(result.id)}.`,
-  );
+  ),
 
-  register(
-    server,
+  defineTool(
     "kanban_create_card",
     "Create Kanban card",
     "Create a card in a board list using document-level compare-and-swap.",
@@ -782,13 +705,11 @@ export function registerOpenOakTools(server: McpServer) {
       dueDate: z.string().max(100).optional(),
       color: z.enum(["green", "yellow", "red"]).nullable().optional(),
     }).strict(),
-    createAnnotations,
-    "openoak:write",
+    "create",
     (userId, input) => kanbanCreateCard(userId, input as Parameters<typeof kanbanCreateCard>[1]),
     (result) => `Created card ${String(result.id)}.`,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "kanban_update_card",
     "Update Kanban card",
     "Update card fields using document-level compare-and-swap. Use kanban_move_card to change its list or position.",
@@ -801,47 +722,39 @@ export function registerOpenOakTools(server: McpServer) {
       dueDate: z.string().max(100).optional(),
       color: z.enum(["green", "yellow", "red"]).nullable().optional(),
     }).strict(),
-    updateAnnotations,
-    "openoak:write",
+    "update",
     (userId, input) => kanbanUpdateCard(userId, input as Parameters<typeof kanbanUpdateCard>[1]),
     (result) => `Updated card ${String(result.id)}.`,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "kanban_move_card",
     "Move Kanban card",
     "Move a card to a list and optionally a zero-based position using document-level compare-and-swap.",
     z.object({ boardId: id, id, listId: id, index: z.number().int().nonnegative().optional(), expectedRevision }).strict(),
-    updateAnnotations,
-    "openoak:write",
+    "update",
     (userId, input) => kanbanMoveCard(userId, input as Parameters<typeof kanbanMoveCard>[1]),
     (result) => `Moved card ${String(result.id)}.`,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "kanban_delete_card",
     "Delete Kanban card",
     "Remove a card using document-level compare-and-swap. Modular boards archive it; legacy document storage deletes permanently. Use v2 reads and operations for recovery. Repeating a completed deletion is safe.",
     z.object({ boardId: id, id, expectedRevision }).strict(),
-    deleteAnnotations,
-    "openoak:write",
+    "destructive",
     (userId, input) => kanbanDeleteCard(userId, input as Parameters<typeof kanbanDeleteCard>[1]),
     (result) => result.alreadyAbsent ? "The card was already absent." : `Deleted card ${String(result.id)}.`,
-  );
+  ),
 
-  register(
-    server,
+  defineTool(
     "todo_list_lists",
     "List Todo lists",
     "List Todo lists the authenticated user owns or has joined. Results include owner/editor access, sharing metadata, task counts, stable links, and concurrency timestamps; private system views are not shareable lists.",
     z.object({ limit, cursor }).strict(),
-    readAnnotations,
-    "openoak:read",
+    "read",
     (userId, input) => todoListLists(userId, input),
     (result) => summaryCount(result, "list"),
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "todo_create_list",
     "Create Todo list",
     "Create an owned custom Todo list. Custom lists are the only Todo lists that can be shared.",
@@ -850,13 +763,11 @@ export function registerOpenOakTools(server: McpServer) {
       themeColor: nullableText(100).optional(),
       backgroundImage: nullableText(2_000).optional(),
     }).strict(),
-    createAnnotations,
-    "openoak:write",
+    "create",
     async (userId, input) => compactEntityMutation(await todoCreateList(userId, input as Parameters<typeof todoCreateList>[1])),
     (result) => `Created list ${String(result.id)}.`,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "todo_update_list",
     "Update Todo list",
     "Update an owned or joined custom Todo list that the user can edit. Requires expectedUpdatedAt and rejects stale writes; invite and access management are not available through this tool.",
@@ -867,13 +778,11 @@ export function registerOpenOakTools(server: McpServer) {
       themeColor: nullableText(100).optional(),
       backgroundImage: nullableText(2_000).optional(),
     }).strict(),
-    updateAnnotations,
-    "openoak:write",
+    "update",
     async (userId, input) => compactEntityMutation(await todoUpdateList(userId, input as Parameters<typeof todoUpdateList>[1])),
     (result) => `Updated list ${String(result.id)}.`,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "todo_delete_list",
     "Delete Todo list",
     "Permanently delete an owned custom Todo list and all its tasks/subtasks. Joined lists and the private default Tasks list cannot be deleted here. Requires expectedUpdatedAt plus expected task and subtask counts; repeating a completed deletion is safe.",
@@ -883,14 +792,12 @@ export function registerOpenOakTools(server: McpServer) {
       expectedTaskCount: z.number().int().nonnegative(),
       expectedSubtaskCount: z.number().int().nonnegative(),
     }).strict(),
-    deleteAnnotations,
-    "openoak:write",
+    "destructive",
     (userId, input) => todoDeleteList(userId, input as Parameters<typeof todoDeleteList>[1]),
     (result) => result.alreadyAbsent ? "The list was already absent." : `Deleted list ${String(result.id)}.`,
-  );
+  ),
 
-  register(
-    server,
+  defineTool(
     "todo_list_tasks",
     "List Todo tasks",
     "List, filter, or keyword-search compact task summaries in owned and joined Todo lists. Notes are excerpts and subtasks are counts; use todo_get_task for complete notes and subtasks.",
@@ -905,27 +812,23 @@ export function registerOpenOakTools(server: McpServer) {
       limit,
       cursor,
     }).strict(),
-    readAnnotations,
-    "openoak:read",
+    "read",
     async (userId, input) => {
       const page = await todoListTasks(userId, input);
       return { ...page, items: page.items.map((task) => compactTodoTask(task)) };
     },
     (result) => summaryCount(result, "task"),
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "todo_get_task",
     "Get Todo task",
     "Get one task from an owned or joined Todo list with private per-user flags, creator identity, all subtasks, a stable link, and concurrency timestamps.",
     z.object({ id }).strict(),
-    readAnnotations,
-    "openoak:read",
+    "read",
     (userId, input) => todoGetTask(userId, input.id as string),
     (result) => `Read task ${String(result.id)}.`,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "todo_create_task",
     "Create Todo task",
     "Create a task in an owned or joined editable custom list. Without listId, the user's private default Tasks list is used or created; creator identity is retained independently of later moves.",
@@ -938,13 +841,11 @@ export function registerOpenOakTools(server: McpServer) {
       isImportant: z.boolean().optional(),
       isMyDay: z.boolean().optional(),
     }).strict(),
-    createAnnotations,
-    "openoak:write",
+    "create",
     async (userId, input) => compactTaskMutation(await todoCreateTask(userId, input as Parameters<typeof todoCreateTask>[1])),
     (result) => `Created task ${String(result.id)}.`,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "todo_update_task",
     "Update Todo task",
     "Update shared task content or private isMyDay/isImportant state, or move a task between lists the user can edit. Moving requires edit access to source and destination, retains creator identity, and rejects stale expectedUpdatedAt values.",
@@ -959,36 +860,30 @@ export function registerOpenOakTools(server: McpServer) {
       isMyDay: z.boolean().optional(),
       listId: id.optional(),
     }).strict(),
-    updateAnnotations,
-    "openoak:write",
+    "update",
     async (userId, input) => compactTaskMutation(await todoUpdateTask(userId, input as Parameters<typeof todoUpdateTask>[1])),
     (result) => `Updated task ${String(result.id)}.`,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "todo_delete_task",
-    "Delete Todo task",
-    "Permanently delete a task from an owned or joined editable list with its subtasks. Requires expectedUpdatedAt and expectedSubtaskCount; repeating a completed deletion is safe.",
+    "Move Todo task to Trash",
+    "Move a task and its subtasks to Trash from an owned or joined editable list. Requires expectedUpdatedAt and expectedSubtaskCount; repeating a completed move to Trash is safe.",
     z.object({ id, expectedUpdatedAt, expectedSubtaskCount: z.number().int().nonnegative() }).strict(),
-    deleteAnnotations,
-    "openoak:write",
+    "destructive",
     (userId, input) => todoDeleteTask(userId, input as Parameters<typeof todoDeleteTask>[1]),
-    (result) => result.alreadyAbsent ? "The task was already absent." : `Deleted task ${String(result.id)}.`,
-  );
+    (result) => result.alreadyAbsent ? "The task was already absent." : `Moved task ${String(result.id)} to Trash.`,
+  ),
 
-  register(
-    server,
+  defineTool(
     "todo_create_subtask",
     "Create Todo subtask",
     "Create a subtask under a task in an owned or joined editable Todo list.",
     z.object({ taskId: id, title: z.string().trim().min(1).max(500), isCompleted: z.boolean().optional() }).strict(),
-    createAnnotations,
-    "openoak:write",
+    "create",
     async (userId, input) => compactSubtaskMutation(await todoCreateSubtask(userId, input as Parameters<typeof todoCreateSubtask>[1])),
     (result) => `Created subtask ${String(result.id)}.`,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "todo_update_subtask",
     "Update Todo subtask",
     "Update a subtask in an owned or joined editable Todo list. Requires expectedUpdatedAt and rejects stale writes.",
@@ -998,20 +893,27 @@ export function registerOpenOakTools(server: McpServer) {
       title: z.string().trim().min(1).max(500).optional(),
       isCompleted: z.boolean().optional(),
     }).strict(),
-    updateAnnotations,
-    "openoak:write",
+    "update",
     async (userId, input) => compactSubtaskMutation(await todoUpdateSubtask(userId, input as Parameters<typeof todoUpdateSubtask>[1])),
     (result) => `Updated subtask ${String(result.id)}.`,
-  );
-  register(
-    server,
+  ),
+  defineTool(
     "todo_delete_subtask",
     "Delete Todo subtask",
     "Permanently delete a subtask in an owned or joined editable Todo list. Requires expectedUpdatedAt; repeating a completed deletion is safe.",
     z.object({ id, expectedUpdatedAt }).strict(),
-    deleteAnnotations,
-    "openoak:write",
+    "destructive",
     (userId, input) => todoDeleteSubtask(userId, input as Parameters<typeof todoDeleteSubtask>[1]),
     (result) => result.alreadyAbsent ? "The subtask was already absent." : `Deleted subtask ${String(result.id)}.`,
-  );
+  ),
+];
+
+const toolScopes = new Map<string, OpenOakScope>(tools.map(({ name, requiredScope }) => [name, requiredScope]));
+
+export function getOpenOakToolScope(name: string) {
+  return toolScopes.get(name);
+}
+
+export function registerOpenOakTools(server: McpServer) {
+  for (const tool of tools) tool.register(server);
 }
