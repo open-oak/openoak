@@ -1,15 +1,15 @@
-# OpenTodo
+# OpenTodo by OpenOak
 
-> OpenTodo is a cleaner, open-source task app with smart lists, quick capture, subtasks, search, themes, and polished desktop and mobile views. Part of OpenOak. Free.
+> OpenTodo by OpenOak is a cleaner, open-source task app with smart lists, quick capture, subtasks, search, themes, and polished desktop and mobile views. Free.
 
 ## Sibling OpenOak apps
 
-- [OpenOutline](https://www.openoutline.org/): Structured open-source notes app for outlines, drafts, and reference material that stays easy to scan. In development.
+- [OpenOutline](https://www.openoutline.org/): Structured open-source notes app for outlines, drafts, and reference material that stays easy to scan. Available now, free.
 - [OpenKanban](https://www.openkanbanboard.org/): Open-source, board-based planner for projects and workflows, moving work across clear stages. In development.
 
 ## Moving from Microsoft To Do
 
-- [Microsoft To Do alternative](https://www.opentodo.org/microsoft-to-do-alternative): Microsoft To Do shuts down on 30 June 2027. How to move lists and tasks to OpenTodo by copy and paste or an export file, and what carries over.
+- [Microsoft To Do alternative](https://www.opentodo.org/microsoft-to-do-alternative): Microsoft To Do apps retire on 30 June 2027. How to move lists and tasks to OpenTodo by copy and paste or an export file, and what carries over.
 
 ## About OpenOak
 
