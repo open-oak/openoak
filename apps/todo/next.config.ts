@@ -1,8 +1,13 @@
+import path from "node:path";
 import type { NextConfig } from "next";
 import packageJson from "./package.json";
 import { pwaHeaders } from "../../shared/pwa/headers";
 
 const nextConfig: NextConfig = {
+  ...(process.env.OPENOAK_TODO_STANDALONE === "1" && {
+    output: "standalone",
+    outputFileTracingRoot: path.resolve(process.cwd(), "../.."),
+  }),
   env: {
     NEXT_PUBLIC_APP_VERSION: packageJson.version,
     NEXT_PUBLIC_BUILD_REVISION: process.env.VERCEL_GIT_COMMIT_SHA || process.env.OPENOAK_GIT_SHA || "",

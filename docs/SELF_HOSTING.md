@@ -58,6 +58,105 @@ Use `.env` in each workspace. Prisma loads this file for migrations. You can
 also set the values in the process environment. Next.js reads `.env.local`
 during build and startup, while Prisma skips that file.
 
+## Run with Docker
+
+Use Docker with Compose v2 to run OpenTodo with PostgreSQL 17 and local
+accounts. This example builds from source. Run the commands from the root of
+the complete repository checkout.
+
+### Install OpenTodo
+
+1. Create a root `.env` file with these settings. Replace the first placeholder
+   with the output of `openssl rand -hex 32` and the second with the output of
+   `openssl rand -base64 32`. Keep the file private (`chmod 600 .env`).
+   The example puts the database password in a URL. A hex password needs no
+   URL encoding.
+
+   ```dotenv
+   POSTGRES_PASSWORD=replace_with_generated_hex_password
+   BETTER_AUTH_SECRET=replace_with_generated_auth_secret
+   BETTER_AUTH_URL=http://localhost:3000
+   ```
+
+2. Build the app and migration images. Start PostgreSQL, apply the migrations,
+   then start Todo.
+
+   ```sh
+   docker compose --profile maintenance build
+   docker compose up -d --wait db
+   docker compose run --rm migrate
+   docker compose up -d --wait todo
+   ```
+
+3. Open <http://localhost:3000/login>, select **Sign up**, and save a task.
+   Reload to verify that it persists. Local signup needs no email transport.
+
+OpenTodo runs as a non-root user and checks its database connection through
+`/health`. The app and migration containers share the database container's
+network namespace to reach PostgreSQL on loopback. PostgreSQL listens only
+on loopback inside that namespace. The database service publishes Todo's HTTP
+port on the Docker host's loopback interface. For a public installation, put
+an HTTPS reverse proxy in front of this port and set `BETTER_AUTH_URL` to the
+public HTTPS origin before starting Todo. Keep the PostgreSQL port private.
+
+If you build the images outside Compose, use the repository root as the build
+context and `apps/todo/Dockerfile` as the Dockerfile. The default `runtime`
+target serves Todo on port 3000. Set `DATABASE_URL`, `BETTER_AUTH_SECRET`, and
+`BETTER_AUTH_URL` at runtime. Run the `migration` target once with the same
+database URL before starting the runtime image. For remote PostgreSQL, follow
+the [PostgreSQL TLS policy](DATABASE.md#postgresql-tls-contract).
+
+### Back up OpenTodo
+
+The named `todo-db` volume holds the database. Keep a database dump, the
+source revision, and a private copy of `.env` outside the checkout. The auth
+secret also signs list invite links.
+
+```sh
+umask 077
+docker compose exec -T db pg_dump -U opentodo -d open_todo -Fc > "$HOME/open-todo.dump"
+```
+
+Use a new dump filename for each backup. Check that the command succeeds
+before relying on the backup.
+
+### Upgrade OpenTodo
+
+Stop Todo, take a fresh backup, and check out the source revision you want to
+run. Keep the same Compose project name and settings. Build both images, start
+the database, apply the migrations, and recreate Todo.
+
+```sh
+docker compose stop todo
+# Take the backup and check out the new source revision before continuing.
+docker compose --profile maintenance build
+docker compose up -d --wait db
+docker compose run --rm migrate
+docker compose up -d --wait --force-recreate todo
+```
+
+If migration fails, leave Todo stopped while you check the output. After
+startup, verify login and open a saved task.
+
+### Restore OpenTodo
+
+Use the source revision that matches the backup and restore its settings.
+Stop the active Compose stack with `docker compose down` to free port 3000.
+Keep its volume. Use a new, unused Compose project name for the restore so
+PostgreSQL starts with an empty database.
+
+```sh
+docker compose -p open-todo-restore up -d --wait db
+docker compose -p open-todo-restore exec -T db \
+  pg_restore -U opentodo -d open_todo --single-transaction < "$HOME/open-todo.dump"
+docker compose -p open-todo-restore build todo
+docker compose -p open-todo-restore up -d --wait todo
+```
+
+Run the last two commands only after the restore succeeds. Verify login and
+saved tasks before switching traffic. Keep using the restore project name if
+you adopt that database.
+
 ## Run the shared suite
 
 This setup is advanced and best effort. It is how openoak.org runs, so the

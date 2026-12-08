@@ -1,0 +1,15 @@
+**
+!package.json
+!package-lock.json
+!apps/
+!apps/todo/
+!apps/todo/**
+!shared/
+!shared/**
+**/.env*
+**/.npmrc
+**/.next
+**/node_modules
+**/generated
+**/coverage
+**/*.tsbuildinfo

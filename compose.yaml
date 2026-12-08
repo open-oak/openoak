@@ -1,0 +1,56 @@
+x-todo-build: &todo-build
+  context: .
+  dockerfile: apps/todo/Dockerfile
+
+x-todo-database: &todo-database
+  DATABASE_URL: postgresql://opentodo:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@127.0.0.1:5432/open_todo
+
+services:
+  db:
+    image: postgres:17
+    command: ["postgres", "-c", "listen_addresses=127.0.0.1"]
+    environment:
+      POSTGRES_DB: open_todo
+      POSTGRES_USER: opentodo
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - todo-db:/var/lib/postgresql/data
+    # Todo shares this network namespace. Only its HTTP port is published.
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "opentodo", "-d", "open_todo"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  todo:
+    build:
+      <<: *todo-build
+      target: runtime
+    network_mode: service:db
+    depends_on:
+      db:
+        condition: service_healthy
+        restart: true
+    environment:
+      <<: *todo-database
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3000}
+    restart: unless-stopped
+
+  migrate:
+    profiles: ["maintenance"]
+    build:
+      <<: *todo-build
+      target: migration
+    network_mode: service:db
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: *todo-database
+
+volumes:
+  todo-db:
