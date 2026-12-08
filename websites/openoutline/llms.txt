@@ -2,6 +2,11 @@
 
 > OpenOutline is a structured, open-source notes app for outlines, drafts, and reference material that stays easy to scan. Part of OpenOak.
 
+## OpenOutline and AI assistants
+
+- [AI connections setup](https://openoak.org/mcp/)
+- [OpenOutline agent recipes](https://github.com/open-oak/openoak/blob/main/apps/mcp/docs/outline-recipes.md)
+
 ## Sibling OpenOak apps
 
 - [OpenTodo](https://www.opentodo.org/): Open-source task manager: smart lists, quick capture, subtasks, search, themes, polished desktop and mobile. Available now, free.

@@ -13,6 +13,8 @@ The service requires OAuth authorization code + PKCE. Request `openoak:read` for
 See [Self-hosting](../../docs/SELF_HOSTING.md#mcp) for the browser suite
 and the current scope of self-host support.
 
+Use the [OpenOutline agent recipes](docs/outline-recipes.md) to find, read, and update notes.
+
 ## Deployment gates
 
 Set the variables in `.env.example`, deploy Account with its additive OAuth
