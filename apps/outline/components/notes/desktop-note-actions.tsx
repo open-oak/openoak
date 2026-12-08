@@ -13,6 +13,7 @@ export function DesktopNoteActions({
   note,
   folders,
   onMoveToFolder,
+  onDownload,
   className,
 }: {
   saveState: SaveState;
@@ -20,6 +21,7 @@ export function DesktopNoteActions({
   onOpenAppearance: (anchor: { top: number; right: number } | null) => void;
   note?: NoteItem | null;
   folders?: FolderItem[];
+  onDownload?: (format: "md" | "opml") => void;
   onMoveToFolder?: (noteId: string, folderId: string | null) => void | Promise<void>;
   className?: string;
 }) {
@@ -48,7 +50,7 @@ export function DesktopNoteActions({
         onOpenAppearance={onOpenAppearance}
         note={note}
         folders={folders}
-        onMoveToFolder={onMoveToFolder}
+        onMoveToFolder={onMoveToFolder} onDownload={onDownload}
         triggerClassName="notes-action-surface h-10 w-10 shrink-0 rounded-xl hover:bg-[var(--popover)]"
       />
     </div>

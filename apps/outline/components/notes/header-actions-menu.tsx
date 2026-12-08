@@ -15,11 +15,13 @@ export function HeaderActionsMenu({
   note,
   folders,
   onMoveToFolder,
+  onDownload,
   triggerClassName,
 }: {
   onOpenAppearance: (anchor: { top: number; right: number } | null) => void;
   note?: NoteItem | null;
   folders?: FolderItem[];
+  onDownload?: (format: "md" | "opml") => void;
   onMoveToFolder?: (noteId: string, folderId: string | null) => void | Promise<void>;
   triggerClassName?: string;
 }) {
@@ -41,6 +43,11 @@ export function HeaderActionsMenu({
     void onMoveToFolder(note.id, folderId);
   };
 
+  const downloads = [
+    { format: "md", label: "Download Markdown" },
+    { format: "opml", label: "Download OPML" },
+  ] as const;
+
   if (isMobile) {
     return (
       <>
@@ -56,6 +63,11 @@ export function HeaderActionsMenu({
               <Paintbrush className="h-4 w-4" />
               Theme &amp; background
             </button>
+            {note && onDownload && downloads.map(({ format, label }) => (
+              <button key={format} type="button" className="flex w-full px-6 py-3 text-left text-sm font-medium hover:bg-accent" onClick={() => { setSheetOpen(false); onDownload(format); }}>
+                {label}
+              </button>
+            ))}
             {note && onMoveToFolder && (
               <>
                 <p className="px-6 pb-1 pt-5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Move to</p>
@@ -88,6 +100,9 @@ export function HeaderActionsMenu({
           <Paintbrush className="h-4 w-4" />
           Theme &amp; background
         </DropdownMenuItem>
+        {note && onDownload && downloads.map(({ format, label }) => (
+          <DropdownMenuItem key={format} onSelect={() => onDownload(format)}>{label}</DropdownMenuItem>
+        ))}
         {note && onMoveToFolder && (
           <>
             <DropdownMenuSeparator />

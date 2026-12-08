@@ -7,18 +7,22 @@ import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { authClient } from "@/lib/auth-client";
+import type { FolderItem } from "@/lib/types";
+import { MarkdownImportPanel } from "./markdown-import-panel";
 import { LICENSES } from "./constants";
 import { RecoveryPanel } from "../../../../shared/recovery-panel";
 import { loadDeletedNotes, restoreDeletedNote, purgeDeletedNote } from "@/app/actions";
 
-export function SettingsMenu({ name, email, accountUrl, onClose, onRestore }: {
+export function SettingsMenu({ name, email, accountUrl, folders, selectedFolderId, onClose, onRestore }: {
   name: string | null;
   email: string | null;
   accountUrl: string;
+  folders: FolderItem[];
+  selectedFolderId: string | null;
   onClose: () => void;
   onRestore: () => void;
 }) {
-  const [view, setView] = useState<"main" | "licenses" | "trash">("main");
+  const [view, setView] = useState<"main" | "licenses" | "trash" | "import">("main");
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
   async function exportNotes() {
@@ -46,7 +50,7 @@ export function SettingsMenu({ name, email, accountUrl, onClose, onRestore }: {
             <span className="text-sm">{view === "main" ? "Close" : "Back"}</span>
           </Button>
           <div>
-            <DialogTitle>{view === "trash" ? "Deleted notes" : view === "licenses" ? "Software licenses" : "Settings"}</DialogTitle>
+            <DialogTitle>{view === "trash" ? "Deleted notes" : view === "licenses" ? "Software licenses" : view === "import" ? "Import Markdown" : "Settings"}</DialogTitle>
             <DialogDescription className={view === "licenses" ? undefined : "sr-only"}>
               {view === "licenses" ? "Open source acknowledgements" : "Application settings"}
             </DialogDescription>
@@ -64,11 +68,13 @@ export function SettingsMenu({ name, email, accountUrl, onClose, onRestore }: {
               ))}
             </div>
           </div>
+        ) : view === "import" ? (
+          <MarkdownImportPanel folders={folders} selectedFolderId={selectedFolderId} onImport={onRestore} />
         ) : view === "trash" ? (
           <div className="min-h-0 flex-1 overflow-y-auto p-5"><RecoveryPanel load={loadDeletedNotes} restore={restoreDeletedNote} purge={purgeDeletedNote} onRestore={onRestore} /></div>
         ) : (
           <div className="min-h-0 flex-1 overflow-y-auto p-5">
-            <SettingsSection title="Data"><button type="button" disabled={exporting} className="min-h-12 w-full px-4 py-3 text-left text-sm hover:bg-accent/40 disabled:opacity-50" onClick={() => void exportNotes()}>{exporting ? "Exporting…" : "Export notes as JSON"}</button>{exportError && <p role="alert" className="px-4 py-3 text-sm text-destructive">{exportError}</p>}<NavRow label="Deleted notes" description="Restore deleted notes" onClick={() => setView("trash")} /></SettingsSection>
+            <SettingsSection title="Data"><NavRow label="Import Markdown" description="Create notes from Markdown files" onClick={() => setView("import")} /><button type="button" disabled={exporting} className="min-h-12 w-full px-4 py-3 text-left text-sm hover:bg-accent/40 disabled:opacity-50" onClick={() => void exportNotes()}>{exporting ? "Exporting…" : "Export notes as JSON"}</button>{exportError && <p role="alert" className="px-4 py-3 text-sm text-destructive">{exportError}</p>}<NavRow label="Deleted notes" description="Restore deleted notes" onClick={() => setView("trash")} /></SettingsSection>
             <SettingsSection title="Account" icon={<LogOut className="size-4" aria-hidden="true" />}>
               <div className="px-4 py-3"><p className="truncate text-sm font-medium">{name || "Account"}</p>{email && <p className="truncate text-xs text-muted-foreground">{email}</p>}</div>
               <Button variant="ghost" className="h-auto w-full justify-start px-4 py-3 text-destructive hover:text-destructive" type="button" onClick={async () => { await authClient.signOut(); window.location.assign(accountUrl ? `${accountUrl}/login` : "/login"); }}><LogOut className="size-4" aria-hidden="true" />Sign out</Button>

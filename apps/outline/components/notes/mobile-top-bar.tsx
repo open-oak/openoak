@@ -13,12 +13,14 @@ export function MobileTopBar({
   onOpenAppearance,
   folders,
   onMoveToFolder,
+  onDownload,
 }: {
   selectedNote: NoteItem | null;
   saveState: SaveState;
   onOpenSidebar: () => void;
   onOpenAppearance: (anchor: { top: number; right: number } | null) => void;
   folders: FolderItem[];
+  onDownload?: (format: "md" | "opml") => void;
   onMoveToFolder: (noteId: string, folderId: string | null) => void | Promise<void>;
 }) {
   return (
@@ -36,7 +38,7 @@ export function MobileTopBar({
           {saveState === "saving" ? "Saving" : saveState === "error" ? "Not saved" : "Saved"}
         </p>
       </div>
-      <HeaderActionsMenu onOpenAppearance={onOpenAppearance} note={selectedNote} folders={folders} onMoveToFolder={onMoveToFolder} />
+      <HeaderActionsMenu onOpenAppearance={onOpenAppearance} note={selectedNote} folders={folders} onMoveToFolder={onMoveToFolder} onDownload={onDownload} />
     </header>
   );
 }
