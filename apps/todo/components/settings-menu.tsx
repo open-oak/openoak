@@ -336,7 +336,11 @@ export default function SettingsMenu() {
           side="bottom"
           showCloseButton={false}
           overlayClassName="!bg-black/30"
-          className="todo-mobile-viewport-overlay todo-mobile-safe-dialog bg-[var(--solid-card)] gap-0 px-0 pb-0 data-[side=bottom]:h-dvh rounded-none flex flex-col"
+          className={cn(
+            "todo-mobile-viewport-overlay todo-mobile-safe-dialog bg-[var(--solid-card)] gap-0 px-0 pb-0 data-[side=bottom]:h-dvh rounded-none flex flex-col",
+            // The install notice otherwise covers the preview actions near the bottom.
+            view === "import" && "z-[110]",
+          )}
         >
           <SheetTitle className="sr-only">Settings</SheetTitle>
           <SheetHandle />
