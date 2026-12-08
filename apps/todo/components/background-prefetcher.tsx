@@ -6,6 +6,7 @@ import type { ListItem, SidebarCounts, UserSettings } from "@/lib/types";
 import { getSidebarData, getUserSettings } from "@/app/actions";
 import { getBackgroundWithStaticBlur, parseBackground } from "@/lib/utils";
 import { toast } from "sonner";
+import { wallpaperImageUrl } from "../../../shared/appearance/catalogue";
 
 interface PrefetchPayload {
   lists?: ListItem[];
@@ -13,11 +14,6 @@ interface PrefetchPayload {
   defaultListId?: string;
   userSettings?: UserSettings;
   error?: string;
-}
-
-function extractImageUrl(bgValue: string): string | null {
-  const match = bgValue.match(/url\(['"]?([^'")\s]+)['"]?\)/);
-  return match ? match[1] : null;
 }
 
 export function BackgroundPrefetcher() {
@@ -34,7 +30,7 @@ export function BackgroundPrefetcher() {
       const { bg, blur } = parseBackground(raw);
       if (!bg || bg === "none") return;
       const resolved = getBackgroundWithStaticBlur(bg, blur);
-      const imageUrl = extractImageUrl(resolved);
+      const imageUrl = wallpaperImageUrl(resolved);
       if (!imageUrl || warmed.has(imageUrl)) return;
       warmed.add(imageUrl);
 

@@ -1,3 +1,4 @@
+import { WALLPAPERS } from "../../../shared/appearance/catalogue"
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
 
@@ -40,8 +41,8 @@ export function getBackgroundWithStaticBlur(bg: string, blur: number): string {
     const wallpaperMatch = bg.match(/url\((['"]?)(\/(\d+)\.(?:jpe?g|webp))\1\)/i);
     if (wallpaperMatch) {
       const originalPath = wallpaperMatch[2];
-      const wallpaperId = wallpaperMatch[3];
-      resolved = bg.replace(originalPath, `/${wallpaperId}-blur50.webp`);
+      const wallpaper = WALLPAPERS.find(({ id }) => id === wallpaperMatch[3]);
+      if (wallpaper) resolved = bg.replace(originalPath, wallpaper.blurred);
     }
   }
 

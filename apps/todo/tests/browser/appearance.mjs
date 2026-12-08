@@ -72,13 +72,13 @@ try {
         await openPicker(page, mobile);
         await page.getByRole("button", { name: "None", exact: true }).click();
         await waitForWallpaper(page, false);
-        await page.getByRole("button", { name: "Default", exact: true }).click();
+        await page.getByRole("button", { name: "Default theme", exact: true }).click();
         await waitForTheme(page, undefined);
-        await page.getByRole("button", { name: "Wallpaper 1", exact: true }).click();
+        await page.getByRole("button", { name: "Misty Mountains wallpaper", exact: true }).click();
         await waitForWallpaper(page, true);
-        await page.getByRole("button", { name: "Purple", exact: true }).click();
+        await page.getByRole("button", { name: "Purple theme", exact: true }).click();
         await waitForTheme(page, "purple");
-        for (const name of ["Purple", "Wallpaper 1"]) {
+        for (const name of ["Purple theme", "Misty Mountains wallpaper"]) {
           assert.equal(await page.getByRole("button", { name, exact: true }).getAttribute("aria-pressed"), "true");
         }
 

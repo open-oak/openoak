@@ -7,19 +7,15 @@ const background = readFileSync(
   new URL("../components/kanban/board-background.tsx", import.meta.url),
   "utf8",
 );
-const layout = readFileSync(new URL("../app/styles/layout.css", import.meta.url), "utf8");
 
-test("board changes preserve the old wallpaper until the replacement is decoded", () => {
+test("board changes reuse the shared wallpaper layers without remounting", () => {
   assert.match(app, /<BoardBackground/);
   assert.doesNotMatch(app, /key=\{activeBoard\.wallpaper\}/);
-  assert.match(background, /const \[committedUrl, setCommittedUrl\]/);
-  assert.match(background, /image\.decode\(\)/);
-  assert.match(background, /desiredUrlRef\.current !== desiredUrl/);
-  assert.match(background, /const \[incomingUrl, setIncomingUrl\]/);
-  assert.match(background, /onTransitionEnd=\{commitIncoming\}/);
+  assert.match(background, /<WallpaperLayers/);
+  assert.match(background, /wallpaperBlur \? option\?\.blurred : option\?\.image/);
 });
 
-test("wallpapers crossfade with opacity instead of replaying a transparent entry animation", () => {
-  assert.match(layout, /\.wallpaper-layer-transition \{[^}]*transition: opacity 220ms ease;/s);
-  assert.doesNotMatch(layout, /\.wallpaper-layer \{[^}]*animation:/s);
+test("board theme and wallpaper controls dispatch independent patches", () => {
+  assert.match(app, /onThemeChange=\{\(theme\) => dispatch\(\{ type: "updateBoardAppearance", updates: \{ theme \} \}\)\}/);
+  assert.match(app, /onWallpaperChange=\{\(wallpaper\) => dispatch\(\{ type: "updateBoardAppearance", updates: \{ wallpaper \} \}\)\}/);
 });
