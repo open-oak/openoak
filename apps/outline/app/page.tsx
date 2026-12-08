@@ -1,5 +1,6 @@
 import { NotesApp } from "@/components/notes-app";
 import { getNotesAppData } from "@/lib/notes-data";
+import { draftOwnerReceipt } from "@/lib/note-draft-owner";
 import { NOTE_PAGE_SIZE } from "@/lib/note-pagination";
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ note?: string }> }) {
@@ -9,6 +10,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ n
 
   return (
     <NotesApp
+      key={data.settings.id}
+      ownerReceipt={draftOwnerReceipt(data.settings.id)}
       name={data.name}
       email={data.email}
       initialNotes={data.notes}

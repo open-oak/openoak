@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import {
   createFolder,
   createNote,
@@ -43,9 +43,20 @@ import { MobileTopBar } from "./notes/mobile-top-bar";
 import { NotesSidebar } from "./notes/notes-sidebar";
 import { SaveConflictBanner } from "./notes/save-conflict-banner";
 import { SettingsMenu } from "./notes/settings-menu";
+import { useNoteDrafts } from "./notes/use-note-drafts";
 import { useNoteSaving } from "./notes/use-note-saving";
 
+function subscribeToConnection(change: () => void) {
+  window.addEventListener("online", change);
+  window.addEventListener("offline", change);
+  return () => {
+    window.removeEventListener("online", change);
+    window.removeEventListener("offline", change);
+  };
+}
+
 export function NotesApp({
+  ownerReceipt,
   name,
   email,
   initialNotes,
@@ -59,6 +70,7 @@ export function NotesApp({
   accountUrl,
   initialSelectedId,
 }: {
+  ownerReceipt: string;
   name: string | null;
   email: string | null;
   initialNotes: NoteItem[];
@@ -83,6 +95,9 @@ export function NotesApp({
     initialSelectedNote?.folderId ?? null,
   );
   const [activeNote, setActiveNote] = useState(initialSelectedNote);
+  const [checkedDraftId, setCheckedDraftId] = useState<string | null>(null);
+  const { drafts: deviceDrafts, unavailable: draftStorageUnavailable } = useNoteDrafts(initialSettings.id, ownerReceipt);
+  const offline = useSyncExternalStore(subscribeToConnection, () => !navigator.onLine, () => false);
   const [totalCount, setTotalCount] = useState(initialTotalCount);
   const [allNotesCount, setAllNotesCount] = useState(() => initialUnfiledCount + initialFolders.reduce((count, folder) => count + folder.noteCount, 0));
   const [nextCursor, setNextCursor] = useState(initialNextCursor);
@@ -234,11 +249,20 @@ export function NotesApp({
   const selectedFolderIsEmpty = folders.some((folder) => folder.id === selectedFolderId && folder.noteCount === 0);
   const selectedNote = selectedFolderIsEmpty
     ? null
-    : activeNote?.id === selectedId ? activeNote : null;
+    : activeNote?.id === selectedId && checkedDraftId === selectedId ? activeNote : null;
   const noteLoading = !selectedFolderIsEmpty && Boolean(
-    selectedId && activeNote?.id !== selectedId && noteErrorId !== selectedId,
+    selectedId && !selectedNote && noteErrorId !== selectedId,
   );
   const visibleNotesRef = useRef(notes);
+  const openNoteId = selectedNote?.id;
+
+  useEffect(() => {
+    if (!openNoteId) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("note") === openNoteId) return;
+    url.searchParams.set("note", openNoteId);
+    window.history.replaceState(null, "", url);
+  }, [openNoteId]);
 
   useEffect(() => {
     visibleNotesRef.current = notes;
@@ -345,36 +369,6 @@ export function NotesApp({
     return () => window.clearTimeout(timeout);
   }, [fetchNotesPage, query]);
 
-  useEffect(() => {
-    if (!selectedId) return;
-    if (activeNote?.id === selectedId && activeNote.body !== null) return;
-
-    const request = ++noteRequestRef.current;
-    const draft = draftsRef.current.get(selectedId);
-    if (draft) {
-      setActiveNote(draft);
-      return;
-    }
-    void getNote(selectedId)
-      .then((result) => {
-        if (request !== noteRequestRef.current) return;
-        if (!result.ok) {
-          setNoteErrorId(selectedId);
-          setPageError(result.error);
-          return;
-        }
-        setNoteErrorId(null);
-        setActiveNote(result.data);
-      })
-      .catch((error) => {
-        console.error("getNote request failed:", error);
-        if (request === noteRequestRef.current) {
-          setNoteErrorId(selectedId);
-          setPageError("Could not load this note. Check your connection and try again.");
-        }
-      });
-  }, [activeNote?.body, activeNote?.id, selectedId]);
-
   const handleSelectNote = useCallback((id: string) => {
     if (id !== selectedId) noteRequestRef.current++;
     setNoteErrorId(null);
@@ -407,6 +401,7 @@ export function NotesApp({
     const local = draftsRef.current.get(id);
     const merged = local ? mergeServerNote(local, result.data, patch) : result.data;
     draftsRef.current.set(id, merged);
+    deviceDrafts.acknowledge(patch, merged);
     if (activeNoteRef.current?.id === id) {
       activeNoteRef.current = mergeServerNote(activeNoteRef.current, result.data, patch);
     }
@@ -417,7 +412,7 @@ export function NotesApp({
           excerpt: merged.excerpt,
         }
       : note));
-  }, [pageCache]);
+  }, [deviceDrafts, pageCache]);
 
   const noteSavingChanged = useCallback((id: string, status: NoteSaveStatus | undefined) => {
     if (!status) draftsRef.current.delete(id);
@@ -436,6 +431,16 @@ export function NotesApp({
     : selectedSave?.kind === "saving" || (deletingId && deletingId === selectedId) ? "saving"
     : saveState;
 
+  const applyLocalNote = useCallback((note: NoteItem) => {
+    draftsRef.current.set(note.id, note);
+    pageCache.invalidate();
+    setSaveState("saved");
+    setMessage(null);
+    setNotes((current) => current.map((item) => item.id === note.id ? {
+      ...item, title: note.title, color: note.color, excerpt: note.excerpt,
+    } : item));
+  }, [pageCache]);
+
   const patchNote = useCallback((id: string, patch: SavePatch) => {
     if (deletingRef.current === id) return;
     const active = activeNoteRef.current;
@@ -446,18 +451,70 @@ export function NotesApp({
       ...patch,
       ...(patch.body !== undefined ? { excerpt: excerptFromNoteBody(patch.body) } : {}),
     };
-    draftsRef.current.set(id, next);
-    pageCache.invalidate();
-    setSaveState("saved");
-    setMessage(null);
-    setActiveNote((current) => current?.id === id ? {
-      ...current,
-      ...patch,
-      excerpt: next.excerpt,
-    } : current);
-    setNotes((current) => current.map((note) => note.id === id ? { ...note, ...patch, body: null, excerpt: next.excerpt } : note));
+    applyLocalNote(next);
+    setActiveNote((current) => current?.id === id ? { ...current, ...patch, excerpt: next.excerpt } : current);
+    deviceDrafts.queue(next, patch);
     saveQueue.queue(id, patch);
-  }, [pageCache, saveQueue]);
+  }, [applyLocalNote, deviceDrafts, saveQueue]);
+
+  useEffect(() => {
+    if (!selectedId || (checkedDraftId === selectedId && activeNote?.id === selectedId)) return;
+    const request = ++noteRequestRef.current;
+    const inMemory = draftsRef.current.get(selectedId);
+    if (inMemory) {
+      setActiveNote(inMemory);
+      setCheckedDraftId(selectedId);
+      return;
+    }
+
+    let cancelled = false;
+    async function openNote(id: string) {
+      const current = activeNoteRef.current;
+      const [result, draft] = await Promise.all([
+        current?.id === id && current.body !== null ? { ok: true, data: current } as const : getNote(id),
+        deviceDrafts.read(id),
+      ]);
+      if (cancelled || request !== noteRequestRef.current) return;
+      if (!result.ok) {
+        setNoteErrorId(id);
+        setPageError(result.error);
+        return;
+      }
+      const server = result.data;
+      if (draft) {
+        const stale = draft.baseRevision !== server.revision;
+        const patch = stale ? { ...draft.patch, title: draft.title, body: draft.body } : draft.patch;
+        const body = patch.body ?? server.body ?? "";
+        const restored = {
+          ...server, ...patch, revision: draft.baseRevision, excerpt: excerptFromNoteBody(body),
+        };
+        applyLocalNote(restored);
+        setActiveNote(restored);
+        deviceDrafts.restore(draft);
+        if (stale) {
+          saveQueue.block(id, draft.patch, {
+            ok: false, conflict: true,
+            current: { revision: server.revision, title: server.title, body: server.body ?? "", updatedAt: server.updatedAt },
+          });
+        } else {
+          saveQueue.queue(id, draft.patch);
+        }
+      } else {
+        setActiveNote(server);
+      }
+      setNoteErrorId(null);
+      setCheckedDraftId(id);
+    }
+
+    void openNote(selectedId).catch((error) => {
+      console.error("getNote request failed:", error);
+      if (!cancelled && request === noteRequestRef.current) {
+        setNoteErrorId(selectedId);
+        setPageError("Could not load this note. Check your connection and try again.");
+      }
+    });
+    return () => { cancelled = true; };
+  }, [activeNote?.id, applyLocalNote, checkedDraftId, deviceDrafts, offline, saveQueue, selectedId]);
 
   async function loadLatestNote(id: string) {
     const failure = saveQueue.failure(id)?.reason;
@@ -471,6 +528,7 @@ export function NotesApp({
         setMessage(result.error);
         return;
       }
+      deviceDrafts.discard(id);
       saveQueue.cancel(id);
       pageCache.invalidate();
       setActiveNote(result.data);
@@ -487,8 +545,11 @@ export function NotesApp({
     const failure = saveQueue.failure(id)?.reason;
     const draft = draftsRef.current.get(id);
     if (!failure?.conflict || !draft) return;
-    draftsRef.current.set(id, { ...draft, revision: failure.current.revision });
-    saveQueue.retry(id, { title: draft.title, body: draft.body ?? "" });
+    const next = { ...draft, revision: failure.current.revision };
+    const patch = { title: draft.title, body: draft.body ?? "" };
+    draftsRef.current.set(id, next);
+    deviceDrafts.queue(next, patch);
+    saveQueue.retry(id, patch);
   }
 
   const persistOrder = useCallback(
@@ -566,6 +627,10 @@ export function NotesApp({
   }, [pageCache]);
 
   const handleCreateNote = useCallback(() => {
+    if (!navigator.onLine) {
+      setError("Connect to the internet to create a note.");
+      return;
+    }
     if (createInFlightRef.current) return;
     createInFlightRef.current = true;
     setSaveState("saving");
@@ -632,6 +697,7 @@ export function NotesApp({
         return;
       }
 
+      deviceDrafts.discard(note.id);
       saveQueue.cancel(note.id);
       const next = notesRef.current.filter((item) => item.id !== note.id);
       setNotes((current) => current.filter((item) => item.id !== note.id));
@@ -650,7 +716,7 @@ export function NotesApp({
       setDeletingId(null);
       saveQueue.resume(note.id);
     }
-  }, [adjustFolderCount, fetchNotesPage, pageCache, pageCursors, pageIndex, query, saveQueue, selectedFolderId, setError]);
+  }, [adjustFolderCount, deviceDrafts, fetchNotesPage, pageCache, pageCursors, pageIndex, query, saveQueue, selectedFolderId, setError]);
 
   const moveNote = useCallback(
     (id: string, direction: -1 | 1) => {
@@ -870,6 +936,12 @@ export function NotesApp({
             onOpenAppearance={handleOpenAppearance}
             onMoveToFolder={handleMoveNoteToFolder}
           />
+          {(offline || draftStorageUnavailable) && (
+            <p role="status" className="shrink-0 border-b border-border bg-muted px-4 py-2 text-sm md:px-5">
+              {draftStorageUnavailable ? "Local draft storage is unavailable. Keep this tab open until your changes save."
+                : "Offline. Changes are saved on this device."}
+            </p>
+          )}
           {selectedNote && saveFailure?.conflict && (
             <SaveConflictBanner
               key={selectedNote.id}

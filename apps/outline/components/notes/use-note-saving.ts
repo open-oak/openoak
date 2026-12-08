@@ -11,7 +11,7 @@ export function useNoteSaving(
   save: (id: string, patch: SavePatch) => Promise<void | NoteWriteFailure>,
   onChange: (id: string, status: NoteSaveStatus | undefined) => void,
 ) {
-  const queue = useMemo(() => createSaveQueue({ delayMs: SAVE_DELAY_MS, save, onChange }), [save, onChange]);
+  const queue = useMemo(() => createSaveQueue({ delayMs: SAVE_DELAY_MS, save, onChange, canSend: () => navigator.onLine }), [save, onChange]);
 
   useEffect(() => {
     const onHidden = () => {
@@ -24,10 +24,12 @@ export function useNoteSaving(
     };
 
     document.addEventListener("visibilitychange", onHidden);
+    window.addEventListener("online", queue.reconnect);
     window.addEventListener("pagehide", queue.flushAll);
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => {
       document.removeEventListener("visibilitychange", onHidden);
+      window.removeEventListener("online", queue.reconnect);
       window.removeEventListener("pagehide", queue.flushAll);
       window.removeEventListener("beforeunload", onBeforeUnload);
       queue.flushAll();

@@ -37,8 +37,10 @@ Kanban retains its public offline shell and device-persisted board/edit queue
 in modular mode. The shell's scripts are cached before replacing its HTML.
 Todo, Outline and Account provide a reconnect page for offline navigation;
 their server-action editing and account management require a connection.
-Open editors stay open through connection changes. Durable offline task/note
-editing requires separate data synchronization work.
+Open editors stay open through connection changes. Outline stores pending edits
+to existing notes in IndexedDB. Reconnect and open the note with the same
+account to recover its draft after an offline reload. See
+[OpenOutline saving](../apps/outline/README.md#saving).
 
 Updates install in the background and wait for existing app windows to close.
 A notice asks users to finish their changes and close all windows for that app.

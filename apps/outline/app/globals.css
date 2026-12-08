@@ -276,6 +276,11 @@ button {
   animation-fill-mode: both;
 }
 
+/* The editor reports whether local drafts are available. */
+body:has(.notes-root) .pwa-offline-notice {
+  display: none;
+}
+
 .notes-root {
   top: var(--notes-viewport-offset-top, 0px);
   height: var(--notes-viewport-height, 100svh);
@@ -530,6 +535,7 @@ textarea:focus-visible {
 .notes-editor-textarea,
 .notes-editor-content {
   caret-color: var(--foreground);
+  color: var(--foreground);
 }
 
 .notes-format-toolbar {
