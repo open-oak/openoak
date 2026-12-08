@@ -12,8 +12,6 @@ import { SheetHandle, SheetMenuScrollArea, bottomSheetContentClass } from "@/com
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useAppStore } from "@/store/app-store";
 
-type ColorMode = "auto" | "light" | "dark";
-
 function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <button
