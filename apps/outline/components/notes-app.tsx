@@ -89,6 +89,7 @@ export function NotesApp({
   initialSelectedId?: string;
 }) {
   useVisualViewport();
+  const foldRef = useRef<(collapse: boolean) => void>(null);
   const copyRef = useRef<() => void>(null);
   const downloadRef = useRef<NoteDownload>(null);
   const downloadNote: NoteDownload = (format) => downloadRef.current?.(format);
@@ -931,6 +932,7 @@ export function NotesApp({
   const actionsInside = desktopActionsInside && Boolean(selectedNote);
 
   const noteMenuActions = {
+    onFoldAll: selectedNote && !noteLoading ? (collapse: boolean) => foldRef.current?.(collapse) : undefined,
     onCopy: selectedNote ? () => copyRef.current?.() : undefined,
     onDelete: (note: NoteItem) => {
       const options = Array.from(mainShellRef.current?.querySelectorAll<HTMLElement>('[aria-label="Note options"]') ?? []);
@@ -1063,6 +1065,8 @@ export function NotesApp({
             downloadRef={downloadRef}
             copyRef={copyRef}
             key={`${selectedNote?.id ?? "empty"}-${editorLoad}`}
+            foldRef={foldRef}
+            searchQuery={query}
             note={selectedNote}
             loading={noteLoading}
             saveState={noteSaveState}

@@ -17,6 +17,7 @@ export function DesktopNoteActions({
   onDownload,
   className,
   onCopy,
+  onFoldAll,
   onDelete,
 }: NoteMenuActions & {
   saveState: SaveState;
@@ -55,7 +56,7 @@ export function DesktopNoteActions({
         note={note}
         folders={folders}
         onMoveToFolder={onMoveToFolder} onDownload={onDownload}
-        onCopy={onCopy}
+        onCopy={onCopy} onFoldAll={onFoldAll}
         onDelete={onDelete}
         triggerClassName="notes-action-surface h-10 w-10 shrink-0 rounded-xl hover:bg-[var(--popover)]"
       />

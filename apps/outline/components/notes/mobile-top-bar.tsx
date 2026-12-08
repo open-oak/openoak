@@ -17,6 +17,7 @@ export function MobileTopBar({
   onMoveToFolder,
   onDownload,
   onCopy,
+  onFoldAll,
   onDelete,
 }: NoteMenuActions & {
   selectedNote: NoteItem | null;
@@ -43,7 +44,7 @@ export function MobileTopBar({
           {saveState === "saving" ? "Saving" : saveState === "error" ? "Not saved" : "Saved"}
         </p>
       </div>
-      <HeaderActionsMenu onOpenAiEdits={onOpenAiEdits} onOpenAppearance={onOpenAppearance} note={selectedNote} folders={folders} onMoveToFolder={onMoveToFolder} onDownload={onDownload} onCopy={onCopy} onDelete={onDelete} />
+      <HeaderActionsMenu onOpenAiEdits={onOpenAiEdits} onOpenAppearance={onOpenAppearance} note={selectedNote} folders={folders} onMoveToFolder={onMoveToFolder} onDownload={onDownload} onCopy={onCopy} onFoldAll={onFoldAll} onDelete={onDelete} />
     </header>
   );
 }

@@ -918,3 +918,73 @@ textarea:focus-visible {
     transition-duration: 0.01ms !important;
   }
 }
+
+.notes-editor-content .note-fold-hidden {
+  display: none;
+}
+
+.note-fold-heading {
+  position: relative;
+}
+
+.note-fold-toggle {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: -1.375rem;
+  display: grid;
+  place-items: center;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  border-radius: 0.25rem;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.note-fold-toggle::before,
+.note-fold-toggle[aria-expanded="false"]::after {
+  content: "";
+  grid-area: 1 / 1;
+  inline-size: 0.625rem;
+  block-size: 2px;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+.note-fold-toggle::after {
+  transform: rotate(90deg);
+}
+
+.note-fold-toggle:hover,
+.note-fold-toggle:focus-visible {
+  color: var(--foreground);
+  background: var(--muted);
+}
+
+.note-search-match {
+  background: color-mix(in oklab, var(--notes-editor-ink-accent) 25%, transparent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .note-fold-toggle[aria-expanded="true"] {
+    opacity: 0;
+  }
+
+  .note-fold-heading:hover > .note-fold-toggle,
+  .note-fold-toggle:focus-visible {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .note-fold-heading {
+    min-block-size: 44px;
+    align-content: center;
+    padding-inline-start: 44px;
+  }
+
+  .note-fold-toggle {
+    inset-inline-start: 0;
+    inline-size: 44px;
+    block-size: 44px;
+  }
+}
