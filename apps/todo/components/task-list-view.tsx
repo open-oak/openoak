@@ -9,6 +9,7 @@ import type { Task, SortOption } from "@/lib/types";
 import { useTaskDrag } from "@/hooks/use-task-drag";
 import TaskPageControls from "@/components/task-page-controls";
 import type { PaginatedTaskView } from "@/hooks/use-paginated-tasks";
+import { getDeviceTimeZone, getPlannedBoundaries, getPlannedGroup } from "@/lib/todo-day";
 import { shouldShowTaskEmptyState } from "@/lib/task-pagination";
 
 export default function TaskListView({
@@ -18,6 +19,8 @@ export default function TaskListView({
   selectedIds,
   onToggleSelect,
   pagination,
+  completedOnly = false,
+  fixedOrder = false,
 }: {
   tasks: Task[];
   emptyState?: React.ReactNode;
@@ -25,6 +28,8 @@ export default function TaskListView({
   selectedIds?: Set<string>;
   onToggleSelect?: (taskId: string) => void;
   pagination: PaginatedTaskView;
+  completedOnly?: boolean;
+  fixedOrder?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -72,7 +77,10 @@ export default function TaskListView({
   const { orderedTasks, draggingIndex, dragOverIndex, getItemDragProps, getTouchProps } =
     useTaskDrag(tasksForHook, onReorder);
 
-  const displayTasks = sort === "custom" ? orderedTasks : sortedActive;
+  const displayTasks = sort === "custom" && !fixedOrder ? orderedTasks : sortedActive;
+  const plannedBoundaries = pagination.plannedCounts ? getPlannedBoundaries(getDeviceTimeZone()) : null;
+  const groupFor = (task?: Task) =>
+    plannedBoundaries && task?.dueDate ? getPlannedGroup(task.dueDate, plannedBoundaries) : null;
   const selectableIds = useMemo(
     () => [...displayTasks.map((task) => task.id), ...sortedCompleted.map((task) => task.id)],
     [displayTasks, sortedCompleted]
@@ -127,7 +135,7 @@ export default function TaskListView({
   const n = displayTasks.length;
   const isDragging = draggingIndex !== null;
   const dragDisabledAcrossPages =
-    pagination.active.totalCount > pagination.active.itemCount || pagination.active.hasPrevious;
+    fixedOrder || pagination.active.totalCount > pagination.active.itemCount || pagination.active.hasPrevious;
 
   if (pagination.isInitialLoading) {
     return (
@@ -145,38 +153,46 @@ export default function TaskListView({
     );
   }
 
-  if (shouldShowTaskEmptyState(pagination.active.totalCount, activeTasks.length) && emptyState) {
+  const completedRows = sortedCompleted.map((task) => (
+    <TaskItem
+      key={task.id}
+      task={task}
+      isSelected={selectedTaskId === task.id}
+      onSelect={handleSelectTask}
+      isMultiSelectMode={isMultiSelectMode}
+      isMultiSelected={selectedIds?.has(task.id)}
+      onToggleMultiSelect={handleMultiSelectToggle}
+    />
+  ));
+
+  if (completedOnly) {
     return (
-      <div className="flex flex-col flex-1">
-        {emptyState}
-        <CompletedSection count={pagination.completed.totalCount}>
-          {sortedCompleted.map((task) => (
-            <TaskItem
-              key={task.id}
-              task={task}
-              isSelected={selectedTaskId === task.id}
-              onSelect={handleSelectTask}
-              isMultiSelectMode={isMultiSelectMode}
-              isMultiSelected={selectedIds?.has(task.id)}
-              onToggleMultiSelect={handleMultiSelectToggle}
-            />
-          ))}
-          <TaskPageControls {...pagination.completed} />
-        </CompletedSection>
+      <div className="space-y-2">
+        {pagination.completed.totalCount === 0 && emptyState}
+        {completedRows}
+        <TaskPageControls {...pagination.completed} />
       </div>
     );
   }
 
   return (
     <div className="flex flex-col flex-1">
+      {shouldShowTaskEmptyState(pagination.active.totalCount, activeTasks.length) && emptyState}
       <div className="space-y-2">
         {displayTasks.map((task, index) => {
+          const group = groupFor(task);
+          const isFirstInGroup = group && groupFor(displayTasks[index - 1]) !== group;
           const isItemDragging = draggingIndex === index;
           const showIndicatorAbove =
             dragOverIndex === index && isDragging && draggingIndex !== index;
 
           return (
             <div key={task.id} data-task-index={index} className="relative">
+              {isFirstInGroup && (
+                <h2 className="inline-flex items-center gap-2 rounded-lg bg-background/90 px-3 py-1.5 my-2 text-sm font-semibold">
+                  {group} <span className="text-muted-foreground">{pagination.plannedCounts?.[group]}</span>
+                </h2>
+              )}
               {showIndicatorAbove && (
                 <div className="h-0.5 bg-primary rounded mx-4 mb-1" />
               )}
@@ -202,17 +218,7 @@ export default function TaskListView({
       <TaskPageControls {...pagination.active} />
 
       <CompletedSection count={pagination.completed.totalCount}>
-        {sortedCompleted.map((task) => (
-          <TaskItem
-            key={task.id}
-            task={task}
-            isSelected={selectedTaskId === task.id}
-            onSelect={handleSelectTask}
-            isMultiSelectMode={isMultiSelectMode}
-            isMultiSelected={selectedIds?.has(task.id)}
-            onToggleMultiSelect={handleMultiSelectToggle}
-          />
-        ))}
+        {completedRows}
         <TaskPageControls {...pagination.completed} />
       </CompletedSection>
 

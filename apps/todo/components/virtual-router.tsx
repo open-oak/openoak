@@ -4,6 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
 import { useAppStore } from "@/store/app-store";
 import {
+  useAggregateTasks,
   useMyDayTasks,
   useImportantTasks,
   usePlannedTasks,
@@ -46,6 +47,8 @@ export default function VirtualRouter() {
   const importantTasks = useImportantTasks();
   const plannedTasks = usePlannedTasks();
   const defaultTasks = useDefaultListTasks();
+  const completed = pathname === "/completed";
+  const aggregateTasks = useAggregateTasks(completed);
 
   if (!userSettings) return null;
 
@@ -103,6 +106,21 @@ export default function VirtualRouter() {
         addTaskBarProps={{ isPlanned: true }}
         emptyTitle="No planned tasks yet"
         emptySubtitle="Add due dates to see tasks here."
+      />
+    );
+  }
+
+  if (pathname === "/all" || completed) {
+    return (
+      <SmartListPage
+        key={taskViewKey}
+        title={completed ? "Completed" : "All"}
+        iconName={completed ? "completed" : "all"}
+        tasks={aggregateTasks}
+        themeValue={userSettings.themeColor || "default"}
+        smartListType={completed ? "completed" : "all"}
+        defaultListId={defaultListId}
+        emptyTitle={completed ? "No completed tasks" : "No unfinished tasks"}
       />
     );
   }

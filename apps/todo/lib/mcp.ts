@@ -1,3 +1,4 @@
+import { getMyDayDates } from "./todo-day";
 import { moveTaskToTrash } from "./task-recovery";
 import { Prisma } from "../generated/prisma/client";
 import { prisma } from "./prisma";
@@ -10,6 +11,7 @@ import {
   editableSubtaskWhere,
   editableTaskWhere,
   personalFlagWhere,
+  personalMyDayWhere,
   projectPersonalTaskFlags,
   readableListWhere,
   readableSubtaskWhere,
@@ -111,16 +113,16 @@ function serializeTask(task: {
   recurrence: Prisma.JsonValue;
   isCompleted: boolean;
   isImportant: boolean;
-  isMyDay: boolean;
+  myDayDate: Date | null;
   sortOrder: number;
   listId: string;
   createdById: string;
   createdAt: Date;
   updatedAt: Date;
-  personalStates?: Array<{ isImportant: boolean; isMyDay: boolean }>;
+  personalStates?: Array<{ isImportant: boolean; myDayDate: Date | null }>;
   subtasks?: Array<Parameters<typeof serializeSubtask>[0]>;
-}, userId: string) {
-  const personalized = projectPersonalTaskFlags(task, userId);
+}, userId: string, today: Date) {
+  const personalized = projectPersonalTaskFlags(task, userId, today);
   return {
     id: personalized.id,
     title: personalized.title,
@@ -180,7 +182,7 @@ const listInclude = {
 function taskInclude(userId: string) {
   return {
     subtasks: { orderBy: [{ sortOrder: "asc" as const }, { createdAt: "asc" as const }] },
-    personalStates: { where: { userId }, select: { isImportant: true, isMyDay: true }, take: 1 },
+    personalStates: { where: { userId }, select: { isImportant: true, myDayDate: true }, take: 1 },
   };
 }
 
@@ -195,9 +197,13 @@ async function ensureDefaultList(userId: string) {
   return prisma.list.create({ data: { ownerId: userId, name: "Tasks", kind: "DEFAULT" } });
 }
 
-function personalFilter(userId: string, flag: "isImportant" | "isMyDay", value: boolean): Prisma.TaskWhereInput {
-  const enabled = personalFlagWhere(userId, flag);
+function personalFilter(enabled: Prisma.TaskWhereInput, value: boolean): Prisma.TaskWhereInput {
   return value ? enabled : { NOT: enabled };
+}
+
+async function mcpToday(userId: string) {
+  const profile = await prisma.todoProfile.findUnique({ where: { id: userId }, select: { timeZone: true } });
+  return getMyDayDates(profile?.timeZone).today;
 }
 
 export async function todoListLists(userId: string, input: { limit?: number; cursor?: string } = {}) {
@@ -303,6 +309,7 @@ export async function todoListTasks(
   const limit = pageSize(input.limit);
   const offset = parseCursor(input.cursor);
   const query = input.query?.trim();
+  const today = await mcpToday(userId);
   const dueFrom = input.dueFrom ? optionalDate(input.dueFrom) : undefined;
   const dueTo = input.dueTo ? optionalDate(input.dueTo) : undefined;
   if (input.listId) {
@@ -310,8 +317,8 @@ export async function todoListTasks(
     if (!list) throw new TodoMcpError("not_found", "List unavailable.");
   }
   const constraints: Prisma.TaskWhereInput[] = [readableTaskWhere(userId)];
-  if (typeof input.isImportant === "boolean") constraints.push(personalFilter(userId, "isImportant", input.isImportant));
-  if (typeof input.isMyDay === "boolean") constraints.push(personalFilter(userId, "isMyDay", input.isMyDay));
+  if (typeof input.isImportant === "boolean") constraints.push(personalFilter(personalFlagWhere(userId, "isImportant"), input.isImportant));
+  if (typeof input.isMyDay === "boolean") constraints.push(personalFilter(personalMyDayWhere(userId, today), input.isMyDay));
   if (query) constraints.push({ OR: [
     { title: { contains: query, mode: "insensitive" } },
     { notes: { contains: query, mode: "insensitive" } },
@@ -330,13 +337,14 @@ export async function todoListTasks(
     take: limit + 1,
   });
   const page = tasks.slice(0, limit);
-  return { items: page.map((task) => serializeTask(task, userId)), nextCursor: nextCursor(offset, tasks.length > limit, limit) };
+  return { items: page.map((task) => serializeTask(task, userId, today)), nextCursor: nextCursor(offset, tasks.length > limit, limit) };
 }
 
 export async function todoGetTask(userId: string, id: string) {
+  const today = await mcpToday(userId);
   const task = await prisma.task.findFirst({ where: { id, AND: readableTaskWhere(userId) }, include: taskInclude(userId) });
   if (!task) throw new TodoMcpError("not_found", "Task unavailable.");
-  return serializeTask(task, userId);
+  return serializeTask(task, userId, today);
 }
 
 export async function todoCreateTask(
@@ -357,6 +365,8 @@ export async function todoCreateTask(
   const dueDate = optionalDate(input.dueDate);
   const recurrence = inputRepeat(input.recurrence);
   const targetListId = input.listId ?? (await ensureDefaultList(userId)).id;
+  const today = await mcpToday(userId);
+  const myDayDate = input.isMyDay ? today : null;
   const task = await prisma.$transaction(async (tx) => {
     const target = await tx.list.findFirst({ where: { id: targetListId, AND: editableListWhere(userId) }, select: { id: true } });
     if (!target) throw new TodoMcpError("not_found", "List unavailable.");
@@ -371,15 +381,16 @@ export async function todoCreateTask(
         isCompleted: input.isCompleted ?? false,
         isImportant: input.isImportant ?? false,
         isMyDay: input.isMyDay ?? false,
+        myDayDate,
         sortOrder: Math.min((maximum._max?.sortOrder ?? -1) + 1, MAX_TODO_SORT_ORDER),
-        personalStates: { create: { userId, isImportant: input.isImportant ?? false, isMyDay: input.isMyDay ?? false } },
+        personalStates: { create: { userId, isImportant: input.isImportant ?? false, isMyDay: input.isMyDay ?? false, myDayDate } },
       },
       include: taskInclude(userId),
     });
     await tx.list.update({ where: { id: target.id }, data: { updatedAt: new Date() } });
     return created;
   });
-  return serializeTask(task, userId);
+  return serializeTask(task, userId, today);
 }
 
 export async function todoUpdateTask(
@@ -408,10 +419,14 @@ export async function todoUpdateTask(
   const dueDate = optionalDate(input.dueDate);
   const recurrence = inputRepeat(input.recurrence);
   if (typeof input.isCompleted === "boolean") content.isCompleted = input.isCompleted;
-  const personal: { isImportant?: boolean; isMyDay?: boolean } = {};
+  const personal: { isImportant?: boolean; isMyDay?: boolean; myDayDate?: Date | null } = {};
   if (typeof input.isImportant === "boolean") personal.isImportant = input.isImportant;
-  if (typeof input.isMyDay === "boolean") personal.isMyDay = input.isMyDay;
-  if (!Object.keys(content).length && !Object.keys(personal).length && dueDate === undefined
+  const today = typeof input.isMyDay === "boolean" ? await mcpToday(userId) : null;
+  if (input.isMyDay === true) {
+    personal.isMyDay = true;
+    personal.myDayDate = today;
+  }
+  if (!Object.keys(content).length && !Object.keys(personal).length && today === null && dueDate === undefined
     && recurrence === undefined && typeof input.listId !== "string") {
     throw new TodoMcpError("invalid", "Provide at least one task field to update.");
   }
@@ -423,6 +438,18 @@ export async function todoUpdateTask(
     if (!current) throw new TodoMcpError("not_found", "Task unavailable.");
     if (current.updatedAt.getTime() !== expected.getTime()) {
       throw new TodoMcpError("conflict", "The task changed after it was read.", { currentUpdatedAt: current.updatedAt.toISOString() });
+    }
+    if (input.isMyDay === false && today) {
+      const currentPlan = await tx.task.findFirst({
+        where: { id: current.id, ...personalMyDayWhere(userId, today) },
+        select: { id: true },
+      });
+      if (currentPlan) {
+        personal.isMyDay = false;
+        personal.myDayDate = null;
+      } else if (!Object.keys(content).length && !Object.keys(personal).length && typeof input.listId !== "string") {
+        return;
+      }
     }
     let targetListId = current.listId;
     if (typeof input.listId === "string") {

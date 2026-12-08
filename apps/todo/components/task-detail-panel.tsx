@@ -1,6 +1,6 @@
 "use client";
 
-import { X, Check, Trash2, Plus, Circle, CheckCircle2, Star, Calendar, Sun } from "lucide-react";
+import { X, Check, Trash2, Plus, Circle, CheckCircle2, Star, Calendar, Sun, MoreHorizontal } from "lucide-react";
 import { useTransition, useState, useRef, useEffect, useLayoutEffect, useCallback } from "react";
 import {
   getTask,
@@ -17,6 +17,7 @@ import {
   skipTaskOccurrence,
   toggleTask,
   toggleMyDay,
+  updateMyDayPlan,
 } from "@/app/actions";
 import { useAppStore } from "@/store/app-store";
 import { cn } from "@/lib/utils";
@@ -39,12 +40,13 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Calendar as CalendarPicker } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { getDeviceTimeZone, getMyDayDates } from "@/lib/todo-day";
 import { Button } from "@/components/ui/button";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import ActionRow from "@/components/action-row";
 import { TaskRepeatControl } from "@/components/task-repeat-control";
-import { getDeviceTimeZone } from "@/lib/todo-day";
 import { parseRepeatRule } from "@/lib/todo-recurrence";
 
 const NOTES_MIN_LINES = 5;
@@ -76,7 +78,9 @@ export default function TaskDetailPanel() {
   const [notes, setNotes] = useState("");
   const [optimisticIsCompleted, setOptimisticIsCompleted] = useState(false);
   const [optimisticIsImportant, setOptimisticIsImportant] = useState(false);
-  const [optimisticIsMyDay, setOptimisticIsMyDay] = useState(false);
+  const [myDayPlanDate, setMyDayPlanDate] = useState<string | null>(null);
+  const calendarKey = useAppStore((state) => state.calendarKey);
+  const optimisticIsMyDay = Boolean(myDayPlanDate && calendarKey.endsWith(myDayPlanDate));
   const dueDate = task?.dueDate;
   const [optimisticSubtasks, setOptimisticSubtasks] = useState<Task["subtasks"]>([]);
   const [newSubtask, setNewSubtask] = useState("");
@@ -144,7 +148,7 @@ export default function TaskDetailPanel() {
     setNotes(nextTask.notes || "");
     setOptimisticIsCompleted(nextTask.isCompleted);
     setOptimisticIsImportant(nextTask.isImportant);
-    setOptimisticIsMyDay(nextTask.isMyDay);
+    setMyDayPlanDate(nextTask.myDayDate ?? (nextTask.isMyDay ? getMyDayDates(getDeviceTimeZone()).today.toISOString().slice(0, 10) : null));
     setOptimisticSubtasks(nextTask.subtasks);
     setIsEditingNotes(false);
     setNewSubtask("");
@@ -564,16 +568,34 @@ export default function TaskDetailPanel() {
   const handleToggleMyDay = () => {
     if (!task) return;
     const next = !optimisticIsMyDay;
-    setOptimisticIsMyDay(next);
-    const mutationVersion = updateTaskInStore(task.id, { isMyDay: next });
+    const myDayDate = next ? getMyDayDates(getDeviceTimeZone()).today.toISOString().slice(0, 10) : null;
+    setMyDayPlanDate(myDayDate);
+    const mutationVersion = updateTaskInStore(task.id, { isMyDay: next, myDayDate });
     startTransition(async () => {
       const result = await toggleMyDay(task.id, next);
       if (result?.error) {
-        setOptimisticIsMyDay(!next);
+        setMyDayPlanDate(myDayPlanDate);
         toast.error(result.error);
       }
       finishTaskMutation(task.id, !result?.error, mutationVersion);
       router.refresh();
+    });
+  };
+
+  const handlePlanForTomorrow = () => {
+    if (!task) return;
+    startTransition(async () => {
+      try {
+        const result = await updateMyDayPlan(task.id, "tomorrow");
+        if (result?.error) { toast.error(result.error); return; }
+        const myDayDate = getMyDayDates(getDeviceTimeZone()).tomorrow.toISOString().slice(0, 10);
+        setMyDayPlanDate(myDayDate);
+        useAppStore.getState().updateTaskInStore(task.id, { isMyDay: false, myDayDate });
+        toast.success("Planned for tomorrow");
+        router.refresh();
+      } catch {
+        toast.error("Couldn’t plan this task for tomorrow.");
+      }
     });
   };
 
@@ -992,14 +1014,28 @@ export default function TaskDetailPanel() {
                 <span className="text-xs text-muted-foreground">
                   Created {new Date(task.createdAt).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}
                 </span>
-                <button
-                  onClick={() => setShowDeleteConfirm(true)}
-                  className="p-2 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-all"
-                  title="Delete task"
-                  aria-label="Delete task"
-                >
-                  <Trash2 className="w-5 h-5" aria-hidden="true" />
-                </button>
+                <div className="flex items-center gap-1">
+                  {!optimisticIsCompleted && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon" aria-label="Task options">
+                          <MoreHorizontal aria-hidden="true" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onSelect={handlePlanForTomorrow}>Plan for tomorrow</DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                  <button
+                    onClick={() => setShowDeleteConfirm(true)}
+                    className="p-2 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-all"
+                    title="Delete task"
+                    aria-label="Delete task"
+                  >
+                    <Trash2 className="w-5 h-5" aria-hidden="true" />
+                  </button>
+                </div>
               </div>
             </>
           ) : null}

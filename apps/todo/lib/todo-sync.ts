@@ -4,6 +4,7 @@ export interface TodoSyncRequest {
   scope: TaskPageScope;
   sort: SortOption;
   direction: SortDirection;
+  calendarKey?: string;
   activeCursor: string | null;
   completedCursor: string | null;
 }
@@ -27,7 +28,8 @@ export interface PendingTaskMutation {
 
 export function todoSyncRequestKey(request: TodoSyncRequest) {
   const scope = request.scope.kind === "list" ? `list:${request.scope.listId}` : request.scope.kind;
-  return [scope, request.sort, request.direction, request.activeCursor || "", request.completedCursor || ""].join("|");
+  const key = [scope, request.sort, request.direction, request.activeCursor || "", request.completedCursor || ""].join("|");
+  return request.calendarKey ? `${key}|${request.calendarKey}` : key;
 }
 
 export function todoSyncSearchParams(request: TodoSyncRequest) {

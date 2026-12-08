@@ -15,7 +15,7 @@ It supports task capture, smart lists, custom lists, due dates, subtasks, notes,
 
 ## Features
 
-- Smart lists: My Day, Important, Planned, and Tasks.
+- Smart lists: My Day, Important, Planned, and Tasks. Turn on All and Completed under Settings > Smart lists.
 - Custom lists with drag ordering.
 - Shareable custom lists with signed, revocable invite links and editor membership. Smart lists and the built-in Tasks list always stay private.
 - Task details with notes, due dates, repeats, importance, My Day, and subtasks.
@@ -74,6 +74,24 @@ Complete the task to create the next occurrence with unchecked steps. Reopening
 keeps the occurrence that OpenTodo already created. Use **Skip this occurrence**
 to move an open task to its next due date, or **Stop repeating** to keep a single
 task. Clearing the due date also stops repeats.
+
+## Daily planning
+
+My Day uses the calendar date in your device time zone. Open **From earlier**
+to review unfinished tasks from past days. Add a task to today, dismiss it,
+or choose **Plan for tomorrow** from its task options. You can preview tomorrow
+in My Day. Planning keeps the original due date and is private in shared lists.
+
+Suggestions show up to five tasks in each of four groups: overdue, due today,
+due tomorrow, and added in the last seven calendar days. Planned groups tasks
+by due date and starts the week on Monday. Completed shows the latest
+completions first.
+
+Apply the My Day migration before starting updated web or MCP processes. The
+migration converts existing pins to the UTC calendar date at migration time.
+If your local date differs that day, those pins appear under From earlier or
+Tomorrow as appropriate. MCP's existing `isMyDay` field uses the time zone
+from your most recent web session, with UTC as the default.
 
 ## Importing tasks
 

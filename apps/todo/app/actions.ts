@@ -17,6 +17,7 @@ import {
   editableSubtaskWhere,
   editableTaskWhere,
   personalFlagWhere,
+  personalMyDayWhere,
   projectPersonalTaskFlags,
   readableTaskWhere,
 } from "@/lib/todo-access";
@@ -27,8 +28,11 @@ import {
   encodeTaskCursor,
   normalizeTaskPageSize,
   normalizeTaskSort,
+  emptyTaskPage,
+  plannedDueFilters,
 } from "@/lib/task-pagination";
-import { getTodoDay } from "@/lib/todo-day";
+import { readMyDaySection, type MyDaySection } from "@/lib/my-day-plans";
+import { getMyDayDates, getTodoDay, normalizeTodoTimeZone, type PlannedGroup } from "@/lib/todo-day";
 import { nextRepeatDueDate, parseRepeatRule, type RepeatRule } from "@/lib/todo-recurrence";
 import { advanceCompletedRepeat, lockTodoTasks, repeatTaskPatch } from "@/lib/todo-recurrence-server";
 import type {
@@ -45,6 +49,8 @@ function revalidateTaskViews() {
   revalidatePath("/important", "page");
   revalidatePath("/planned", "page");
   revalidatePath("/tasks", "page");
+  revalidatePath("/all", "page");
+  revalidatePath("/completed", "page");
   revalidatePath("/lists/[listId]", "page");
 }
 
@@ -60,7 +66,7 @@ function taskPersonalState(userId: string) {
   return {
     personalStates: {
       where: { userId },
-      select: { isImportant: true, isMyDay: true },
+      select: { isImportant: true, myDayDate: true },
       take: 1,
     },
   } as const;
@@ -69,11 +75,12 @@ function taskPersonalState(userId: string) {
 async function setPersonalFlags(
   userId: string,
   taskId: string,
-  flags: { isImportant?: boolean; isMyDay?: boolean },
+  flags: { isImportant?: boolean; myDayDate?: Date | null; isMyDay?: boolean },
+  constraint?: Prisma.TaskWhereInput,
 ) {
   return prisma.$transaction(async (tx) => {
     const task = await tx.task.findFirst({
-      where: { id: taskId, ...editableTaskWhere(userId) },
+      where: { id: taskId, ...editableTaskWhere(userId), ...constraint },
       select: { id: true, listId: true, createdById: true },
     });
     if (!task) return false;
@@ -88,14 +95,14 @@ async function setPersonalFlags(
     }
     await tx.list.update({ where: { id: task.listId }, data: { updatedAt: new Date() } });
     return true;
-  });
+  }, constraint ? { isolationLevel: "Serializable" } : undefined);
 }
 
 async function setBulkPersonalFlag(
   userId: string,
   taskIds: string[],
-  flag: "isImportant" | "isMyDay",
-  value: boolean,
+  flags: { isImportant?: boolean; myDayDate?: Date | null; isMyDay?: boolean },
+  constraint?: Prisma.TaskWhereInput,
 ) {
   return prisma.$transaction(async (tx) => {
     const tasks = await tx.task.findMany({
@@ -103,22 +110,27 @@ async function setBulkPersonalFlag(
       select: { id: true, listId: true, createdById: true },
     });
     if (tasks.length !== taskIds.length) throw new Error("One or more tasks are unavailable");
-    for (const task of tasks) {
+    const matching = constraint
+      ? await tx.task.findMany({ where: { id: { in: taskIds }, ...constraint }, select: { id: true } })
+      : tasks;
+    const matchingIds = new Set(matching.map((task) => task.id));
+    const affected = tasks.filter((task) => matchingIds.has(task.id));
+    for (const task of affected) {
       await tx.taskPersonalState.upsert({
         where: { taskId_userId: { taskId: task.id, userId } },
-        create: { taskId: task.id, userId, [flag]: value },
-        update: { [flag]: value },
+        create: { taskId: task.id, userId, ...flags },
+        update: flags,
       });
     }
     await tx.task.updateMany({
-      where: { id: { in: tasks.filter((task) => task.createdById === userId).map((task) => task.id) } },
-      data: { [flag]: value },
+      where: { id: { in: affected.filter((task) => task.createdById === userId).map((task) => task.id) } },
+      data: flags,
     });
     await tx.list.updateMany({
-      where: { id: { in: Array.from(new Set(tasks.map((task) => task.listId))) } },
+      where: { id: { in: Array.from(new Set(affected.map((task) => task.listId))) } },
       data: { updatedAt: new Date() },
     });
-  });
+  }, constraint ? { isolationLevel: "Serializable" } : undefined);
 }
 
 async function updateBulkTaskContent(
@@ -228,6 +240,7 @@ export async function addTask(formData: FormData) {
 
   const user = await ensureUser();
 
+  const myDayDate = isMyDay ? getMyDayDates(user.timeZone).today : null;
   const targetListId = await resolveEditableListId(user.id, listId);
   if (!targetListId) return;
 
@@ -249,8 +262,9 @@ export async function addTask(formData: FormData) {
           listId: target.id,
           isImportant,
           isMyDay,
+          myDayDate,
           sortOrder: Math.min((maxSort._max?.sortOrder ?? -1) + 1, MAX_TODO_SORT_ORDER),
-          personalStates: { create: { userId: user.id, isImportant, isMyDay } },
+          personalStates: { create: { userId: user.id, isImportant, isMyDay, myDayDate } },
           ...(dueDateStr ? { dueDate: new Date(dueDateStr) } : {}),
         },
         include: { subtasks: { select: { id: true, title: true, isCompleted: true } } },
@@ -260,7 +274,7 @@ export async function addTask(formData: FormData) {
     });
     if (!createdTask) return;
     revalidateTaskViews();
-    return createdTask;
+    return projectPersonalTaskFlags(createdTask, user.id, myDayDate ?? getMyDayDates(user.timeZone).today);
   } catch (error) {
     console.error("addTask failed:", error);
     revalidateTaskViews();
@@ -442,7 +456,7 @@ export async function getTask(taskId: string) {
       notes: true,
       isCompleted: true,
       isImportant: true,
-      isMyDay: true,
+      myDayDate: true,
       listId: true,
       dueDate: true,
       recurrence: true,
@@ -458,7 +472,7 @@ export async function getTask(taskId: string) {
       },
     },
   });
-  return task ? projectPersonalTaskFlags(task, user.id) : null;
+  return task ? projectPersonalTaskFlags(task, user.id, getMyDayDates(user.timeZone).today) : null;
 }
 
 export async function createList(name: string) {
@@ -632,13 +646,26 @@ export async function skipTaskOccurrence(taskId: string, dueDate: string) {
 }
 
 export async function toggleMyDay(taskId: string, isMyDay: boolean) {
+  return updateMyDayPlan(taskId, isMyDay ? "today" : "remove");
+}
+
+export async function updateMyDayPlan(taskId: string, plan: "today" | "tomorrow" | "dismiss" | "remove") {
   const user = await ensureUser();
+  if (plan !== "today" && plan !== "tomorrow" && plan !== "dismiss" && plan !== "remove") {
+    return { error: "Invalid My Day plan" };
+  }
+  const { today, tomorrow } = getMyDayDates(user.timeZone);
+  const myDayDate = plan === "today" ? today : plan === "tomorrow" ? tomorrow : null;
+  const constraint = plan === "dismiss"
+    ? { ...personalMyDayWhere(user.id, { lt: today }), isCompleted: false }
+    : plan === "remove"
+      ? personalMyDayWhere(user.id, today)
+      : undefined;
   try {
-    if (!(await setPersonalFlags(user.id, taskId, { isMyDay }))) return;
+    await setPersonalFlags(user.id, taskId, { myDayDate, isMyDay: myDayDate !== null }, constraint);
   } catch (error) {
-    console.error("toggleMyDay failed:", error);
-    revalidateTaskViews();
-    return { error: "Failed to update task" };
+    console.error("updateMyDayPlan failed:", error);
+    return { error: "Failed to update My Day" };
   }
   revalidateTaskViews();
 }
@@ -693,13 +720,19 @@ async function loadTaskPage(
   userId: string,
   input: TaskPageRequest,
   defaultListId?: string,
+  timeZone?: string,
+  now = new Date(),
 ): Promise<TaskPageResult<Task>> {
   const pageSize = normalizeTaskPageSize(input.limit);
   const cursorId = decodeTaskCursor(input.cursor);
   const { sort, direction } = normalizeTaskSort(input.sort, input.direction);
   const completed = input.completed === true;
-  const where = buildTaskPageWhere(userId, input.scope, completed, defaultListId);
-  const orderBy = buildTaskPageOrderBy(sort, direction, completed);
+  if ((input.scope.kind === "all" && completed) || (input.scope.kind === "completed" && !completed)) {
+    return emptyTaskPage<Task>();
+  }
+  const today = getMyDayDates(timeZone, now).today;
+  const where = buildTaskPageWhere(userId, input.scope, completed, defaultListId, today);
+  const orderBy = buildTaskPageOrderBy(sort, direction, completed, input.scope);
   const readRows = (db: Prisma.TransactionClient, filter: Prisma.TaskWhereInput, take: number, after?: string | null) =>
     db.task.findMany({
       where: filter,
@@ -717,7 +750,7 @@ async function loadTaskPage(
     });
 
   const take = pageSize + 1;
-  const [totalCount, rows] = !completed && sort === "importance"
+  const [totalCount, rows] = !completed && input.scope.kind !== "planned" && sort === "importance"
     ? await prisma.$transaction(async (tx) => {
         // Use the smart-list filter, including its legacy creator fallback.
         // Read both buckets from the same snapshot if the page crosses them.
@@ -741,11 +774,18 @@ async function loadTaskPage(
       ]);
   const hasMore = rows.length > pageSize;
   const page = hasMore ? rows.slice(0, pageSize) : rows;
-  const items = page.map((task) => projectPersonalTaskFlags(task, userId));
+  const items = page.map((task) => projectPersonalTaskFlags(task, userId, today));
+  const plannedCounts = input.scope.kind === "planned" && !completed
+    ? Object.fromEntries(await Promise.all(
+        Object.entries(plannedDueFilters(timeZone, now)).map(async ([group, dueDate]) =>
+          [group, await prisma.task.count({ where: { ...where, dueDate } })] as const),
+      )) as Record<PlannedGroup, number>
+    : undefined;
 
   return {
     items,
     totalCount,
+    ...(plannedCounts ? { plannedCounts } : {}),
     nextCursor: hasMore ? encodeTaskCursor(items.at(-1)!.id) : null,
   };
 }
@@ -753,7 +793,7 @@ async function loadTaskPage(
 export async function getTaskPage(input: TaskPageRequest): Promise<TaskPageResult<Task>> {
   const user = await ensureUser();
   const defaultListId = input.scope.kind === "tasks" ? await getDefaultListIdForUser(user.id) : undefined;
-  return loadTaskPage(user.id, input, defaultListId);
+  return loadTaskPage(user.id, input, defaultListId, user.timeZone);
 }
 
 export async function getTaskView(input: TaskViewRequest): Promise<TaskViewResult<Task>> {
@@ -765,9 +805,10 @@ export async function getTaskView(input: TaskViewRequest): Promise<TaskViewResul
     direction: input.direction,
     limit: input.limit,
   };
+  const now = new Date();
   const [active, completed] = await Promise.all([
-    loadTaskPage(user.id, { ...common, completed: false, cursor: input.activeCursor }, defaultListId),
-    loadTaskPage(user.id, { ...common, completed: true, cursor: input.completedCursor }, defaultListId),
+    loadTaskPage(user.id, { ...common, completed: false, cursor: input.activeCursor }, defaultListId, user.timeZone, now),
+    loadTaskPage(user.id, { ...common, completed: true, cursor: input.completedCursor }, defaultListId, user.timeZone, now),
   ]);
   return { active, completed };
 }
@@ -787,10 +828,11 @@ export async function searchTasks(
   const pageSize = normalizeTaskPageSize(limit);
   const cursorId = decodeTaskCursor(cursor);
 
+  const zone = timeZone ?? user.timeZone;
   const constraints: Prisma.TaskWhereInput[] = [];
   if (scope === "important") constraints.push(personalFlagWhere(user.id, "isImportant"));
   if (scope === "today" || scope === "upcoming") {
-    const { todayStart, tomorrowStart } = getTodoDay(timeZone);
+    const { todayStart, tomorrowStart } = getTodoDay(zone);
     constraints.push({
       dueDate: scope === "today" ? { gte: todayStart, lt: tomorrowStart } : { gte: tomorrowStart },
     });
@@ -827,7 +869,7 @@ export async function searchTasks(
         title: true,
         isCompleted: true,
         isImportant: true,
-        isMyDay: true,
+        myDayDate: true,
         createdById: true,
         ...taskPersonalState(user.id),
       },
@@ -835,7 +877,8 @@ export async function searchTasks(
   ]);
   const hasMore = rows.length > pageSize;
   const page = hasMore ? rows.slice(0, pageSize) : rows;
-  const items = page.map((task) => projectPersonalTaskFlags(task, user.id));
+  const today = getMyDayDates(zone).today;
+  const items = page.map((task) => projectPersonalTaskFlags(task, user.id, today));
 
   return {
     items,
@@ -876,7 +919,7 @@ export async function bulkAddTasksToMyDay(taskIds: string[]) {
   if (ids.length === 0) return;
 
   try {
-    await setBulkPersonalFlag(user.id, ids, "isMyDay", true);
+    await setBulkPersonalFlag(user.id, ids, { isMyDay: true, myDayDate: getMyDayDates(user.timeZone).today });
   } catch (error) {
     console.error("bulkAddTasksToMyDay failed:", error);
     revalidateTaskViews();
@@ -891,7 +934,7 @@ export async function bulkRemoveTasksFromMyDay(taskIds: string[]) {
   if (ids.length === 0) return;
 
   try {
-    await setBulkPersonalFlag(user.id, ids, "isMyDay", false);
+    await setBulkPersonalFlag(user.id, ids, { isMyDay: false, myDayDate: null }, personalMyDayWhere(user.id, getMyDayDates(user.timeZone).today));
   } catch (error) {
     console.error("bulkRemoveTasksFromMyDay failed:", error);
     revalidateTaskViews();
@@ -936,7 +979,7 @@ export async function bulkMarkTasksImportant(taskIds: string[]) {
   if (ids.length === 0) return;
 
   try {
-    await setBulkPersonalFlag(user.id, ids, "isImportant", true);
+    await setBulkPersonalFlag(user.id, ids, { isImportant: true });
   } catch (error) {
     console.error("bulkMarkTasksImportant failed:", error);
     revalidateTaskViews();
@@ -951,7 +994,7 @@ export async function bulkUnmarkTasksImportant(taskIds: string[]) {
   if (ids.length === 0) return;
 
   try {
-    await setBulkPersonalFlag(user.id, ids, "isImportant", false);
+    await setBulkPersonalFlag(user.id, ids, { isImportant: false });
   } catch (error) {
     console.error("bulkUnmarkTasksImportant failed:", error);
     revalidateTaskViews();
@@ -1016,7 +1059,8 @@ export async function bulkCopyTasksToList(taskIds: string[], listId: string) {
       const baseSortOrder = maxSort._max?.sortOrder ?? -1;
 
       for (const [index, sourceTask] of tasksToCopy.entries()) {
-        const task = projectPersonalTaskFlags(sourceTask, user.id);
+        const task = projectPersonalTaskFlags(sourceTask, user.id, getMyDayDates(user.timeZone).today);
+        const myDayDate = task.myDayDate ? new Date(task.myDayDate) : null;
         await tx.task.create({
           data: {
             title: task.title,
@@ -1024,14 +1068,15 @@ export async function bulkCopyTasksToList(taskIds: string[], listId: string) {
             isCompleted: task.isCompleted,
             completedAt: task.completedAt,
             isImportant: task.isImportant,
-            isMyDay: task.isMyDay,
+            isMyDay: myDayDate !== null,
+            myDayDate,
             dueDate: task.dueDate,
             recurrence: parseRepeatRule(task.recurrence) ?? Prisma.DbNull,
             listId,
             createdById: user.id,
             sortOrder: Math.min(baseSortOrder + index + 1, MAX_TODO_SORT_ORDER),
             personalStates: {
-              create: { userId: user.id, isImportant: task.isImportant, isMyDay: task.isMyDay },
+              create: { userId: user.id, isImportant: task.isImportant, isMyDay: myDayDate !== null, myDayDate },
             },
             subtasks: task.subtasks.length
               ? {
@@ -1114,6 +1159,7 @@ export async function reorderTasks(taskIds: string[]) {
 
 export async function createBlankTask(listId: string, isMyDay?: boolean, isImportant?: boolean, isPlanned?: boolean) {
   const user = await ensureUser();
+  const myDayDate = isMyDay ? getMyDayDates(user.timeZone).today : null;
   const [targetListId] = await Promise.all([
     resolveEditableListId(user.id, listId),
     cleanupGhostTasks(user.id),
@@ -1139,10 +1185,11 @@ export async function createBlankTask(listId: string, isMyDay?: boolean, isImpor
         createdById: user.id,
         listId: target.id,
         isMyDay: isMyDay || false,
+        myDayDate,
         isImportant: isImportant || false,
         sortOrder: 2147483647,
         personalStates: {
-          create: { userId: user.id, isMyDay: isMyDay || false, isImportant: isImportant || false },
+          create: { userId: user.id, isMyDay: isMyDay || false, myDayDate, isImportant: isImportant || false },
         },
         ...(dueDate ? { dueDate } : {}),
       },
@@ -1160,14 +1207,15 @@ export async function getSidebarData() {
   const incomplete = { ...visible, isCompleted: false } satisfies Prisma.TaskWhereInput;
   // One parallel batch. The default list's count comes from the grouped counts,
   // so no query waits for the default list id.
-  const [lists, defaultListId, myDay, important, importantAny, planned, plannedAny, groupedListCounts] = await Promise.all([
+  const [lists, defaultListId, myDay, important, importantAny, planned, plannedAny, completed, groupedListCounts] = await Promise.all([
     getLists(),
     getDefaultListId(),
-    prisma.task.count({ where: { ...incomplete, ...personalFlagWhere(user.id, "isMyDay") } }),
+    prisma.task.count({ where: { ...incomplete, ...personalMyDayWhere(user.id, getMyDayDates(user.timeZone).today) } }),
     prisma.task.count({ where: { ...incomplete, ...personalFlagWhere(user.id, "isImportant") } }),
     prisma.task.count({ where: { ...visible, ...personalFlagWhere(user.id, "isImportant") } }),
     prisma.task.count({ where: { ...incomplete, dueDate: { not: null } } }),
     prisma.task.count({ where: { ...visible, dueDate: { not: null } } }),
+    prisma.task.count({ where: { ...visible, isCompleted: true } }),
     prisma.task.groupBy({
       by: ["listId"],
       where: incomplete,
@@ -1188,6 +1236,8 @@ export async function getSidebarData() {
       planned,
       plannedAny,
       all,
+      allIncomplete: groupedListCounts.reduce((sum, group) => sum + group._count._all, 0),
+      completed,
       lists: listCounts,
     },
     defaultListId,
@@ -1244,4 +1294,30 @@ export async function purgeDeletedTask(trashId: string) {
   const result = await prisma.taskTrash.deleteMany({ where: { id: trashId, list: { ownerId: user.id } } });
   if (!result.count) return { error: "Only the list owner can permanently delete a task." };
   return {};
+}
+
+export async function saveTodoTimeZone(value: string) {
+  const user = await ensureUser();
+  const timeZone = normalizeTodoTimeZone(value);
+  await prisma.todoProfile.updateMany({ where: { id: user.id, timeZone: { not: timeZone } }, data: { timeZone } });
+}
+
+export async function setSmartListVisibility(list: "all" | "completed", visible: boolean) {
+  const user = await ensureUser();
+  if ((list !== "all" && list !== "completed") || typeof visible !== "boolean") {
+    return { error: "Invalid smart list setting" };
+  }
+  await prisma.todoProfile.update({
+    where: { id: user.id },
+    data: list === "all" ? { showAllTasks: visible } : { showCompletedTasks: visible },
+  });
+  revalidateAppLayout();
+}
+
+export async function getMyDaySection(section: MyDaySection, cursor?: string) {
+  const user = await ensureUser();
+  if (section !== "earlier" && section !== "tomorrow" && section !== "suggestions") {
+    throw new Error("Invalid My Day section");
+  }
+  return readMyDaySection(user.id, user.timeZone, section, cursor);
 }

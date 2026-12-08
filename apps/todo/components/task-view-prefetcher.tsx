@@ -41,6 +41,7 @@ function normalizeTaskView(view: TaskViewResult<Task>): TaskViewResult<Task> {
 export function TaskViewPrefetcher() {
   const urlPathname = usePathname();
   const lists = useAppStore((state) => state.lists);
+  const calendarKey = useAppStore((state) => state.calendarKey);
   const prefetched = useAppStore((state) => state.prefetched);
   const currentPath = useAppStore((state) => state.currentPath) || urlPathname;
   const sortPreferences = useAppStore((state) => state.sortPreferences);
@@ -69,9 +70,9 @@ export function TaskViewPrefetcher() {
       while (index < queue.length) {
         const candidate = queue[index++];
         const preference = sortPreferences[candidate.path];
-        const sort = preference?.sort ?? "created";
-        const direction = preference?.dir ?? DEFAULT_DIRECTION[sort];
-        const key = taskViewCacheKey(candidate.scope, sort, direction);
+        const sort = candidate.scope.kind === "planned" ? "due" : preference?.sort ?? "created";
+        const direction = candidate.scope.kind === "planned" ? "asc" : preference?.dir ?? DEFAULT_DIRECTION[sort];
+        const key = taskViewCacheKey(candidate.scope, sort, direction, calendarKey);
         if (readTaskViewCache(key)) continue;
         try {
           const view = await getTaskView({ scope: candidate.scope, sort, direction });
@@ -100,7 +101,7 @@ export function TaskViewPrefetcher() {
       }
       if (timeoutHandle !== null) window.clearTimeout(timeoutHandle);
     };
-  }, [candidates, currentPath, prefetched, sortPreferences]);
+  }, [calendarKey, candidates, currentPath, prefetched, sortPreferences]);
 
   return null;
 }

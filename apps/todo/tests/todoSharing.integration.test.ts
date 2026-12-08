@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { getMyDayDates } from "@/lib/todo-day";
 import type { Prisma } from "@/generated/prisma/client";
 
-const activeUser = vi.hoisted(() => ({ id: "owner" }));
+const activeUser = vi.hoisted(() => ({ id: "owner", timeZone: "UTC" }));
 
 vi.mock("@/lib/auth", () => ({
-  ensureTodoProfile: async () => ({ id: activeUser.id }),
+  ensureTodoProfile: async () => ({ ...activeUser }),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
@@ -22,6 +23,10 @@ let bulkMoveTasksToList: (typeof import("@/app/actions"))["bulkMoveTasksToList"]
 let moveTaskToList: (typeof import("@/app/actions"))["moveTaskToList"];
 let setDueDate: (typeof import("@/app/actions"))["setDueDate"];
 let toggleImportant: (typeof import("@/app/actions"))["toggleImportant"];
+let updateMyDayPlan: (typeof import("@/app/actions"))["updateMyDayPlan"];
+let getMyDaySection: (typeof import("@/app/actions"))["getMyDaySection"];
+let getTaskView: (typeof import("@/app/actions"))["getTaskView"];
+let todoListTasks: (typeof import("@/lib/mcp"))["todoListTasks"];
 let toggleMyDay: (typeof import("@/app/actions"))["toggleMyDay"];
 let toggleTask: (typeof import("@/app/actions"))["toggleTask"];
 let acceptTodoInviteClaimsForUser: (typeof import("@/lib/todo-sharing-service"))["acceptTodoInviteClaimsForUser"];
@@ -52,8 +57,8 @@ integration("Todo sharing service against migrated Postgres", () => {
   beforeAll(async () => {
     ({ prisma } = await import("@/lib/prisma"));
     const actions = await import("@/app/actions");
-    ({ getTaskPage, searchTasks, bulkCompleteTasks, bulkUncompleteTasks } = actions);
-    ({ todoCreateTask, todoUpdateTask } = await import("@/lib/mcp"));
+    ({ getTaskPage, getTaskView, getMyDaySection, updateMyDayPlan, searchTasks, bulkCompleteTasks, bulkUncompleteTasks } = actions);
+    ({ todoCreateTask, todoUpdateTask, todoListTasks } = await import("@/lib/mcp"));
     ({ moveTaskToTrash, restoreTrashedTask } = await import("@/lib/task-recovery"));
     bulkCopyTasksToList = actions.bulkCopyTasksToList;
     bulkMoveTasksToList = actions.bulkMoveTasksToList;
@@ -75,11 +80,14 @@ integration("Todo sharing service against migrated Postgres", () => {
   });
 
   beforeEach(async () => {
+    vi.useRealTimers();
     activeUser.id = "owner";
+    activeUser.timeZone = "UTC";
     await prisma.todoProfile.deleteMany();
   });
 
   afterAll(async () => {
+    vi.useRealTimers();
     await prisma.todoProfile.deleteMany();
     await prisma.$disconnect();
   });
@@ -123,12 +131,15 @@ integration("Todo sharing service against migrated Postgres", () => {
     });
 
     await Promise.all([actions.toggleTask(source.id, true), actions.bulkCompleteTasks([source.id])]);
-    const tasks = await prisma.task.findMany({ where: { listId: "custom" }, include: { subtasks: true } });
+    const tasks = await prisma.task.findMany({ where: { listId: "custom" }, include: { subtasks: true, personalStates: true } });
     expect(tasks).toHaveLength(2);
     const completed = tasks.find((task) => task.isCompleted)!;
     const next = tasks.find((task) => !task.isCompleted)!;
     expect(completed).toMatchObject({ id: source.id, repeatAdvanced: true, completedAt: expect.any(Date) });
+    expect(completed.personalStates).toContainEqual(expect.objectContaining({ userId: "owner", myDayDate: expect.any(Date) }));
+    expect(next.personalStates.every(({ myDayDate }) => myDayDate === null)).toBe(true);
     expect(next).toMatchObject({
+      myDayDate: null,
       title: source.title, notes: source.notes, listId: source.listId,
       dueDate: new Date("2026-02-28T11:00:00Z"), recurrence: { ...rule, dayOfMonth: 31 },
       isMyDay: false, subtasks: [{ title: "Check amount", sortOrder: 4, isCompleted: false }],
@@ -227,6 +238,7 @@ integration("Todo sharing service against migrated Postgres", () => {
   it("projects creator and collaborator personal flags independently", async () => {
     await seed();
     await prisma.listMember.create({ data: { listId: "custom", userId: "editor" } });
+    const { today } = getMyDayDates("UTC");
     const task = await prisma.task.create({
       data: {
         id: "task",
@@ -235,16 +247,133 @@ integration("Todo sharing service against migrated Postgres", () => {
         createdById: "owner",
         isImportant: true,
         isMyDay: true,
-        personalStates: { create: { userId: "owner", isImportant: true, isMyDay: true } },
+        myDayDate: today,
+        personalStates: { create: { userId: "owner", isImportant: true, isMyDay: true, myDayDate: today } },
       },
     });
-    expect(projectPersonalTaskFlags({ ...task, personalStates: [] }, "editor")).toMatchObject({ isImportant: false, isMyDay: false });
+    expect(projectPersonalTaskFlags({ ...task, personalStates: [] }, "editor", today)).toMatchObject({ isImportant: false, isMyDay: false });
     await prisma.taskPersonalState.create({ data: { taskId: task.id, userId: "editor", isImportant: true, isMyDay: false } });
     const editorRow = await prisma.task.findUniqueOrThrow({
       where: { id: task.id },
       include: { personalStates: { where: { userId: "editor" } } },
     });
-    expect(projectPersonalTaskFlags(editorRow, "editor")).toMatchObject({ isImportant: true, isMyDay: false });
+    expect(projectPersonalTaskFlags(editorRow, "editor", today)).toMatchObject({ isImportant: true, isMyDay: false });
+  });
+
+  it("keeps daily plans private, reviews old tasks and activates tomorrow at midnight", async () => {
+    vi.setSystemTime(new Date("2026-12-08T22:30:00Z"));
+    await seed();
+    await prisma.todoProfile.updateMany({ data: { timeZone: "Europe/Amsterdam" } });
+    activeUser.timeZone = "Europe/Amsterdam";
+    await prisma.listMember.create({ data: { listId: "custom", userId: "editor" } });
+    await prisma.task.createMany({
+      data: ["shared-plan", "dismissed", "completed-plan"].map((id) => ({
+        id, title: id, listId: "custom", createdById: "owner", dueDate: new Date("2026-12-11T08:00:00Z"),
+        isCompleted: id === "completed-plan",
+      })),
+    });
+    for (const id of ["shared-plan", "dismissed", "completed-plan"]) await toggleMyDay(id, true);
+    const page = () => getTaskPage({ scope: { kind: "my-day" }, completed: false, sort: "created", direction: "desc" });
+
+    activeUser.id = "editor";
+    await updateMyDayPlan("shared-plan", "tomorrow");
+    expect((await page()).items).toEqual([]);
+    expect((await getMyDaySection("tomorrow")).items.map((task) => task.id)).toEqual(["shared-plan"]);
+    expect((await todoListTasks("editor", { isMyDay: true })).items).toEqual([]);
+    const shared = (await todoListTasks("editor", { isMyDay: false })).items.find(({ id }) => id === "shared-plan");
+    expect(shared).toBeDefined();
+    await todoUpdateTask("editor", { id: "shared-plan", expectedUpdatedAt: shared!.updatedAt, isMyDay: false });
+    expect((await getMyDaySection("tomorrow")).items.map((task) => task.id)).toEqual(["shared-plan"]);
+    expect((await todoListTasks("owner", { isMyDay: true })).items).toHaveLength(3);
+
+    activeUser.id = "owner";
+    expect((await page()).items.map((task) => task.id)).toEqual(expect.arrayContaining(["shared-plan", "dismissed"]));
+    expect((await getMyDaySection("tomorrow")).items).toEqual([]);
+
+    vi.setSystemTime(new Date("2026-12-08T23:00:00Z"));
+    expect((await page()).items).toEqual([]);
+    expect((await getMyDaySection("earlier")).items.map((task) => task.id).sort()).toEqual(["dismissed", "shared-plan"]);
+    await updateMyDayPlan("dismissed", "dismiss");
+    await updateMyDayPlan("shared-plan", "today");
+    expect((await page()).items.map((task) => task.id)).toEqual(["shared-plan"]);
+    expect((await getMyDaySection("earlier")).items).toEqual([]);
+    expect((await prisma.task.findUniqueOrThrow({ where: { id: "shared-plan" } })).dueDate?.toISOString()).toBe("2026-12-11T08:00:00.000Z");
+
+    activeUser.id = "editor";
+    expect((await getMyDaySection("tomorrow")).items).toEqual([]);
+    expect((await page()).items.map((task) => task.id)).toEqual(["shared-plan"]);
+    expect((await todoListTasks("editor", { isMyDay: true })).items.map((task) => task.id)).toEqual(["shared-plan"]);
+    await prisma.listMember.deleteMany({ where: { userId: "editor" } });
+    expect((await page()).items).toEqual([]);
+    expect((await getMyDaySection("suggestions")).items).toEqual([]);
+  });
+
+  it("selects bounded, deterministic suggestions and counts due dates across Planned pages", async () => {
+    vi.setSystemTime(new Date("2026-12-09T08:00:00Z"));
+    activeUser.timeZone = "Europe/Amsterdam";
+    await seed();
+    const dueDates = {
+      overdue: "2026-12-08T22:59:59.999Z",
+      today: "2026-12-08T23:00:00Z",
+      tomorrow: "2026-12-09T23:00:00Z",
+      week: "2026-12-10T23:00:00Z",
+      later: "2026-12-13T23:00:00Z",
+      recent: null,
+    };
+    await prisma.task.createMany({
+      data: Object.entries(dueDates).map(([id, date]) => ({
+        id, title: id, dueDate: date ? new Date(date) : null, listId: "custom", createdById: "owner",
+        createdAt: new Date(id === "recent" ? "2026-12-08T08:00:00Z" : "2026-11-01T08:00:00Z"),
+      })),
+    });
+    const suggestions = async () => (await getMyDaySection("suggestions")).items.map(({ id, reason }) => [id, reason]);
+    expect(await suggestions()).toEqual([
+      ["overdue", "Overdue"], ["today", "Due today"], ["tomorrow", "Due tomorrow"], ["recent", "Recently added"],
+    ]);
+    await toggleMyDay("overdue", true);
+    await toggleTask("today", true);
+    await updateMyDayPlan("tomorrow", "tomorrow");
+    expect(await suggestions()).toEqual([["recent", "Recently added"]]);
+
+    const request = { scope: { kind: "planned" } as const, sort: "alpha" as const, direction: "desc" as const, limit: 2 };
+    const planned = await getTaskView(request);
+    expect(planned.active.items.map((row) => row.id)).toEqual(["overdue", "tomorrow"]);
+    expect(planned.active.plannedCounts).toEqual({ Overdue: 1, Today: 0, Tomorrow: 1, "This week": 1, Later: 1 });
+    expect(planned.completed.items.map((row) => row.id)).toEqual(["today"]);
+    const next = await getTaskPage({ ...request, completed: false, cursor: planned.active.nextCursor });
+    expect(next.items.map((row) => row.id)).toEqual(["week", "later"]);
+    expect(next.nextCursor).toBeNull();
+  });
+
+  it("pages Completed by completion date and limits All to incomplete, readable tasks", async () => {
+    await seed();
+    await prisma.listMember.create({ data: { listId: "custom", userId: "editor" } });
+    await prisma.task.createMany({
+      data: [
+        { id: "new", listId: "custom", completedAt: new Date("2026-11-23") },
+        { id: "old", listId: "custom", completedAt: new Date("2026-11-01") },
+        { id: "same", listId: "custom", completedAt: new Date("2026-11-01") },
+        { id: "private", listId: "default", completedAt: new Date("2026-11-30") },
+        { id: "open", listId: "custom", completedAt: null },
+      ].map((row, sortOrder) => ({
+        ...row, sortOrder, title: row.id, createdById: "owner", isCompleted: row.completedAt !== null,
+        updatedAt: new Date(row.id === "old" ? "2026-12-01" : "2026-11-30"),
+      })),
+    });
+    activeUser.id = "editor";
+    const request = { scope: { kind: "completed" } as const, sort: "custom" as const, direction: "asc" as const, limit: 1 };
+    const first = await getTaskView(request);
+    expect(first.active.items).toEqual([]);
+    expect(first.completed.items.map(({ id }) => id)).toEqual(["new"]);
+    expect(first.completed.totalCount).toBe(3);
+    const second = await getTaskPage({ ...request, completed: true, cursor: first.completed.nextCursor });
+    expect(second.items.map(({ id }) => id)).toEqual(["same"]);
+    const last = await getTaskPage({ ...request, completed: true, cursor: second.nextCursor });
+    expect(last.items.map(({ id }) => id)).toEqual(["old"]);
+    expect(last.nextCursor).toBeNull();
+    const all = await getTaskView({ ...request, scope: { kind: "all" } });
+    expect(all.active.items.map(({ id }) => id)).toEqual(["open"]);
+    expect(all.completed.items).toEqual([]);
   });
 
   it("applies shared fields and personal flags through the editor action boundary", async () => {

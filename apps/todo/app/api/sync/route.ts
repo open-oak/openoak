@@ -14,7 +14,7 @@ function parseRequest(request: NextRequest) {
     const listId = params.get("listId");
     if (!listId || listId.length > 128) return null;
     scope = { kind: "list", listId };
-  } else if (scopeValue === "my-day" || scopeValue === "important" || scopeValue === "planned" || scopeValue === "tasks") {
+  } else if (scopeValue === "my-day" || scopeValue === "important" || scopeValue === "planned" || scopeValue === "tasks" || scopeValue === "all" || scopeValue === "completed") {
     scope = { kind: scopeValue };
   } else return null;
 

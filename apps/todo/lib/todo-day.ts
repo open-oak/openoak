@@ -42,3 +42,38 @@ export function getTaskDueDay(due: Date, zone: unknown, now = new Date()) {
   if (dueStart.getTime() === tomorrowStart.getTime()) return "tomorrow";
   return "later";
 }
+
+// A My Day plan stores a local calendar date in PostgreSQL. Prisma represents
+// that date as midnight UTC, regardless of the zone used to choose the date.
+export function getMyDayDates(zone: unknown, now = new Date()) {
+  const { todayStart, tomorrowStart, timeZone } = getTodoDay(zone, now);
+  const localDate = (instant: Date) => {
+    const local = new TZDate(instant, timeZone);
+    return new Date(Date.UTC(local.getFullYear(), local.getMonth(), local.getDate()));
+  };
+  return { today: localDate(todayStart), tomorrow: localDate(tomorrowStart) };
+}
+
+export const PLANNED_GROUPS = ["Overdue", "Today", "Tomorrow", "This week", "Later"] as const;
+export type PlannedGroup = typeof PLANNED_GROUPS[number];
+
+export function getPlannedBoundaries(zone: unknown, now = new Date()) {
+  const { todayStart, tomorrowStart, timeZone } = getTodoDay(zone, now);
+  const localToday = new TZDate(todayStart, timeZone);
+  const daysUntilMonday = 7 - (localToday.getDay() + 6) % 7;
+  return {
+    todayStart,
+    tomorrowStart,
+    afterTomorrow: new Date(startOfDay(addDays(localToday, 2))),
+    nextWeek: new Date(startOfDay(addDays(localToday, daysUntilMonday))),
+    recentStart: new Date(startOfDay(addDays(localToday, -6))),
+  };
+}
+
+export function getPlannedGroup(due: Date, boundaries: ReturnType<typeof getPlannedBoundaries>): PlannedGroup {
+  if (due < boundaries.todayStart) return "Overdue";
+  if (due < boundaries.tomorrowStart) return "Today";
+  if (due < boundaries.afterTomorrow) return "Tomorrow";
+  if (due < boundaries.nextWeek) return "This week";
+  return "Later";
+}

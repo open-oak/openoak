@@ -1,6 +1,6 @@
 "use client";
 
-import { Sun, Star, Calendar, Home, List as ListIcon, Plus, Search, PanelLeft, Settings, Users } from "lucide-react";
+import { Sun, Star, Calendar, Home, List as ListIcon, Plus, Search, PanelLeft, Settings, Users, ListChecks, CircleCheck } from "lucide-react";
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -29,6 +29,8 @@ const staticItems = [
   { icon: Star, label: "Important", href: "/important" },
   { icon: Calendar, label: "Planned", href: "/planned" },
   { icon: Home, label: "Tasks", href: "/tasks" },
+  { icon: ListChecks, label: "All", href: "/all", setting: "showAllTasks" },
+  { icon: CircleCheck, label: "Completed", href: "/completed", setting: "showCompletedTasks" },
 ] as const;
 
 const sidebarItemClass = "h-10 min-h-10 text-[14.5px] gap-2 px-3 rounded-2xl [&_svg]:size-4.5 [&_svg]:shrink-0 transition-all duration-200";
@@ -73,6 +75,7 @@ export function AppSidebar() {
   const updateTaskOptimistic = useAppStore((s) => s.updateTaskOptimistic);
   const finishTaskMutation = useAppStore((s) => s.finishTaskMutation);
   const counts = useSidebarCounts();
+  const userSettings = useAppStore((s) => s.userSettings);
   const glassEnabled = useAppStore((s) => s.glassEnabled);
   const defaultListId = useAppStore((s) => s.defaultListId);
 
@@ -243,12 +246,15 @@ export function AppSidebar() {
               </SidebarMenuItem>
 
               {staticItems.map((item) => {
+                if ("setting" in item && !userSettings?.[item.setting]) return null;
                 const isActive = pathname === item.href;
                 const countMap: Record<string, number> = {
                   "/": counts.myDay,
                   "/important": counts.important,
                   "/planned": counts.planned,
                   "/tasks": counts.all,
+                  "/all": counts.allIncomplete,
+                  "/completed": counts.completed,
                 };
                 const count = countMap[item.href] || 0;
                 const dropTargetMap: Record<string, string> = {

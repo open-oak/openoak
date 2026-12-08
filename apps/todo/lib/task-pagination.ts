@@ -5,7 +5,9 @@ import {
   type SortOption,
   type TaskPageScope,
 } from "@/lib/types";
-import { personalFlagWhere, readableTaskWhere } from "@/lib/todo-access";
+import { personalMyDayWhere, personalFlagWhere, readableTaskWhere } from "@/lib/todo-access";
+
+import { getMyDayDates, getPlannedBoundaries, type PlannedGroup } from "./todo-day";
 
 export const MAX_TASK_PAGE_SIZE = 100;
 
@@ -54,17 +56,19 @@ export function buildTaskPageWhere(
   scope: TaskPageScope,
   completed: boolean,
   defaultListId?: string,
+  today = getMyDayDates("UTC").today,
 ): Prisma.TaskWhereInput {
-  const viewWhere: Prisma.TaskWhereInput =
-    scope.kind === "my-day"
-      ? personalFlagWhere(userId, "isMyDay")
-      : scope.kind === "important"
-        ? personalFlagWhere(userId, "isImportant")
-        : scope.kind === "planned"
-          ? { dueDate: { not: null } }
-          : scope.kind === "list"
-            ? { listId: scope.listId }
-            : { listId: defaultListId ?? "__missing_default_list__" };
+  let viewWhere: Prisma.TaskWhereInput;
+  switch (scope.kind) {
+    case "my-day": viewWhere = personalMyDayWhere(userId, today); break;
+    case "important": viewWhere = personalFlagWhere(userId, "isImportant"); break;
+    case "planned": viewWhere = { dueDate: { not: null } }; break;
+    case "list": viewWhere = { listId: scope.listId }; break;
+    case "tasks": viewWhere = { listId: defaultListId ?? "__missing_default_list__" }; break;
+    case "all":
+    case "completed": viewWhere = {}; break;
+    default: throw new Error("Invalid task scope");
+  }
 
   return {
     ...readableTaskWhere(userId),
@@ -78,7 +82,14 @@ export function buildTaskPageOrderBy(
   sort: SortOption,
   direction: SortDirection,
   completed: boolean,
+  scope?: TaskPageScope,
 ): Prisma.TaskOrderByWithRelationInput[] {
+  if (scope?.kind === "completed") {
+    return [{ completedAt: { sort: "desc", nulls: "last" } }, { id: "desc" }];
+  }
+  if (scope?.kind === "planned" && !completed) {
+    return [{ dueDate: "asc" }, { id: "asc" }];
+  }
   // Importance pages apply viewer-specific buckets before this tie-break order.
   if (completed || sort === "custom" || sort === "importance") {
     return [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }];
@@ -97,4 +108,19 @@ export function buildTaskPageOrderBy(
     default:
       return [{ createdAt: direction }, { id: direction }];
   }
+}
+
+export function plannedDueFilters(zone: unknown, now?: Date): Record<PlannedGroup, Prisma.DateTimeNullableFilter> {
+  const { todayStart, tomorrowStart, afterTomorrow, nextWeek } = getPlannedBoundaries(zone, now);
+  return {
+    Overdue: { lt: todayStart },
+    Today: { gte: todayStart, lt: tomorrowStart },
+    Tomorrow: { gte: tomorrowStart, lt: afterTomorrow },
+    "This week": { gte: afterTomorrow, lt: nextWeek },
+    Later: { gte: afterTomorrow > nextWeek ? afterTomorrow : nextWeek },
+  };
+}
+
+export function emptyTaskPage<T>() {
+  return { items: [] as T[], totalCount: 0, nextCursor: null };
 }

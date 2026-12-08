@@ -51,7 +51,7 @@ export function editableSubtaskWhere(userId: string): Prisma.SubtaskWhereInput {
 
 export function personalFlagWhere(
   userId: string,
-  flag: "isImportant" | "isMyDay",
+  flag: "isImportant",
   value = true,
 ): Prisma.TaskWhereInput {
   return {
@@ -66,26 +66,33 @@ export function personalFlagWhere(
   };
 }
 
-type PersonalState = { isImportant: boolean; isMyDay: boolean };
+export function personalMyDayWhere(userId: string, date: Date | Prisma.DateTimeNullableFilter): Prisma.TaskWhereInput {
+  return {
+    OR: [
+      { personalStates: { some: { userId, myDayDate: date } } },
+      { createdById: userId, myDayDate: date, personalStates: { none: { userId } } },
+    ],
+  };
+}
 
 export type PersonalizableTask = {
   createdById: string;
   isImportant: boolean;
-  isMyDay: boolean;
-  personalStates?: PersonalState[];
+  myDayDate: Date | null;
+  personalStates?: Array<{ isImportant: boolean; myDayDate: Date | null }>;
 };
 
-/**
- * During the compatibility window, creator flags fall back to the legacy task
- * columns. Collaborators never inherit those flags and use their own state.
- */
-export function projectPersonalTaskFlags<T extends PersonalizableTask>(task: T, userId: string) {
+/** Creator columns provide a fallback for tasks without a personal-state row. */
+export function projectPersonalTaskFlags<T extends PersonalizableTask>(task: T, userId: string, today: Date) {
   const { personalStates, ...rest } = task;
   const state = personalStates?.[0];
+  const creator = task.createdById === userId;
+  const myDayDate = state ? state.myDayDate : creator ? task.myDayDate : null;
   return {
     ...rest,
-    isImportant: state?.isImportant ?? (task.createdById === userId ? task.isImportant : false),
-    isMyDay: state?.isMyDay ?? (task.createdById === userId ? task.isMyDay : false),
+    isImportant: state?.isImportant ?? (creator && task.isImportant),
+    myDayDate: myDayDate?.toISOString().slice(0, 10) ?? null,
+    isMyDay: myDayDate?.getTime() === today.getTime(),
   };
 }
 

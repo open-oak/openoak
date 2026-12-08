@@ -3,6 +3,7 @@ import { prisma } from "./prisma";
 import { auth } from "./auth-server";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { getRequestTimeZone } from "./todo-time-zone";
 import { accountUrl, usesSharedAuth } from "./auth-mode";
 
 // Validate the shared central session, then resolve this app's profile keyed by
@@ -30,7 +31,7 @@ export const ensureTodoProfile = cache(async () => {
       && profile.displayName === identity.displayName
       && profile.email === identity.email
     ) {
-      return profile;
+      return { ...profile, timeZone: await getRequestTimeZone(profile.timeZone) };
     }
   }
 
@@ -55,6 +56,6 @@ export const ensureTodoProfile = cache(async () => {
       });
     }
 
-    return profile;
+    return { ...profile, timeZone: await getRequestTimeZone(profile.timeZone) };
   });
 });

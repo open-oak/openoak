@@ -62,12 +62,12 @@ describe("Todo collaboration access", () => {
       id: "task",
       createdById: "owner",
       isImportant: true,
-      isMyDay: true,
-      personalStates: [] as Array<{ isImportant: boolean; isMyDay: boolean }>,
+      myDayDate: new Date("2026-12-08"),
+      personalStates: [] as Array<{ isImportant: boolean; myDayDate: Date | null }>,
     };
-    expect(projectPersonalTaskFlags(task, "owner")).toMatchObject({ isImportant: true, isMyDay: true });
-    expect(projectPersonalTaskFlags(task, "editor")).toMatchObject({ isImportant: false, isMyDay: false });
-    expect(projectPersonalTaskFlags({ ...task, personalStates: [{ isImportant: false, isMyDay: true }] }, "editor"))
+    expect(projectPersonalTaskFlags(task, "owner", task.myDayDate)).toMatchObject({ isImportant: true, isMyDay: true });
+    expect(projectPersonalTaskFlags(task, "editor", task.myDayDate)).toMatchObject({ isImportant: false, isMyDay: false });
+    expect(projectPersonalTaskFlags({ ...task, personalStates: [{ isImportant: false, myDayDate: task.myDayDate }] }, "editor", task.myDayDate))
       .toMatchObject({ isImportant: false, isMyDay: true });
   });
 });
