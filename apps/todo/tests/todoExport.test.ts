@@ -8,6 +8,7 @@ const step = { id: "step", title: "Check amount", isCompleted: true, sortOrder: 
 const task = {
   id: "task", title: '=HYPERLINK("https://example.test")', isCompleted: true, completedAt: now, isImportant: false,
   dueDate: now, notes: "First line\n<Second line>", myDayDate: "2026-08-12", isMyDay: true,
+  reminder: { at: now, timeZone: "Europe/Amsterdam", time: "11:30" },
   recurrence: { frequency: "monthly", interval: 1, dayOfMonth: 12, timeZone: "UTC" }, repeatAdvanced: true,
   sortOrder: 0, createdAt: now, updatedAt: now, subtasks: [step],
 };
@@ -54,6 +55,7 @@ describe("readable list exports", () => {
     const markdown = listAsMarkdown("Tasks", [task], "UTC");
     expect(markdown).toContain("# Tasks\n\n- [x]");
     expect(markdown).toContain("  - Due ");
+    expect(markdown).toMatch(/Reminder .*11:30.*Europe\/Amsterdam/);
     expect(markdown).toContain("    First line  \n    &lt;Second line&gt;");
     expect(markdown).toContain("  - [x] Check amount");
   });
@@ -63,5 +65,6 @@ describe("readable list exports", () => {
     expect(csv).toContain("type,id,parent_task_id,title,completed,due_at,completed_at,important,my_day_date,notes");
     expect(csv).toContain('"task","task","","\'=HYPERLINK(""https://example.test"")",true');
     expect(csv).toContain('"step","step","task","Check amount",true');
+    expect(csv).toContain('"2026-08-12T09:30:00.000Z","Europe/Amsterdam"');
   });
 });

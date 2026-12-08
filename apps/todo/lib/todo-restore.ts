@@ -85,13 +85,14 @@ async function restore(tx: Prisma.TransactionClient, userId: string, archive: To
 
       if (write && fresh.length) {
         await tx.task.createMany({
-          data: fresh.map(({ id, task: { id: sourceId, subtasks, recurrence, ...task } }) => {
+          data: fresh.map(({ id, task: { id: sourceId, subtasks, recurrence, reminder, ...task } }) => {
             void sourceId;
             void subtasks;
             return {
               ...task, id, listId: targetId, createdById: userId,
               isMyDay: Boolean(task.myDayDate),
               recurrence: recurrence ?? undefined,
+              ...(reminder && { ...reminder, reminderUserId: userId }),
             };
           }),
         });

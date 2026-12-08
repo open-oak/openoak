@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { createManifest } from "../shared/pwa/metadata.ts";
@@ -30,6 +31,55 @@ test("generated PWA resources are current and manifests reference correctly size
     }
     assert.ok(manifest.icons.some((icon) => icon.purpose === "maskable"));
   }
+});
+
+test("Todo push displays a notification and opens or focuses a same-origin task link", async () => {
+  const handlers = new Map();
+  const origin = "https://todo.example.test";
+  let notification;
+  let currentWindow;
+  let opened;
+  const self = {
+    location: { origin },
+    addEventListener: (name, handler) => handlers.set(name, handler),
+    registration: {
+      showNotification: async (title, options) => { notification = { title, ...options }; },
+    },
+    clients: {
+      matchAll: async () => currentWindow ? [currentWindow] : [],
+      openWindow: async (url) => { opened = url; },
+    },
+  };
+  const worker = await readFile(path.join(root, "apps/todo/public/sw.js"), "utf8");
+  runInNewContext(worker, { self, URL });
+
+  async function fire(name, event) {
+    let work;
+    handlers.get(name)({ ...event, waitUntil: (promise) => { work = promise; } });
+    await work;
+  }
+  await fire("push", { data: { json: () => ({ title: "Reminder", url: "/?task=fixture" }) } });
+  assert.equal(notification.title, "Reminder");
+  assert.equal(notification.body, undefined);
+  assert.equal(notification.data.url, origin + "/?task=fixture");
+
+  let closed = false;
+  await fire("notificationclick", { notification: { ...notification, close: () => { closed = true; } } });
+  assert.equal(closed, true);
+  assert.equal(opened, origin + "/?task=fixture");
+
+  let focused = false;
+  currentWindow = {
+    url: origin + "/tasks",
+    navigate: async (url) => { currentWindow.url = url; return currentWindow; },
+    focus: async () => { focused = true; },
+  };
+  await fire("notificationclick", { notification: { ...notification, close() {} } });
+  assert.equal(currentWindow.url, origin + "/?task=fixture");
+  assert.equal(focused, true);
+
+  await fire("push", { data: { json: () => ({ title: "Reminder", url: "https://other.example.test/task" }) } });
+  assert.equal(notification.data.url, origin + "/");
 });
 
 async function fixture(app) {

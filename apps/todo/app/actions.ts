@@ -34,6 +34,7 @@ import {
 import { readMyDaySection, type MyDaySection } from "@/lib/my-day-plans";
 import { getMyDayDates, getTodoDay, normalizeTodoTimeZone, type PlannedGroup } from "@/lib/todo-day";
 import { nextRepeatDueDate, parseRepeatRule, type RepeatRule } from "@/lib/todo-recurrence";
+import { carryTaskReminder, parseReminderZone, reminderInstant } from "@/lib/todo-reminder-time";
 import { advanceCompletedRepeat, lockTodoTasks, repeatTaskPatch } from "@/lib/todo-recurrence-server";
 import type {
   Task,
@@ -176,7 +177,8 @@ async function updateTaskContent(
       const rule = parseRepeatRule(task.recurrence);
       if (!rule || !task.dueDate || task.isCompleted || task.repeatAdvanced) throw new Error("This occurrence cannot be skipped.");
       if (task.dueDate.toISOString() !== skipDueDate) return task;
-      patch.dueDate = nextRepeatDueDate(task.dueDate, rule);
+      const nextDue = nextRepeatDueDate(task.dueDate, rule);
+      Object.assign(patch, { dueDate: nextDue, ...carryTaskReminder(task, task.dueDate, nextDue, rule.timeZone ?? "UTC") });
     }
     const updated = await tx.task.update({ where, data: { ...content, ...patch } });
     const advanced = content.isCompleted === true && await advanceCompletedRepeat(tx, task, updated);
@@ -459,6 +461,9 @@ export async function getTask(taskId: string) {
       myDayDate: true,
       listId: true,
       dueDate: true,
+      reminderAt: true,
+      reminderTime: true,
+      reminderZone: true,
       recurrence: true,
       repeatAdvanced: true,
       sortOrder: true,
@@ -619,11 +624,52 @@ async function updateTaskSchedule(
     const task = await updateTaskContent(user.id, taskId, patch, skipDueDate);
     if (!task) return { error: "Task unavailable" };
     revalidateTaskViews();
-    return { dueDate: task.dueDate, recurrence: parseRepeatRule(task.recurrence) };
+    return {
+      dueDate: task.dueDate, recurrence: parseRepeatRule(task.recurrence),
+      reminder: { reminderAt: task.reminderAt, reminderZone: task.reminderZone, reminderTime: task.reminderTime },
+    };
   } catch (error) {
     console.error("Task schedule update failed:", error);
     revalidateTaskViews();
     return { error: "Failed to update task schedule" };
+  }
+}
+
+export async function setTaskReminder(taskId: string, value: { day: string; time: string; zone: string } | null) {
+  const user = await ensureUser();
+  const zone = parseReminderZone(value?.zone);
+  const reminderAt = zone && typeof value?.day === "string" && typeof value.time === "string"
+    ? reminderInstant(value.day, value.time, zone)
+    : null;
+  if (value !== null && (!reminderAt || +reminderAt <= Date.now())) {
+    return { error: "Choose a reminder time in the future" };
+  }
+
+  try {
+    const reminder = await prisma.$transaction(async (tx) => {
+      await lockTodoTasks(tx, [taskId]);
+      const where = { id: taskId, AND: editableTaskWhere(user.id) };
+      const task = await tx.task.findFirst({ where, select: { listId: true, isCompleted: true } });
+      if (!task || (task.isCompleted && value !== null)) return null;
+      const updated = await tx.task.update({
+        where,
+        data: {
+          reminderAt, reminderZone: zone, reminderTime: value?.time ?? null,
+          reminderUserId: value ? user.id : null,
+        },
+        select: { reminderAt: true, reminderTime: true, reminderZone: true },
+      });
+      await tx.todoReminderDelivery.deleteMany({
+        where: { taskId, status: "retry", ...(reminderAt && { reminderAt: { not: reminderAt } }) },
+      });
+      await tx.list.update({ where: { id: task.listId }, data: { updatedAt: new Date() } });
+      return updated;
+    });
+    if (!reminder) return { error: "Task unavailable" };
+    revalidateTaskViews();
+    return { reminder };
+  } catch {
+    return { error: "Failed to update task reminder" };
   }
 }
 

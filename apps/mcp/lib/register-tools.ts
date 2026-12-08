@@ -168,6 +168,7 @@ const todoTaskCompact = z.object({
   noteExcerpt: z.string().max(240),
   dueDate: isoTimestamp.nullable(),
   recurrence: todoRepeat.optional(),
+  reminder: z.object({ at: isoTimestamp, timeZone: z.string(), time: z.string() }).strict().optional(),
   isCompleted: z.boolean(),
   isImportant: z.boolean(),
   isMyDay: z.boolean(),

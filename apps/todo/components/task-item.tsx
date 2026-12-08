@@ -1,6 +1,6 @@
 "use client";
 
-import { Star, Circle, CheckCircle2, Calendar, Sun, StickyNote, ListChecks, Repeat } from "lucide-react";
+import { Bell, Star, Circle, CheckCircle2, Calendar, Sun, StickyNote, ListChecks, Repeat } from "lucide-react";
 import { toggleTask, toggleImportant } from "@/app/actions";
 import { useOptimistic, useTransition, useCallback, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
@@ -142,6 +142,7 @@ export default function TaskItem({
         type="button"
         className={cn("flex-1 min-w-0 text-left", !showMeta && "flex items-center")}
         aria-label={isMultiSelectMode ? `${isMultiSelected ? "Deselect" : "Select"} ${task.title}` : `Open ${task.title}`}
+        aria-description={task.reminderAt && !optimisticTask.isCompleted ? "Reminder set" : undefined}
         aria-pressed={isMultiSelectMode ? isMultiSelected : undefined}
         onClick={(event) => {
           event.stopPropagation();
@@ -158,6 +159,12 @@ export default function TaskItem({
           )}
         >
           {task.title}
+          {task.reminderAt && !optimisticTask.isCompleted && (
+            <span className="ml-1.5 inline-flex align-middle text-muted-foreground" title="Task reminder">
+              <Bell aria-hidden="true" className="size-3.5" />
+              <span className="sr-only">Task reminder</span>
+            </span>
+          )}
           {Boolean(task.recurrence) && (
             <span className="ml-1.5 inline-flex align-middle text-muted-foreground" title="Repeating task">
               <Repeat aria-hidden="true" className="size-3.5" />

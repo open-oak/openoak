@@ -44,6 +44,7 @@ async function* readTasks(tx: Prisma.TransactionClient, viewer: ExportViewer, li
       ...(cursor && { cursor: { id: cursor }, skip: 1 }),
       select: {
         id: true, title: true, notes: true, dueDate: true, recurrence: true, repeatAdvanced: true,
+        reminderAt: true, reminderZone: true, reminderTime: true, reminderUserId: true,
         isCompleted: true, completedAt: true, isImportant: true, myDayDate: true, createdById: true,
         sortOrder: true, createdAt: true, updatedAt: true,
         personalStates: { where: { userId: viewer.id }, select: { isImportant: true, myDayDate: true }, take: 1 },
@@ -56,9 +57,14 @@ async function* readTasks(tx: Prisma.TransactionClient, viewer: ExportViewer, li
     });
     for (const task of tasks) {
       if (task.subtasks.length > MAX_IMPORT_STEPS_PER_TASK) throw new TodoExportLimitError();
-      const { createdById, ...portable } = projectPersonalTaskFlags(task, viewer.id, today);
+      const { createdById, reminderUserId, reminderAt, reminderZone, reminderTime, ...portable } = projectPersonalTaskFlags(task, viewer.id, today);
       void createdById;
-      yield portable;
+      yield {
+        ...portable,
+        reminder: reminderUserId === viewer.id && reminderAt && reminderZone && reminderTime
+          ? { at: reminderAt, timeZone: reminderZone, time: reminderTime }
+          : null,
+      };
     }
     if (tasks.length < PAGE_SIZE) return;
     cursor = tasks[tasks.length - 1].id;

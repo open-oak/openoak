@@ -10,7 +10,7 @@ export function proxy(request: NextRequest) {
 
   // Auth API and static assets are always allowed. All login/signup UI lives on
   // the account app, so there are no public app pages here.
-  if (pathname === "/health" || pathname === "/login" || pathname.startsWith("/i/") || pathname.startsWith("/api/auth") || pathname.includes(".") || pathname.startsWith("/_next")) {
+  if (pathname === "/api/reminders/dispatch" || pathname === "/health" || pathname === "/login" || pathname.startsWith("/i/") || pathname.startsWith("/api/auth") || pathname.includes(".") || pathname.startsWith("/_next")) {
     return security.next();
   }
 

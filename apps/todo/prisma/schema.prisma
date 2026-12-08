@@ -71,6 +71,9 @@ model TodoProfile {
   email              String?
   themeColor         String?
   timeZone           String              @default("UTC")
+  showTaskTextInNotifications Boolean      @default(false)
+  pushSubscriptions          TodoPushSubscription[]
+  reminders                   Task[]       @relation("TaskReminderRecipient")
   showAllTasks       Boolean             @default(false)
   showCompletedTasks Boolean             @default(false)
   myDayTheme         String?
@@ -136,6 +139,11 @@ model Task {
   title          String
   notes          String?
   dueDate        DateTime?
+  reminderAt     DateTime?
+  reminderZone   String?
+  reminderTime   String?
+  reminderUserId String?
+  reminderUser   TodoProfile?        @relation("TaskReminderRecipient", fields: [reminderUserId], references: [id], onDelete: SetNull)
   recurrence     Json?
   repeatAdvanced Boolean             @default(false)
   isCompleted    Boolean             @default(false)
@@ -153,6 +161,8 @@ model Task {
   list           List                @relation(fields: [listId], references: [id], onDelete: Cascade)
   createdBy      TodoProfile         @relation("CreatedTasks", fields: [createdById], references: [id], onDelete: Cascade)
 
+  @@index([reminderAt, isCompleted])
+  @@index([reminderUserId])
   @@index([createdById, isMyDay, isCompleted])
   @@index([createdById, myDayDate, isCompleted])
   @@index([listId, isCompleted, completedAt(sort: Desc)])
@@ -206,4 +216,37 @@ model TaskTrash {
   creator     TodoProfile @relation(fields: [createdById], references: [id], onDelete: Cascade)
 
   @@index([listId, deletedAt, id])
+}
+
+model TodoPushSubscription {
+  id        String      @id
+  userId    String
+  endpoint  String      @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime    @default(now())
+  user      TodoProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+enum TodoReminderStatus {
+  claimed
+  sent
+  retry
+  failed
+  skipped
+}
+
+model TodoReminderDelivery {
+  taskId        String
+  reminderAt    DateTime
+  deviceId      String
+  status        TodoReminderStatus
+  attempts      Int
+  nextAttemptAt DateTime?
+
+  // Keep the receipt if the task is trashed or the device is removed.
+  @@id([taskId, reminderAt, deviceId])
+  @@index([reminderAt])
 }

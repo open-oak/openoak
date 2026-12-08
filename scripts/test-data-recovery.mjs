@@ -46,11 +46,15 @@ try {
     });
   }
   const todoUrl = new URL(base); todoUrl.searchParams.set("schema", schemas.todo);
-  await command("npm", ["run", "test", "--workspace=@openoak/todo", "--", "tests/todoSharing.integration.test.ts"], {
-    cwd: new URL("../", import.meta.url), timeout: 60_000,
+  await command("npm", [
+    "run", "test", "--workspace=@openoak/todo", "--", "--no-file-parallelism",
+    "tests/todoSharing.integration.test.ts", "tests/todoReminder.integration.test.ts",
+    "tests/todoReminderMigration.integration.test.ts", "tests/todoRestore.integration.test.ts",
+  ], {
+    cwd: new URL("../", import.meta.url), timeout: 90_000,
     env: { ...process.env, TODO_INTEGRATION_DATABASE_URL: todoUrl.toString(), TODO_DATABASE_URL: todoUrl.toString(), TODO_DATABASE_SCHEMA: schemas.todo },
   });
-  console.log("Passed all seven existing Todo sharing database tests without skips.");
+  console.log("Passed Todo sharing, reminder, migration and archive restore database tests.");
 
   const todo = productClient(TodoClient, "todo"), outline = productClient(OutlineClient, "outline"), account = productClient(AccountClient, "account"), kanban = productClient(KanbanClient, "kanban");
   for (const id of ["owner", "editor", "outsider"]) {
