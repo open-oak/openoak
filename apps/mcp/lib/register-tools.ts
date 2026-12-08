@@ -20,11 +20,14 @@ import {
 import {
   outlineCreateFolder,
   outlineCreateNote,
+  outlineCreateNoteWithReceipt,
   outlineDeleteFolder,
   outlineDeleteNote,
+  outlineEditNote,
   outlineGetNote,
   outlineListFolders,
   outlineListNotes,
+  outlineReadNoteBlocks,
   outlineUpdateFolder,
   outlineUpdateNote,
 } from "@openoak/outline/mcp";
@@ -63,6 +66,14 @@ const outlineNoteVersion = {
 };
 const outlineNoteBody = z.string().describe("Markdown body, up to 80,000 characters.").optional();
 
+const operationId = z.string().min(1).max(128).describe("A unique operation ID. Reuse it only to retry the same input.");
+const outlineEditInput = {
+  id,
+  revision: noteRevision.describe("Revision from outline_read_note_blocks or outline_get_note."),
+  operationId,
+};
+const markdownInsert = z.string().min(1).max(80_000).describe("Markdown to insert as a new block.");
+
 const expectedRevision = z.number().int().nonnegative().describe("Exact Kanban document revision returned by the last read.");
 const nullableText = (maximum: number) => z.string().max(maximum).nullable();
 const isoTimestamp = z.string().datetime({ offset: true });
@@ -90,6 +101,18 @@ const noteSummary = z.object({
 }).strict();
 const noteDetail = noteSummary.omit({ excerpt: true }).extend({ body: z.string() }).strict();
 const compactEntityWrite = z.object({ id, updatedAt: isoTimestamp, url }).strict();
+const outlineReceiptFields = z.object({
+  receiptId: id,
+  clientId: z.string(),
+  operationId,
+  previousRevision: noteRevision.nullable(),
+  appliedAt: isoTimestamp,
+  summary: z.string(),
+  status: z.enum(["applied", "no_op", "duplicate"]),
+});
+const outlineCompactWrite = compactEntityWrite.extend({ revision: noteRevision }).strict();
+const outlineEditReceipt = outlineCompactWrite.extend(outlineReceiptFields.shape).strict();
+
 const compactFolderWrite = z.object({ id, updatedAt: isoTimestamp }).strict();
 const deletion = z.object({ id, deleted: z.boolean(), alreadyAbsent: z.boolean() }).strict();
 const kanbanList = z.object({
@@ -223,8 +246,24 @@ export const OPENOAK_OUTPUT_SCHEMAS = {
   outline_delete_folder: deletion.extend({ movedNoteCount: z.number().int().nonnegative() }).strict(),
   outline_list_notes: z.object({ items: z.array(noteSummary), ...nextPage }).strict(),
   outline_get_note: noteDetail,
-  outline_create_note: compactEntityWrite.extend({ revision: noteRevision }).strict(),
-  outline_update_note: compactEntityWrite.extend({ revision: noteRevision }).strict(),
+  outline_read_note_blocks: z.object({
+    id,
+    revision: noteRevision,
+    url,
+    blocks: z.array(z.object({
+      ref: z.string(),
+      kind: z.enum(["heading", "paragraph", "list_item", "task_item", "code", "quote"]),
+      markdown: z.string(),
+      headingPath: z.array(z.string()),
+      checked: z.boolean().optional(),
+    }).strict()),
+    ...nextPage,
+  }).strict(),
+  outline_append_to_note: outlineEditReceipt,
+  outline_insert_under_heading: outlineEditReceipt,
+  outline_set_checklist_item: outlineEditReceipt,
+  outline_create_note: outlineCompactWrite.extend(outlineReceiptFields.partial().shape).strict(),
+  outline_update_note: outlineCompactWrite,
   outline_delete_note: deletion.extend({ revision: noteRevision.optional() }).strict(),
   kanban_v2_list_boards: kanbanV2ReadSchemas.boards.output,
   kanban_v2_list_lists: kanbanV2ReadSchemas.lists.output,
@@ -332,6 +371,12 @@ function fairMerge<T>(groups: T[][], maximum: number) {
     if (!added) break;
   }
   return result;
+}
+
+function summarizeOutlineEdit(result: Record<string, unknown>) {
+  return result.status === "duplicate"
+    ? `Returned the original receipt for note ${String(result.id)}.`
+    : String(result.summary);
 }
 
 function compactOutlineNoteMutation(result: { id: string; updatedAt: string; revision: number; url: string }) {
@@ -490,18 +535,62 @@ const tools = [
     (result) => `Read note ${String(result.id)}.`,
   ),
   defineTool(
+    "outline_read_note_blocks",
+    "Read Outline note blocks",
+    "Read Markdown blocks, heading paths and checklist references for one owned note. Pass nextCursor to continue at the same revision. If the note changes, start again without a cursor.",
+    z.object({ id, cursor, limit }).strict(),
+    "read",
+    outlineReadNoteBlocks,
+    (result) => `Read ${(result.blocks as unknown[]).length} blocks at revision ${String(result.revision)}.`,
+  ),
+  defineTool(
+    "outline_append_to_note",
+    "Append to Outline note",
+    "Append Markdown to an owned note. Call outline_read_note_blocks or outline_get_note first for its revision. On conflict, reread the note before making a new edit.",
+    z.object({ ...outlineEditInput, markdown: markdownInsert }).strict(),
+    "update",
+    (userId, input, context) => outlineEditNote(userId, context.http?.authInfo?.clientId ?? "", { tool: "outline_append_to_note", input }),
+    summarizeOutlineEdit,
+  ),
+  defineTool(
+    "outline_insert_under_heading",
+    "Insert under Outline heading",
+    "Insert Markdown at the end of one heading section, including its subsections. Call outline_read_note_blocks first for the revision and heading path. On conflict, reread the blocks.",
+    z.object({
+      ...outlineEditInput,
+      heading: z.union([z.string().max(80_000), z.array(z.string().max(80_000)).min(1).max(6)])
+        .describe("Exact heading text or full headingPath from the block read."),
+      markdown: markdownInsert,
+    }).strict(),
+    "update",
+    (userId, input, context) => outlineEditNote(userId, context.http?.authInfo?.clientId ?? "", { tool: "outline_insert_under_heading", input }),
+    summarizeOutlineEdit,
+  ),
+  defineTool(
+    "outline_set_checklist_item",
+    "Set Outline checklist item state",
+    "Set one checklist item to checked or unchecked. Call outline_read_note_blocks first for the revision and item ref. On conflict, reread the blocks and use the fresh ref.",
+    z.object({ ...outlineEditInput, ref: z.string().min(1).max(100), checked: z.boolean() }).strict(),
+    "update",
+    (userId, input, context) => outlineEditNote(userId, context.http?.authInfo?.clientId ?? "", { tool: "outline_set_checklist_item", input }),
+    summarizeOutlineEdit,
+  ),
+  defineTool(
     "outline_create_note",
     "Create Outline note",
-    "Create an Outline note. The body is stored as unprefixed canonical Markdown.",
+    "Create an Outline note with a Markdown body. Supply an operationId to receive a receipt and safely retry the same input.",
     z.object({
       title: z.string().max(160).optional(),
       body: outlineNoteBody,
       color: z.enum(["default", "green", "blue", "purple", "coral", "gold"]).optional(),
       folderId: createFolderId,
+      operationId: operationId.optional(),
     }).strict(),
     "create",
-    async (userId, input) => compactOutlineNoteMutation(await outlineCreateNote(userId, input)),
-    (result) => `Created note ${String(result.id)}.`,
+    async (userId, { operationId, ...input }, context) => operationId === undefined
+      ? compactOutlineNoteMutation(await outlineCreateNote(userId, input))
+      : outlineCreateNoteWithReceipt(userId, context.http?.authInfo?.clientId ?? "", { ...input, operationId }),
+    (result) => result.receiptId ? summarizeOutlineEdit(result) : `Created note ${String(result.id)}.`,
   ),
   defineTool(
     "outline_update_note",

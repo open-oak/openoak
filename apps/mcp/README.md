@@ -20,16 +20,63 @@ Read a note with `outline_get_note`. Pass its `revision` to
 `expectedUpdatedAt`. If a client passes both values, both must match.
 Create, update and successful Trash results return a revision.
 
-A stale write returns a conflict with the current revision, title, body and
+A stale update or Trash request returns a conflict with the current revision, title, body and
 timestamp in `error.details.current`. Read the latest note and reconcile the
 changes before retrying. Bodies above 80,000 characters return a validation
 error.
+
+### Small note edits
+
+1. Call `outline_read_note_blocks` for the note's `revision`, heading paths,
+   and checklist references. Use `nextCursor` for the next page. If the note
+   changes during pagination, start again without a cursor. Each page has
+   at most 50 blocks and a 1 MiB response limit.
+2. With `openoak:write`, pass the note ID, revision and a fresh `operationId`
+   to one of these tools:
+   - `outline_append_to_note` with `markdown`. You can also get the revision
+     from `outline_get_note`.
+   - `outline_insert_under_heading` with `heading` and `markdown`. Use the
+     exact heading text or copy its full `headingPath` array. The insert goes
+     after any subsections, before the next heading of the same or higher
+     level. If a match is missing or ambiguous, the error returns up to 20
+     candidate paths.
+   - `outline_set_checklist_item` with the task's `ref` and a Boolean
+     `checked`. Setting an item to its current state returns `no_op` and
+     keeps the same revision.
+3. On `conflict`, read the latest note or blocks. Confirm the target again,
+   then submit a new operation with the new revision. For a lost response,
+   retry the exact input with the same operation ID. The server returns the
+   original receipt with `status: "duplicate"`. A different input with the
+   same ID returns `operation_id_reused`.
+
+For example, after reading revision 7 of note `note-id`, call
+`outline_insert_under_heading` with:
+
+```json
+{
+  "id": "note-id",
+  "revision": 7,
+  "operationId": "meeting-2026-12-08-decisions",
+  "heading": ["Weekly meeting", "Decisions"],
+  "markdown": "- Send the revised draft on Friday."
+}
+```
+
+Receipts include the previous and resulting revisions, receipt ID, verified
+OAuth client ID, edit time and a short summary. Operation IDs are scoped to
+the account and OAuth client. The optional `operationId` on
+`outline_create_note` gives creates the same retry behavior. Replay requires
+a currently accessible note. Permanent note or account deletion removes the
+receipt and ends its replay guarantee.
+
+Set `OUTLINE_TEST_DATABASE_URL` to a disposable database and run
+`npm run test:outline --workspace=@openoak/mcp` to test the tools locally.
 
 ## Deployment gates
 
 Set the variables in `.env.example`, deploy Account with its additive OAuth
 migration first, and then deploy this workspace as its own Vercel project with
-the project root set to `apps/mcp`. Apply the Outline note revision migration
+the project root set to `apps/mcp`. Apply the Outline note revision and edit receipt migrations
 before deploying the new Outline and MCP code.
 
 Remote PostgreSQL URLs use certificate and hostname verification by default.

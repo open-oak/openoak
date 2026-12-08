@@ -1,3 +1,8 @@
+import type { Prisma } from "../generated/prisma/client";
+import { OutlineMcpError, noteUrl } from "./mcp-note-common";
+import { withNoteReceipt, recordNoteReceipt } from "./note-edit-receipts";
+export { OutlineMcpError, type OutlineMcpErrorCode } from "./mcp-note-common";
+export { outlineReadNoteBlocks, outlineEditNote } from "./mcp-note-edits";
 import { prepareNoteBody, writeNote, type NoteChanges, type NoteVersion } from "./note-write";
 import type { NoteConflict } from "./types";
 import { prisma } from "./prisma";
@@ -8,19 +13,6 @@ import { cleanFolderName, folderNameKey } from "./folder-validation";
 const ACCENT_COLORS = new Set(["default", "green", "blue", "purple", "coral", "gold"]);
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
-
-export type OutlineMcpErrorCode = "invalid" | "not_found" | "conflict";
-
-export class OutlineMcpError extends Error {
-  constructor(
-    public readonly code: OutlineMcpErrorCode,
-    message: string,
-    public readonly details?: Record<string, unknown>,
-  ) {
-    super(message);
-    this.name = "OutlineMcpError";
-  }
-}
 
 export type OutlineMcpNote = {
   id: string;
@@ -68,11 +60,6 @@ function expectedDate(value: string) {
   return parsed;
 }
 
-function noteUrl(id: string) {
-  const base = (process.env.OUTLINE_PUBLIC_URL || "https://outline.openoak.org").replace(/\/$/, "");
-  return `${base}/?note=${encodeURIComponent(id)}`;
-}
-
 async function serializeNote(note: {
   id: string;
   revision: number;
@@ -114,12 +101,12 @@ function serializeFolder(folder: {
   };
 }
 
-async function ensureProfile(userId: string) {
-  await prisma.notesProfile.upsert({ where: { id: userId }, create: { id: userId }, update: {} });
+async function ensureProfile(userId: string, db: Prisma.TransactionClient = prisma) {
+  await db.notesProfile.upsert({ where: { id: userId }, create: { id: userId }, update: {} });
 }
 
-async function ensureOwnedFolder(userId: string, folderId: string) {
-  const folder = await prisma.folder.findFirst({ where: { id: folderId, ownerId: userId }, select: { id: true } });
+async function ensureOwnedFolder(userId: string, folderId: string, db: Prisma.TransactionClient = prisma) {
+  const folder = await db.folder.findFirst({ where: { id: folderId, ownerId: userId }, select: { id: true } });
   if (!folder) throw new OutlineMcpError("not_found", "Folder not found.");
 }
 
@@ -208,12 +195,14 @@ export async function outlineGetNote(userId: string, id: string) {
   return serializeNote(note);
 }
 
-export async function outlineCreateNote(userId: string, input: { title?: string; body?: string; color?: string; folderId?: string | null }) {
-  await ensureProfile(userId);
+type CreateNoteInput = { title?: string; body?: string; color?: string; folderId?: string | null };
+
+async function createNote(db: Prisma.TransactionClient, userId: string, input: CreateNoteInput) {
+  await ensureProfile(userId, db);
   const folderId = input.folderId ?? null;
-  if (folderId) await ensureOwnedFolder(userId, folderId);
-  const maximum = await prisma.note.aggregate({ where: { ownerId: userId }, _max: { sortOrder: true } });
-  const note = await prisma.note.create({
+  if (folderId) await ensureOwnedFolder(userId, folderId, db);
+  const maximum = await db.note.aggregate({ where: { ownerId: userId }, _max: { sortOrder: true } });
+  const note = await db.note.create({
     data: {
       ownerId: userId,
       title: cleanNoteTitle(input.title ?? "Untitled note"),
@@ -224,7 +213,22 @@ export async function outlineCreateNote(userId: string, input: { title?: string;
     },
     include: { folder: { select: { id: true, name: true } } },
   });
-  return serializeNote(note);
+  return note;
+}
+
+export async function outlineCreateNote(userId: string, input: CreateNoteInput) {
+  return serializeNote(await createNote(prisma, userId, input));
+}
+
+export async function outlineCreateNoteWithReceipt(
+  userId: string,
+  clientId: string,
+  input: CreateNoteInput & { operationId: string },
+) {
+  return withNoteReceipt({ userId, clientId, tool: "outline_create_note", input }, async (tx, receipt) => {
+    const note = await createNote(tx, userId, input);
+    return recordNoteReceipt(tx, receipt, note, { previousRevision: null, summary: "Created note." });
+  });
 }
 
 type NotePrecondition = { id: string; revision?: number; expectedUpdatedAt?: string };

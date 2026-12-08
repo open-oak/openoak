@@ -31,6 +31,7 @@ export async function writeNote(
     id: string;
     expected: NoteVersion;
     changes?: NoteChanges;
+    editBody?: (body: string) => Promise<string>;
     trash?: boolean;
     migrateLegacyBody?: boolean;
   },
@@ -45,6 +46,9 @@ export async function writeNote(
   }
 
   const changes = { ...input.changes };
+  if (input.editBody) changes.body = await input.editBody(existing.body);
+  const unchangedBody = input.editBody !== undefined && changes.body === existing.body;
+  if (unchangedBody) delete changes.body;
   if (changes.body === undefined && migrateLegacyBody && existing.body.startsWith(RICH_TEXT_PREFIX)) {
     try {
       changes.body = await prepareNoteBody(existing.body);
@@ -56,7 +60,12 @@ export async function writeNote(
 
   const [committed] = await tx.note.updateManyAndReturn({
     where: { ...where, revision: existing.revision, ...(expected.updatedAt && { updatedAt: expected.updatedAt }) },
-    data: { ...changes, revision: { increment: 1 }, updatedAt: nextNoteTimestamp(existing.updatedAt) },
+    // A no-op still takes the guarded row lock for its receipt, with no version change.
+    data: {
+      ...changes,
+      revision: { increment: unchangedBody ? 0 : 1 },
+      updatedAt: unchangedBody ? existing.updatedAt : nextNoteTimestamp(existing.updatedAt),
+    },
   });
   if (!committed) {
     const current = await tx.note.findFirst({ where });
