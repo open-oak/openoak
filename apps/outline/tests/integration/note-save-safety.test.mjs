@@ -28,6 +28,7 @@ const env = {
   BETTER_AUTH_URL: origin,
   BETTER_AUTH_SECRET: "outline-save-safety-test-secret-only",
   NODE_ENV: "production",
+  TZ: "Pacific/Kiritimati",
 };
 
 let server, browser, prisma;
@@ -101,7 +102,11 @@ try {
   }
 
   browser = await chromium.launch({ headless: true });
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 900 },
+    reducedMotion: "reduce",
+    timezoneId: "Pacific/Honolulu",
+  });
   context.setDefaultTimeout(15_000);
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
   const signup = await context.request.post(origin + "/api/auth/sign-up/email", {
@@ -112,16 +117,32 @@ try {
   const { user: { id: ownerId } } = await signup.json();
   const note = await outlineCreateNote(ownerId, { title: "Save safety", body: "Original text" });
   assert.equal(note.revision, 0);
+  // This instant is 9 December on the server and 8 December in the browser.
+  await prisma.note.update({
+    where: { id: note.id },
+    data: { createdAt: new Date("2026-12-08T10:00:00Z") },
+  });
   const otherNote = await outlineCreateNote(ownerId, { title: "Another note", body: "Independent" });
   const url = `${origin}/?note=${note.id}`;
   const read = () => outlineGetNote(ownerId, note.id);
   const first = await context.newPage();
   const second = await context.newPage();
+  const hydrationErrors = [];
+  function recordHydrationError(message) {
+    if (/hydrati|server.rendered|#418/i.test(message)) hydrationErrors.push(message);
+  }
   for (const page of [first, second]) {
+    page.on("pageerror", (error) => recordHydrationError(error.message));
+    page.on("console", (message) => {
+      if (message.type() === "error") recordHydrationError(message.text());
+    });
     page.on("dialog", (dialog) => dialog.accept());
     await page.goto(url);
     await body(page).waitFor();
+    const created = page.locator("footer").getByText("Created", { exact: true });
+    await created.locator("..").getByText("8 Dec", { exact: true }).waitFor();
   }
+  assert.deepEqual(hydrationErrors, []);
 
   await Promise.all([save(first, "First tab version"), save(second, "Second tab version")]);
   await Promise.race([conflict(first).waitFor(), conflict(second).waitFor()]);
