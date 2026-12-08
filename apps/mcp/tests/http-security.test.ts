@@ -110,7 +110,7 @@ test("preflight advertises modern routing headers and echoes only approved origi
 
 test("read-only tokens receive an HTTP insufficient_scope challenge for write tools", async () => {
   const handler = createMcpRequestHandler(() => authInfo(["openoak:read"]));
-  for (const name of ["todo_create_task", "kanban_v2_apply_operation"]) {
+  for (const name of ["todo_create_task", "kanban_v2_apply_operation", "outline_undo_edit"]) {
     const response = await handler(modernRequest("tools/call", { name, arguments: {} }));
     assert.equal(response.status, 403, name);
     const challenge = response.headers.get("www-authenticate") || "";

@@ -62,3 +62,11 @@ model Verification {
   updatedAt  DateTime? @updatedAt
 }
 
+// Read the display name for a verified client ID from OpenOak Account.
+model OauthClient {
+  id       String  @id
+  clientId String  @unique
+  name     String?
+
+  @@map("oauthClient")
+}

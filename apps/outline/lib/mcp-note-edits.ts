@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { OutlineMcpError, noteUrl } from "./mcp-note-common";
 import { insertMarkdown, parseNoteBlocks, setTaskChecked } from "./note-blocks";
+import { noteEditDiff } from "./note-edit-diff";
 import { RICH_TEXT_PREFIX } from "./note-markdown";
 import { storedNoteBodyToMarkdown } from "./note-markdown-server";
 import { checkNoteBody, isNoteRevision, MAX_NOTE_BODY_LENGTH, NoteBodyLimitError } from "./note-validation";
@@ -9,11 +10,10 @@ import { writeNote } from "./note-write";
 import { prisma } from "./prisma";
 
 type NoteVersion = { id: string; revision: number };
-type EditPrecondition = NoteVersion & { operationId: string };
-type OutlineEdit =
-  | { tool: "outline_append_to_note"; input: EditPrecondition & { markdown: string } }
-  | { tool: "outline_insert_under_heading"; input: EditPrecondition & { heading: string | string[]; markdown: string } }
-  | { tool: "outline_set_checklist_item"; input: EditPrecondition & { ref: string; checked: boolean } };
+type OutlineEdit<T extends NoteVersion = NoteVersion> =
+  | { tool: "outline_append_to_note"; input: T & { markdown: string } }
+  | { tool: "outline_insert_under_heading"; input: T & { heading: string | string[]; markdown: string } }
+  | { tool: "outline_set_checklist_item"; input: T & { ref: string; checked: boolean } };
 
 const BLOCK_PAGE_BYTES = 1024 * 1024;
 const HEADING_CANDIDATE_LIMIT = 20;
@@ -117,7 +117,49 @@ function checkedBody(body: string, edit: OutlineEdit) {
   return { body: edited, summary: append ? "Appended Markdown." : "Inserted Markdown under a heading." };
 }
 
-export function outlineEditNote(userId: string, clientId: string, edit: OutlineEdit) {
+function prepareEdit(stored: string, edit: OutlineEdit) {
+  const markdown = storedNoteBodyToMarkdown(stored);
+  const change = checkedBody(markdown, edit);
+  if (change.body !== markdown) {
+    try {
+      checkNoteBody(change.body);
+    } catch (error) {
+      if (!(error instanceof NoteBodyLimitError)) throw error;
+      throw new OutlineMcpError("invalid", error.message, { field: "body", maxLength: MAX_NOTE_BODY_LENGTH });
+    }
+  }
+  return { ...change, markdown };
+}
+
+function editDigest(ownerId: string, edit: OutlineEdit, before: string, after: string) {
+  // Explicit field order makes the digest independent of JSON key order.
+  const parameters = edit.tool === "outline_set_checklist_item" ? [edit.input.ref, edit.input.checked]
+    : edit.tool === "outline_insert_under_heading" ? [edit.input.heading, edit.input.markdown]
+    : [edit.input.markdown];
+  return createHash("sha256").update(JSON.stringify([
+    "outline-preview-v1", ownerId, edit.input.id, edit.input.revision, edit.tool, parameters, before, after,
+  ])).digest("base64url");
+}
+
+export async function outlinePreviewEdit(userId: string, edit: OutlineEdit) {
+  const { id, revision } = edit.input;
+  const note = await prisma.note.findFirst({ where: { ownerId: userId, id }, select: { revision: true, body: true } });
+  if (!note) throw new OutlineMcpError("not_found", "Note not found.");
+  if (revision !== note.revision) throw conflict(note.revision, "The note changed. Reread it before previewing again.");
+  const change = prepareEdit(note.body, edit);
+  return {
+    id,
+    revision,
+    ...noteEditDiff(change.markdown, change.body),
+    previewDigest: editDigest(userId, edit, change.markdown, change.body),
+  };
+}
+
+export function outlineEditNote(
+  userId: string,
+  clientId: string,
+  edit: OutlineEdit<NoteVersion & { operationId: string; previewDigest?: string }>,
+) {
   const { id, revision } = edit.input;
   if (!isNoteRevision(revision)) throw new OutlineMcpError("invalid", "Provide the note's current revision.");
 
@@ -129,16 +171,13 @@ export function outlineEditNote(userId: string, clientId: string, edit: OutlineE
       id,
       expected: { revision },
       async editBody(stored) {
-        const markdown = storedNoteBodyToMarkdown(stored);
-        const change = checkedBody(markdown, edit);
-        summary = change.summary;
-        if (change.body === markdown) return stored;
-        try {
-          checkNoteBody(change.body);
-        } catch (error) {
-          if (!(error instanceof NoteBodyLimitError)) throw error;
-          throw new OutlineMcpError("invalid", error.message, { field: "body", maxLength: MAX_NOTE_BODY_LENGTH });
+        const change = prepareEdit(stored, edit);
+        const { previewDigest } = edit.input;
+        if (previewDigest !== undefined && previewDigest !== editDigest(userId, edit, change.markdown, change.body)) {
+          throw new OutlineMcpError("invalid", "The preview digest does not match this edit. Preview it again.");
         }
+        summary = change.summary;
+        if (change.body === change.markdown) return stored;
         previousBody = stored;
         return change.body;
       },

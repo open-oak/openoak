@@ -2,12 +2,14 @@ import type { Prisma } from "../generated/prisma/client";
 import { OutlineMcpError, noteUrl } from "./mcp-note-common";
 import { withNoteReceipt, recordNoteReceipt } from "./note-edit-receipts";
 export { OutlineMcpError, type OutlineMcpErrorCode } from "./mcp-note-common";
-export { outlineReadNoteBlocks, outlineEditNote } from "./mcp-note-edits";
+export { outlineReadNoteBlocks, outlineEditNote, outlinePreviewEdit } from "./mcp-note-edits";
+export { listNoteEdits, outlineUndoEdit } from "./note-edit-receipts";
+import { createOwnedNote } from "./note-create";
 import { prepareNoteBody, writeNote, type NoteChanges, type NoteVersion } from "./note-write";
 import type { NoteConflict } from "./types";
 import { prisma } from "./prisma";
 import { storedNoteBodyToMarkdown } from "./note-markdown-server";
-import { cleanNoteTitle, isNoteRevision, MAX_NOTE_SORT_ORDER, MAX_NOTE_BODY_LENGTH, NoteBodyLimitError } from "./note-validation";
+import { cleanNoteTitle, isNoteRevision, MAX_NOTE_BODY_LENGTH, NoteBodyLimitError } from "./note-validation";
 import { cleanFolderName, folderNameKey } from "./folder-validation";
 
 const ACCENT_COLORS = new Set(["default", "green", "blue", "purple", "coral", "gold"]);
@@ -201,19 +203,12 @@ async function createNote(db: Prisma.TransactionClient, userId: string, input: C
   await ensureProfile(userId, db);
   const folderId = input.folderId ?? null;
   if (folderId) await ensureOwnedFolder(userId, folderId, db);
-  const maximum = await db.note.aggregate({ where: { ownerId: userId }, _max: { sortOrder: true } });
-  const note = await db.note.create({
-    data: {
-      ownerId: userId,
-      title: cleanNoteTitle(input.title ?? "Untitled note"),
-      body: await mcpNoteBody(input.body ?? ""),
-      color: input.color && ACCENT_COLORS.has(input.color) ? input.color : "default",
-      folderId,
-      sortOrder: Math.min((maximum._max.sortOrder ?? -1) + 1, MAX_NOTE_SORT_ORDER),
-    },
-    include: { folder: { select: { id: true, name: true } } },
+  return createOwnedNote(db, userId, {
+    title: input.title ?? "Untitled note",
+    body: await mcpNoteBody(input.body ?? ""),
+    color: input.color && ACCENT_COLORS.has(input.color) ? input.color : "default",
+    folderId,
   });
-  return note;
 }
 
 export async function outlineCreateNote(userId: string, input: CreateNoteInput) {

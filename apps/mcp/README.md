@@ -98,3 +98,44 @@ vercel firewall rules add "Observe MCP POST volume" \
 ```
 
 Review the draft with `vercel firewall diff`. Publish and observe legitimate client traffic before changing the over-limit action from `log` to `rate_limit`; Firewall changes should follow the staged log → preview enforcement → production enforcement rollout.
+
+## Preview and undo Outline edits
+
+Read the note with `outline_get_note` or `outline_read_note_blocks` to get its
+revision. For checklist edits, use the reference from the block read.
+
+Call `outline_preview_edit` with that revision and one operation. For example:
+
+```json
+{
+  "id": "NOTE_ID",
+  "revision": 4,
+  "operation": {
+    "tool": "outline_append_to_note",
+    "markdown": "- Send the meeting notes"
+  }
+}
+```
+
+The operation keys match the write tool. Use `heading` and `markdown` for
+`outline_insert_under_heading`, or `ref` and `checked` for
+`outline_set_checklist_item`. Preview uses read scope and leaves the note
+unchanged. It returns a unified Markdown diff of up to 16 KiB, a `truncated`
+flag, and a `previewDigest`. If the diff is truncated, review a smaller edit.
+Call the matching write tool with the same note ID, revision, and operation
+fields. Add the digest and a fresh `operationId`. Apply rejects a mismatched
+digest or a stale revision. The digest is optional and does not grant write
+permission. To retry a write, reuse the operation ID with the same arguments.
+
+Call `outline_list_note_edits` with `{ "id": "NOTE_ID" }` to read recent
+receipts for an owned note. Pass `nextCursor` as `cursor` to continue. The list
+includes receipt IDs, revisions, source, verified OAuth client ID for MCP edits,
+tool, time, summary, and snapshot availability. It omits note bodies.
+
+Call `outline_undo_edit` with `{ "receiptId": "RECEIPT_ID", "operationId": "UNDO_ID" }`.
+Undo needs write scope and a retained earlier body. It restores the text as a
+new revision and records a receipt. It succeeds only while the result revision
+is still current. For a stale edit, open **AI edits** in the app to recover
+the earlier body as a separate note. A note keeps earlier bodies for its last
+10 recorded AI edits that changed the text. Undo receipts do not use those slots.
+Permanent deletion removes the note's receipts and earlier bodies.
