@@ -3,8 +3,10 @@ import { auth } from "@/lib/auth-server";
 import { ensureNotesProfile } from "@/lib/notes-data";
 import { MAX_MARKDOWN_FILE_BYTES, MAX_MARKDOWN_FILES, MAX_MARKDOWN_REQUEST_BYTES } from "@/lib/markdown-import-limits";
 import { parseMarkdownImport } from "@/lib/markdown-import";
-import { MAX_NOTE_BODY_LENGTH, MAX_NOTE_SORT_ORDER } from "@/lib/note-validation";
+import { MAX_NOTE_BODY_LENGTH } from "@/lib/note-validation";
 import { prisma } from "@/lib/prisma";
+import { firstAppendRank, lockNoteOrder } from "@/lib/note-order";
+import { NOTE_RANK_STEP } from "@/lib/note-ranks";
 import { BodyTooLargeError, readLimitedText } from "../../../../../../shared/read-limited-text";
 
 export const dynamic = "force-dynamic";
@@ -65,6 +67,7 @@ export async function POST(request: Request) {
   }
 
   const result = await prisma.$transaction(async (tx) => {
+    if (input.mode !== "preview") await lockNoteOrder(tx, profile.id);
     if (folderId && !await tx.folder.findFirst({ where: { id: folderId, ownerId: profile.id }, select: { id: true } })) {
       return null;
     }
@@ -82,14 +85,14 @@ export async function POST(request: Request) {
     });
     if (input.mode === "preview") return { files: preview, operationId: randomUUID() };
 
-    const { _max } = await tx.note.aggregate({ where: { ownerId: profile.id }, _max: { sortOrder: true } });
-    const data = files.flatMap(({ body, title }, index) => preview[index].duplicate ? [] : [{
+    const candidates = files.flatMap(({ body, title }, index) => preview[index].duplicate ? [] : [{
       id: ids[index], title, body, ownerId: profile.id, folderId,
-      sortOrder: Math.min((_max.sortOrder ?? -1) + index + 1, MAX_NOTE_SORT_ORDER),
     }]);
-    // The primary key also handles a retry or concurrent confirmation.
+    if (candidates.length === 0) return { imported: 0, skipped: files.length };
+    const firstRank = await firstAppendRank(tx, profile.id, candidates.length);
+    const data = candidates.map((note, index) => ({ ...note, sortOrder: firstRank + index * NOTE_RANK_STEP }));
     const { count } = await tx.note.createMany({ data, skipDuplicates: true });
     return { imported: count, skipped: files.length - count };
-  });
+  }, { isolationLevel: "ReadCommitted" });
   return result ? respond(result) : fail("Folder not found.", 404);
 }

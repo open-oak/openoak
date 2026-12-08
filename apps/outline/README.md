@@ -52,10 +52,6 @@ into one request; patches for different notes are independent, so deleting one
 note never discards another note's unsaved text. Hiding or closing the tab
 flushes anything still waiting.
 
-Note order is sent as a complete list of ids — the server rejects a partial one,
-since renumbering part of a collection leaves two notes sharing a position.
-Reordering a note that is still being created is held until its real id arrives.
-
 A failed save is reported in the editor with a retry, not just a tooltip, and
 the text stays queued until it succeeds.
 
@@ -67,14 +63,19 @@ browser content visibility, and selecting a note fetches its body on demand.
 Search runs on PostgreSQL and returns the same bounded page contract instead of
 filtering an unbounded browser snapshot.
 
-Manual reordering is available while the complete collection fits on one page.
-Larger collections keep their stored order without renumbering unseen notes.
+Reorder notes on any page. Each move sets a rank next to one other note.
+If the gap between ranks runs out, OpenOutline spreads the ranks out again
+in one transaction. New and restored notes go at the end of the global order.
 
 
 ## Interaction notes
 
-- Reorder notes by dragging (a line shows where the note will land), with the
-  arrow buttons on each row, or with `Alt`+`Up`/`Down` while a note is focused.
+- Drag a note onto another note on the same page. A line shows where it will
+  land. Use **Move up**, **Move down**, or `Alt`+`Up`/`Down` on a focused
+  note to move it one position, including onto the previous or next page.
+- Reorder in All Notes, Unsorted Notes, or a folder. A folder move places the
+  note next to its visible neighbour in the global order. Clear search to
+  reorder, and wait for a new note to appear in the sidebar before moving it.
 - Search: `Escape` clears it; results show a count; the empty state differs for
   "no notes yet" and "no matches".
 - Dialogs close on `Escape`, keep focus inside while open, and return focus to

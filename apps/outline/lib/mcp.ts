@@ -1,7 +1,8 @@
+import { firstAppendRank, lockNoteOrder } from "./note-order";
 import { moveNoteToTrash } from "./note-recovery";
 import { prisma } from "./prisma";
 import { storedNoteBodyToMarkdown } from "./note-markdown-server";
-import { cleanNoteBody, cleanNoteTitle, MAX_NOTE_SORT_ORDER } from "./note-validation";
+import { cleanNoteBody, cleanNoteTitle } from "./note-validation";
 import { cleanFolderName, folderNameKey } from "./folder-validation";
 
 const ACCENT_COLORS = new Set(["default", "green", "blue", "purple", "coral", "gold"]);
@@ -208,18 +209,21 @@ export async function outlineCreateNote(userId: string, input: { title?: string;
   await ensureProfile(userId);
   const folderId = input.folderId ?? null;
   if (folderId) await ensureOwnedFolder(userId, folderId);
-  const maximum = await prisma.note.aggregate({ where: { ownerId: userId }, _max: { sortOrder: true } });
-  const note = await prisma.note.create({
-    data: {
-      ownerId: userId,
-      title: cleanNoteTitle(input.title ?? "Untitled note"),
-      body: cleanNoteBody(await storedNoteBodyToMarkdown(input.body ?? "")),
-      color: input.color && ACCENT_COLORS.has(input.color) ? input.color : "default",
-      folderId,
-      sortOrder: Math.min((maximum._max.sortOrder ?? -1) + 1, MAX_NOTE_SORT_ORDER),
-    },
-    include: { folder: { select: { id: true, name: true } } },
-  });
+  const body = cleanNoteBody(await storedNoteBodyToMarkdown(input.body ?? ""));
+  const note = await prisma.$transaction(async (tx) => {
+    await lockNoteOrder(tx, userId);
+    return tx.note.create({
+      data: {
+        ownerId: userId,
+        title: cleanNoteTitle(input.title ?? "Untitled note"),
+        body,
+        color: input.color && ACCENT_COLORS.has(input.color) ? input.color : "default",
+        folderId,
+        sortOrder: await firstAppendRank(tx, userId),
+      },
+      include: { folder: { select: { id: true, name: true } } },
+    });
+  }, { isolationLevel: "ReadCommitted" });
   return serializeNote(note);
 }
 

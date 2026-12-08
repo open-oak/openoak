@@ -6,12 +6,8 @@ import {
   filterNotes,
   isTempNote,
   mergeServerNote,
-  moveNoteAmongVisible,
-  moveNoteByOffset,
-  moveNoteToTarget,
   noteExcerpt,
   sortNotes,
-  withSequentialOrder,
   wordCount,
 } from "../lib/notes-view.ts";
 
@@ -84,51 +80,6 @@ test("filterNotes matches title and body, and returns everything for a blank que
   assert.equal(filterNotes(list, "   "), list);
 });
 
-test("moveNoteByOffset moves one slot and renumbers", () => {
-  const moved = moveNoteByOffset(notes(), "c", -1);
-  assert.deepEqual(ids(moved), ["a", "c", "b"]);
-  assert.deepEqual(
-    moved.map((item) => item.sortOrder),
-    [0, 1, 2]
-  );
-});
-
-test("moveNoteByOffset returns the same array at the ends", () => {
-  const start = notes();
-  assert.equal(moveNoteByOffset(start, "a", -1), start);
-  assert.equal(moveNoteByOffset(start, "c", 1), start);
-  assert.equal(moveNoteByOffset(start, "missing", 1), start);
-});
-
-test("moveNoteAmongVisible moves past the neighbour the user can see", () => {
-  const all = [note("a", { sortOrder: 0 }), note("hidden", { sortOrder: 1 }), note("c", { sortOrder: 2 })];
-  const visible = [all[0], all[2]];
-
-  // Without the visible list this would swap a and hidden, leaving the
-  // filtered view looking unchanged.
-  assert.deepEqual(ids(moveNoteAmongVisible(all, visible, "a", 1)), ["hidden", "c", "a"]);
-  assert.deepEqual(ids(moveNoteAmongVisible(all, visible, "c", -1)), ["c", "a", "hidden"]);
-});
-
-test("moveNoteAmongVisible stops at the ends of the visible list", () => {
-  const all = [note("a"), note("hidden"), note("c")];
-  const visible = [all[0], all[2]];
-
-  assert.equal(moveNoteAmongVisible(all, visible, "a", -1), all);
-  assert.equal(moveNoteAmongVisible(all, visible, "c", 1), all);
-  assert.equal(moveNoteAmongVisible(all, visible, "hidden", 1), all, "a filtered-out note has no visible neighbour");
-});
-
-test("moveNoteAmongVisible matches a plain move when nothing is filtered", () => {
-  const all = notes();
-  assert.deepEqual(ids(moveNoteAmongVisible(all, all, "a", 1)), ids(moveNoteByOffset(all, "a", 1)));
-});
-
-test("moveNoteToTarget places the dragged note at the target position", () => {
-  assert.deepEqual(ids(moveNoteToTarget(notes(), "a", "c")), ["b", "c", "a"]);
-  assert.deepEqual(ids(moveNoteToTarget(notes(), "c", "a")), ["c", "a", "b"]);
-});
-
 test("dropEdgeFor marks the edge the dragged note will land on", () => {
   const list = notes();
   // Dragging downwards lands after the target; upwards lands before it.
@@ -141,34 +92,6 @@ test("dropEdgeFor reports no edge for itself or an unknown note", () => {
   assert.equal(dropEdgeFor(list, "a", "a"), null);
   assert.equal(dropEdgeFor(list, "a", "missing"), null);
   assert.equal(dropEdgeFor(list, "missing", "a"), null);
-});
-
-test("the drop edge agrees with where the note actually lands", () => {
-  const list = notes();
-  // "after c" means a sits directly after c once the move is applied.
-  assert.equal(dropEdgeFor(list, "a", "c"), "after");
-  const moved = moveNoteToTarget(list, "a", "c");
-  assert.deepEqual(ids(moved), ["b", "c", "a"]);
-});
-
-test("moveNoteToTarget ignores a drop on itself or an unknown note", () => {
-  const start = notes();
-  assert.equal(moveNoteToTarget(start, "a", "a"), start);
-  assert.equal(moveNoteToTarget(start, "a", "missing"), start);
-});
-
-test("withSequentialOrder only rewrites notes whose position changed", () => {
-  const start = notes();
-  const result = withSequentialOrder([start[1], start[0], start[2]]);
-  assert.deepEqual(
-    result.map((item) => [item.id, item.sortOrder]),
-    [
-      ["b", 0],
-      ["a", 1],
-      ["c", 2],
-    ]
-  );
-  assert.equal(result[2], start[2]);
 });
 
 test("mergeServerNote keeps edits made while the save was in flight", () => {
