@@ -1,6 +1,6 @@
 "use client";
 
-import { Calendar, StickyNote } from "lucide-react";
+import { Calendar, Check, StickyNote } from "lucide-react";
 import type { DropPosition } from "@/lib/kanban-board";
 import type { Task } from "@/lib/kanban-data";
 import { dropPositionFromRect } from "@/lib/kanban-drag";
@@ -48,6 +48,7 @@ export function dropPositionFor(event: React.DragEvent<HTMLElement>): DropPositi
 
 export function TaskCard({
   task,
+  done,
   index,
   total,
   listName,
@@ -58,6 +59,7 @@ export function TaskCard({
   onMove,
 }: {
   task: Task;
+  done: boolean;
   index: number;
   total: number;
   listName: string;
@@ -96,7 +98,7 @@ export function TaskCard({
       data-task-color={task.color || undefined}
       role="listitem"
       tabIndex={0}
-      aria-label={`${displayTitle}. ${index + 1} of ${total} in ${listName}. Alt with arrow keys moves this task.`}
+      aria-label={`${displayTitle}. ${done ? "Done. " : ""}${index + 1} of ${total} in ${listName}. Alt with arrow keys moves this task.`}
       className={cn(
         "task-card",
         dragging && "task-card-dragging",
@@ -115,7 +117,8 @@ export function TaskCard({
       onKeyDown={onKeyDown}
       onClick={() => onOpen(task.id)}
     >
-      <div className="task-card-title">
+      <div className={cn("task-card-title", done && "task-card-title-done")}>
+        {done && <Check className="size-4 shrink-0" aria-hidden="true" />}
         <p className={cn(!task.title.trim() && "task-card-title-placeholder")}>{displayTitle}</p>
       </div>
       {(task.description || task.dueDate || !!task.checklist?.length) && (
@@ -136,7 +139,7 @@ export function TaskCard({
           {!!task.checklist?.length && (
             <span className="task-meta-item" title="Checklist progress">
               <span className="sr-only">Checklist progress </span>
-              {task.checklist.filter((item) => item.checked).length}/{task.checklist.length}
+              {done ? task.checklist.length : task.checklist.filter((item) => item.checked).length}/{task.checklist.length}
             </span>
           )}
           {task.description && (

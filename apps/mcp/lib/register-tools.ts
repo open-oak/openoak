@@ -506,7 +506,7 @@ const tools = [
   defineTool(
     "kanban_v2_list_boards",
     "List modular Kanban boards",
-    "Read bounded board summaries and stable board keys. Cursors restart explicitly if records change. Available after this account's modular cutover.",
+    "Read bounded board summaries with stable board keys and the configured doneListId. Cursors restart explicitly if records change. Available after this account's modular cutover.",
     kanbanV2ReadSchemas.boards.input, "read", (userId, input) => listV2Boards(userId, input),
     () => KANBAN_V2_SUMMARY,
   ),
@@ -569,7 +569,7 @@ const tools = [
   defineTool(
     "kanban_v2_apply_operation",
     "Apply modular Kanban operation",
-    "Apply one strictly validated board/list/card operation with a stable operationId and the epoch/item versions from v2 reads. Retry the exact same payload/ID after a lost response. Changed payloads need new IDs; conflicts never overwrite unseen edits. card.archive retains a card in Archive indefinitely; card.delete is a compatibility alias for archiving; card.restore requires its current deletionId. card.purge permanently deletes an archived card and requires the owner plus confirmPermanent=true. archive.purge deletes all archived cards atomically for the owner with confirmPermanent=true and the expectedRevision from an unfiltered archive read; a changed board rejects the deletion. Board deletion remains permanent, including its archive. Profile selection is web-only.",
+    "Apply one strictly validated board/list/card operation with a stable operationId and the epoch/item versions from v2 reads. Retry the exact same payload/ID after a lost response. Changed payloads need new IDs; conflicts never overwrite unseen edits. Set changes.doneListId on board.update to choose a list, or pass null to clear it. card.archive retains a card in Archive indefinitely; card.delete is a compatibility alias for archiving; card.restore requires its current deletionId. card.purge permanently deletes an archived card and requires the owner plus confirmPermanent=true. archive.purge deletes all archived cards atomically for the owner with confirmPermanent=true and the expectedRevision from an unfiltered archive read; a changed board rejects the deletion. Board deletion remains permanent, including its archive. Profile selection is web-only.",
     z.object({ operation: kanbanOperationSchema.refine((operation) => operation.type !== "profile.selectBoard", "Profile selection is web-only.") }).strict(),
     "destructive", (userId, input) => applyKanbanOperation(userId, input.operation),
     () => KANBAN_V2_SUMMARY,

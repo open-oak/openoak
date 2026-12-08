@@ -90,7 +90,9 @@ export function deleteList(board: Board, listId: string): Board {
   groups.set(fallbackList.id, [...(groups.get(fallbackList.id) || []), ...moved]);
   groups.delete(listId);
 
-  const next = withTaskGroups({ ...board, lists: board.lists.filter((list) => list.id !== listId) }, groups);
+  const remainingBoard = { ...board, lists: board.lists.filter((list) => list.id !== listId) };
+  if (remainingBoard.doneListId === listId) delete remainingBoard.doneListId;
+  const next = withTaskGroups(remainingBoard, groups);
   return next;
 }
 

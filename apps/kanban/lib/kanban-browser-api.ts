@@ -20,8 +20,9 @@ function parseResponse<T extends z.ZodType>(schema: T, value: unknown): z.output
 }
 
 export function visibleBoard(board: LoadedBoard): Board {
-  const { id, name, theme, wallpaper, wallpaperBlur } = board.summary;
+  const { id, name, theme, wallpaper, wallpaperBlur, doneListId } = board.summary;
   return { id, name, theme: theme as Board["theme"], wallpaper: wallpaper as Board["wallpaper"], wallpaperBlur,
+    ...(doneListId == null ? {} : { doneListId }),
     lists: board.lists.map(({ id, name, color, icon }) => ({ id, name, color, icon } as KanbanList)),
     tasks: board.cards.map(({ id, title, description, dueDate, color, listId, order, checklist }) => ({
       id, title, description, dueDate, color, listId, order,

@@ -42,7 +42,7 @@ export async function kanbanReadResponse(ownerId: string, resource: string, para
         return Response.json({ error: { code: "upgrade_required", message: "OpenKanban was updated. Reload this page to use shared boards. Your unsent edits remain saved on this device." } }, { status: 409, headers: { "cache-control": "no-store" } });
       }
       const items = page.items.map((board) => {
-        const legacy = { ...board }; delete legacy.accessLevel; delete legacy.shared; return legacy;
+        const legacy = { ...board }; delete legacy.accessLevel; delete legacy.shared; delete legacy.doneListId; return legacy;
       });
       return Response.json({ ...page, items }, { headers: { "cache-control": "no-store" } });
     }

@@ -19,7 +19,7 @@ const detail = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("detail_required"), boardKey: id, id, cursor: z.string() }).strip(),
 ]);
 const nextPage = { nextCursor: z.string().optional() };
-const boardResult = z.object({ epoch: version, boardOrderVersion: version, items: z.array(z.object({ boardKey: id, id, accessLevel: z.enum(["owner", "editor"]).optional(), shared: z.boolean().optional(), name: z.string(), theme: z.string(), wallpaper: z.string(), wallpaperBlur: z.boolean(), position, cardCount: position, listCount: position, revision: version, metadataVersion: version, listOrderVersion: version, updatedAt: z.string(), url: z.string() }).strip()), ...nextPage }).strip();
+const boardResult = z.object({ epoch: version, boardOrderVersion: version, items: z.array(z.object({ boardKey: id, id, accessLevel: z.enum(["owner", "editor"]).optional(), shared: z.boolean().optional(), name: z.string(), theme: z.string(), wallpaper: z.string(), wallpaperBlur: z.boolean(), doneListId: id.nullable().optional(), position, cardCount: position, listCount: position, revision: version, metadataVersion: version, listOrderVersion: version, updatedAt: z.string(), url: z.string() }).strip()), ...nextPage }).strip();
 const list = z.object({ id, name: z.string(), color: z.string(), icon: z.string(), position, metadataVersion: version, orderVersion: version, cardCount: position }).strip();
 const listResult = z.object({ epoch: version, boardKey: id, revision: version, items: z.array(list), ...nextPage }).strip();
 const cardsResult = listResult.extend({ items: z.array(cardSummary) }).strip();

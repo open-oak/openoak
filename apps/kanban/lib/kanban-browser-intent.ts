@@ -29,6 +29,9 @@ export function captureIntent(state: BoardState, action: BoardAction, boardKey: 
     case "deleteActiveBoard":
       intent.fields = { type: "board.delete", replacement: { id: action.replacementId, boardKey: action.replacementId } };
       intent.before = { board }; break;
+    case "setDoneList":
+      intent.fields = { type: "board.update", changes: { doneListId: action.listId } };
+      intent.before = { doneListId: board.doneListId ?? null }; break;
     case "renameActiveBoard":
     case "updateBoardAppearance": {
       const keys = action.type === "renameActiveBoard" ? ["name"] : Object.keys(action.updates);
@@ -86,7 +89,11 @@ export function prepareIntent(intent: EditIntent, loaded: LoadedBoard | undefine
     case "board.create":
     case "board.import": versions = { expectedBoardOrderVersion: profile.boardOrderVersion }; break;
     case "profile.selectBoard": versions = { expectedProfileVersion: profile.version }; break;
-    case "board.update": actual = pick(must(board), Object.keys(intent.before)); versions = { expectedMetadataVersion: must(summary).metadataVersion }; break;
+    case "board.update":
+      actual = intent.action?.type === "setDoneList"
+        ? { doneListId: must(board).doneListId ?? null }
+        : pick(must(board), Object.keys(intent.before));
+      versions = { expectedMetadataVersion: must(summary).metadataVersion }; break;
     case "board.delete":
     case "list.delete": actual = { board: must(board) }; versions = { expectedRevision: must(summary).revision }; break;
     case "list.create": versions = { expectedListOrderVersion: must(summary).listOrderVersion }; break;

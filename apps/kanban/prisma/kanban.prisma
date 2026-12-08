@@ -91,6 +91,7 @@ model KanbanBoard {
   theme            String
   wallpaper        String
   wallpaperBlur    Boolean
+  doneListId       String?
   position         Int
   metadataVersion  Int @default(1)
   listOrderVersion Int @default(1)

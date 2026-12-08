@@ -156,7 +156,7 @@ async function applyEntityOperation(client: PoolClient, ownerId: string, op: Kan
         await reserve(client, key, "card", card.id);
         await client.query('INSERT INTO "KanbanCardTrash" ("boardKey","id","listId","position","title","description","dueDate","color","contentVersion","placementVersion","createdAt","updatedAt","deletedAt","checklist") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,1,1,NOW(),NOW(),$9,$10)', [key, card.id, card.listId, card.order, card.title, card.description, card.dueDate, card.color, card.archivedAt, JSON.stringify(card.checklist ?? [])]);
       }
-      await client.query('UPDATE "KanbanBoard" SET "cardCount"=$2 WHERE "boardKey"=$1', [key, op.board.tasks.length]);
+      await client.query('UPDATE "KanbanBoard" SET "cardCount"=$2,"doneListId"=$3 WHERE "boardKey"=$1', [key, op.board.tasks.length, op.board.doneListId ?? null]);
       await client.query('UPDATE "KanbanProfile" SET "boardOrderVersion"="boardOrderVersion"+1 WHERE "userId"=$1', [ownerId]);
       changed.push({ kind: "board", id: op.board.id });
       return true;
@@ -180,6 +180,7 @@ async function applyEntityOperation(client: PoolClient, ownerId: string, op: Kan
     }
     case "board.update": {
       expectVersion(board!.metadataVersion, op.expectedMetadataVersion);
+      if (typeof op.changes.doneListId === "string") await entity(client, "KanbanList", key, op.changes.doneListId);
       const version = await patch(client, "KanbanBoard", key, board!.id, op.changes, "metadataVersion");
       if (version === null) return false;
       changed.push({ kind: "board", id: board!.id, metadataVersion: version });
@@ -238,6 +239,10 @@ async function applyEntityOperation(client: PoolClient, ownerId: string, op: Kan
       const moved = await client.query('UPDATE "KanbanCard" SET "listId"=$3,"position"="position"+$4,"placementVersion"="placementVersion"+1,"updatedAt"=NOW() WHERE "boardKey"=$1 AND "listId"=$2 RETURNING "id","placementVersion"', [key, op.listId, target.id, target.cardCount]);
       await client.query('UPDATE "KanbanList" SET "cardCount"="cardCount"+$3,"orderVersion"="orderVersion"+1,"updatedAt"=NOW() WHERE "boardKey"=$1 AND "id"=$2', [key, target.id, list.cardCount]);
       await client.query('DELETE FROM "KanbanList" WHERE "boardKey"=$1 AND "id"=$2', [key, op.listId]);
+      if (board!.doneListId === op.listId) {
+        const metadataVersion = await patch(client, "KanbanBoard", key, board!.id, { doneListId: null }, "metadataVersion");
+        changed.push({ kind: "board", id: board!.id, metadataVersion: metadataVersion! });
+      }
       const shifted = await client.query('UPDATE "KanbanList" SET "position"="position"-1 WHERE "boardKey"=$1 AND "position">$2 RETURNING "id"', [key, list.position]);
       await client.query('UPDATE "KanbanBoard" SET "listOrderVersion"="listOrderVersion"+1 WHERE "boardKey"=$1', [key]);
       changed.push({ kind: "list", id: op.listId, deleted: true }, { kind: "list", id: target.id }, ...shifted.rows.map(({ id }) => ({ kind: "list" as const, id })), ...moved.rows.map((card) => ({ kind: "card" as const, ...card })));

@@ -90,7 +90,9 @@ export async function readShadowDocument(client: PoolClient, ownerId: string) {
         return { id: card.id, title: card.title, description: card.description, dueDate: card.dueDate, color: card.color, listId: card.listId, order: card.position, ...(card.checklist.length ? { checklist: card.checklist } : {}) };
       });
     });
+    if (board.doneListId != null && !boardLists.some((list) => list.id === board.doneListId)) problems.push(`board[${index}]: missing Done list`);
     return {
+      ...(board.doneListId == null ? {} : { doneListId: board.doneListId }),
       id: board.id, name: board.name, theme: board.theme, wallpaper: board.wallpaper,
       wallpaperBlur: board.wallpaperBlur,
       lists: boardLists.map(({ id, name, color, icon }) => ({ id, name, color, icon })), tasks,
@@ -163,8 +165,8 @@ export async function backfillOwner(pool: Pool, ownerId: string) {
       await client.query('INSERT INTO "KanbanBoardIdentity" ("boardKey", "ownerId", "id") VALUES ($1, $2, $3) ON CONFLICT ("ownerId", "id") DO NOTHING', [randomUUID(), ownerId, board.id]);
       const boardKey = (await client.query('SELECT "boardKey" FROM "KanbanBoardIdentity" WHERE "ownerId" = $1 AND "id" = $2', [ownerId, board.id])).rows[0].boardKey;
       if (board.id === prepared.document.activeBoardId) activeBoardKey = boardKey;
-      await client.query('INSERT INTO "KanbanBoard" ("boardKey", "ownerId", "id", "name", "theme", "wallpaper", "wallpaperBlur", "position", "cardCount", "updatedAt") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,CURRENT_TIMESTAMP)',
-        [boardKey, ownerId, board.id, board.name, board.theme, board.wallpaper, board.wallpaperBlur, position, board.tasks.length]);
+      await client.query('INSERT INTO "KanbanBoard" ("boardKey", "ownerId", "id", "name", "theme", "wallpaper", "wallpaperBlur", "position", "cardCount", "doneListId", "updatedAt") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CURRENT_TIMESTAMP)',
+        [boardKey, ownerId, board.id, board.name, board.theme, board.wallpaper, board.wallpaperBlur, position, board.tasks.length, board.doneListId ?? null]);
       for (const [listPosition, list] of board.lists.entries()) {
         await client.query('INSERT INTO "KanbanEntityIdentity" ("boardKey","kind","id") VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [boardKey, "list", list.id]);
         await client.query('INSERT INTO "KanbanList" ("boardKey", "id", "name", "color", "icon", "position", "cardCount", "updatedAt") VALUES ($1,$2,$3,$4,$5,$6,$7,CURRENT_TIMESTAMP)',

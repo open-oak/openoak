@@ -36,6 +36,7 @@ export type BoardAction =
   | { type: "createBoard"; id: string; name: string }
   | { type: "renameActiveBoard"; name: string }
   | { type: "updateBoardAppearance"; updates: Partial<BoardAppearance> }
+  | { type: "setDoneList"; listId: string | null }
   | { type: "deleteActiveBoard"; replacementId: string; resetOwned?: boolean }
   | { type: "createList"; id: string; name: string; color: ListColorId; icon?: ListIconId }
   | { type: "updateList"; listId: string; updates: Partial<KanbanList> }
@@ -83,6 +84,16 @@ export function boardReducer(state: BoardState, action: BoardAction): BoardState
 
     case "updateBoardAppearance":
       return withActiveBoard(state, (board) => ({ ...board, ...action.updates }));
+
+    case "setDoneList":
+      return withActiveBoard(state, (board) => {
+        if ((board.doneListId ?? null) === action.listId) return board;
+        if (action.listId !== null && !board.lists.some((list) => list.id === action.listId)) return board;
+        const next = { ...board };
+        if (action.listId === null) delete next.doneListId;
+        else next.doneListId = action.listId;
+        return next;
+      });
 
     case "deleteActiveBoard": {
       // The last board is reset rather than removed: the app always has a board.

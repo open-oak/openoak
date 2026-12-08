@@ -121,3 +121,16 @@ check on every request and retry. The operation changes the card content version
 when the checklist changes. Archive, restore, and modular JSON backups preserve
 the checklist. Apply the checklist migration before running the new app or MCP
 server.
+
+## Done list
+
+Board summaries expose `doneListId`, which is null when no list is set.
+Owners and editors can set it with `board.update` and the current
+`expectedMetadataVersion`. Pass a list ID from that board in
+`changes.doneListId`, or null to clear it. Deleting the selected list clears
+the setting and advances the board's metadata version in the same operation.
+
+Active cards in the Done list count as complete. Moving cards changes their
+completion through placement. Checklist items keep their saved check states,
+and archived cards are excluded from board progress. JSON exports preserve the
+optional Done list ID when a board is copied.

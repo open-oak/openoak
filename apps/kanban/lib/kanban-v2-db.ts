@@ -42,7 +42,7 @@ export function accessibleBoardSql(actor = "$1") {
 export async function requireBoard(client: PoolClient, actorId: string, boardKey: string, capability: BoardCapability = "read", lock = false) {
   // Lock before checking membership. Removal/join use this same board lock, so
   // authorization cannot become stale between a write's check and its commit.
-  const row = (await client.query(`SELECT "boardKey","ownerId","id","revision","metadataVersion","listOrderVersion" FROM "KanbanBoard" WHERE "boardKey"=$1${lock ? " FOR UPDATE" : ""}`, [boardKey])).rows[0];
+  const row = (await client.query(`SELECT "boardKey","ownerId","id","revision","metadataVersion","listOrderVersion","doneListId" FROM "KanbanBoard" WHERE "boardKey"=$1${lock ? " FOR UPDATE" : ""}`, [boardKey])).rows[0];
   if (!row) throw new KanbanError("not_found", "Board unavailable.");
   const owner = row.ownerId === actorId;
   const member = !owner && (await client.query('SELECT 1 FROM "KanbanBoardMember" WHERE "boardKey"=$1 AND "userId"=$2', [boardKey, actorId])).rowCount === 1;
@@ -55,6 +55,6 @@ export async function requireBoard(client: PoolClient, actorId: string, boardKey
   // Older boards can have the same local ID in different accounts. Joined
   // boards use their globally unique key in navigation and public links.
   return { ...row, id: owner ? row.id : row.boardKey, accessLevel: owner ? "owner" : "editor" } as {
-    boardKey: string; ownerId: string; id: string; revision: number; metadataVersion: number; listOrderVersion: number; accessLevel: "owner" | "editor";
+    boardKey: string; ownerId: string; id: string; revision: number; metadataVersion: number; listOrderVersion: number; doneListId: string | null; accessLevel: "owner" | "editor";
   };
 }

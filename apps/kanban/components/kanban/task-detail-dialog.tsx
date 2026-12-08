@@ -42,9 +42,11 @@ export function TaskDetailDialog({
   onMoveWithinList,
   onChecklistChange,
   recoverable = false,
+  done = false,
   archived,
 }: {
   recoverable?: boolean;
+  done?: boolean;
   onChecklistChange?: (taskId: string, items: NonNullable<Task["checklist"]>) => boolean;
   archived?: { at: string; busy: boolean; onRestore: () => void; onDelete?: () => void; returnFocus: () => void };
   task: Task | null;
@@ -110,7 +112,7 @@ export function TaskDetailDialog({
             </label>
 
             {(onChecklistChange || (archived && !!task.checklist?.length)) && (
-              <CardChecklist key={task.id} items={task.checklist ?? []} onChange={onChecklistChange && ((items) => onChecklistChange(task.id, items))} />
+              <CardChecklist key={task.id} done={done} items={task.checklist ?? []} onChange={onChecklistChange && ((items) => onChecklistChange(task.id, items))} />
             )}
 
             <div className="grid gap-4 sm:grid-cols-2">

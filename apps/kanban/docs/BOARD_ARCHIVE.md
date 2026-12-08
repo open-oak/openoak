@@ -2,7 +2,8 @@
 
 The JSON envelope is `format: "openkanban"`, `version: 2`, with `exportedAt`,
 `activeBoardId` and `boards`. Each board includes name, appearance, ordered lists,
-active `tasks`, and optional `archivedTasks`. Cards preserve title, full notes,
+active `tasks`, optional `archivedTasks`, and the optional `doneListId`. The
+Done list must reference a list in the same board. Cards preserve title, full notes,
 due date, color and position. Archived cards additionally carry an ISO UTC
 `archivedAt` timestamp and retain their original list ID even if it was removed.
 Lists preserve name, color and icon. Archived cards remain outside active counts.

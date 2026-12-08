@@ -1,0 +1,1 @@
+ALTER TABLE "KanbanBoard" ADD COLUMN IF NOT EXISTS "doneListId" TEXT;

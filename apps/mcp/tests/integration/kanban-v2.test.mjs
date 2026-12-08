@@ -151,6 +151,13 @@ test('shared-board MCP membership covers catalogue, chunks, writes, receipts and
   const ownerCard = (await call("kanban_v2_get_card", { boardKey, id: "1" })).structuredContent.result.card;
   assert.deepEqual(ownerCard.checklist, checklist);
   assert.equal((await call("kanban_v2_apply_operation", { operation: { ...checklistOperation, operationId: randomUUID() } }, "mcp-editor", ["openoak:write"])).structuredContent.error.code, "conflict");
+  const doneOperation = { contractVersion: 2, operationId: randomUUID(), epoch: catalog.epoch, boardKey,
+    type: "board.update", expectedMetadataVersion: catalog.items.find((board) => board.boardKey === boardKey).metadataVersion,
+    changes: { doneListId: "doing" } };
+  assert.equal((await call("kanban_v2_apply_operation", { operation: doneOperation }, "mcp-editor")).structuredContent.error.code, "insufficient_scope");
+  assert.equal((await call("kanban_v2_apply_operation", { operation: doneOperation }, "mcp-editor", ["openoak:write"])).structuredContent.status, "applied");
+  const ownerBoard = (await call("kanban_v2_list_boards", {})).structuredContent.items.find((board) => board.boardKey === boardKey);
+  assert.equal(ownerBoard.doneListId, "doing");
   const deletion={...operation,operationId:randomUUID(),type:'board.delete',expectedRevision:1};delete deletion.cardId;delete deletion.expectedContentVersion;delete deletion.changes;
   assert.equal((await call('kanban_v2_apply_operation',{operation:deletion},'mcp-editor',['openoak:write'])).structuredContent.error.code,'not_found');
   await changeBoardSharing('mcp-owner',boardKey,'remove','mcp-editor',database.pool);
@@ -159,6 +166,8 @@ test('shared-board MCP membership covers catalogue, chunks, writes, receipts and
     ['kanban_v2_read_detail_chunk',{boardKey,id:'0',cursor:large.cursor},['openoak:read']],
     ['kanban_v2_get_changes',{boardKey,sinceRevision:1},['openoak:read']],
     ['kanban_v2_apply_operation',{operation},['openoak:write']],
+    ["kanban_v2_apply_operation", { operation: doneOperation }, ["openoak:write"]],
+    ["kanban_v2_apply_operation", { operation: { ...doneOperation, operationId: randomUUID(), expectedMetadataVersion: ownerBoard.metadataVersion, changes: { doneListId: null } } }, ["openoak:write"]],
     ["kanban_v2_apply_operation", { operation: checklistOperation }, ["openoak:write"]],
     ["kanban_v2_apply_operation", { operation: { ...checklistOperation, operationId: randomUUID(), expectedContentVersion: ownerCard.contentVersion } }, ["openoak:write"]],
   ]) assert.equal((await call(name,args,'mcp-editor',scopes)).structuredContent.error.code,'not_found');

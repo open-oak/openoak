@@ -38,7 +38,7 @@ before(async () => {
     });
   }
   // Catch a CLI that exits 0 without actually executing the migration.
-  assert.equal((await pool.query('SELECT count(*)::int AS count FROM "_prisma_migrations" WHERE finished_at IS NOT NULL')).rows[0].count, 7);
+  assert.equal((await pool.query('SELECT count(*)::int AS count FROM "_prisma_migrations" WHERE finished_at IS NOT NULL')).rows[0].count, 8);
   await promisify(execFile)("npx", ["prisma", "migrate", "diff", "--config", "prisma.config.ts", "--from-config-datasource", "--to-schema", "prisma/kanban.prisma", "--exit-code"], {
     cwd, env: { ...process.env, KANBAN_DATABASE_URL: url.toString(), KANBAN_DIRECT_URL: url.toString() }, timeout: 60000,
   }).catch((error) => { throw new Error(error.stdout || error.message); });
@@ -248,6 +248,7 @@ test("retired mirror recovery checkpoints, rollback and re-cutover preserve publ
   const retired = await retireCompatibilityMirror(pool, owner);
   const board = (await pool.query('SELECT * FROM "KanbanBoard" WHERE "ownerId"=$1 ORDER BY "position"', [owner])).rows[0];
   await applyKanbanOperation(owner, { contractVersion: 2, operationId: randomUUID(), epoch: retired.epoch, boardKey: board.boardKey, type: "card.update", cardId: "1", expectedContentVersion: 1, changes: { title: "After mirror retirement" } }, pool);
+  await applyKanbanOperation(owner, { contractVersion: 2, operationId: randomUUID(), epoch: retired.epoch, boardKey: board.boardKey, type: "board.update", expectedMetadataVersion: board.metadataVersion, changes: { doneListId: "doing" } }, pool);
   await assert.rejects(rollbackOwner(pool, owner), /snapshot is stale/);
   await checkpointOwner(pool, owner);
   await pool.query('UPDATE "KanbanRollbackSnapshot" SET "digest"=$2 WHERE "ownerId"=$1', [owner, "tampered"]);
@@ -256,6 +257,7 @@ test("retired mirror recovery checkpoints, rollback and re-cutover preserve publ
   await rollbackOwner(pool, owner);
   const source = (await pool.query('SELECT "boards","activeBoardId","revision" FROM "KanbanDocument" WHERE "userId"=$1', [owner])).rows[0];
   assert.equal(source.boards[0].tasks[0].title, "After mirror retirement");
+  assert.equal(source.boards[0].doneListId, "doing");
   source.boards[0].tasks[0].title = "Edited on legacy after rollback";
   await pool.query('UPDATE "KanbanDocument" SET "boards"=$2::jsonb,"revision"="revision"+1 WHERE "userId"=$1', [owner, JSON.stringify(source.boards)]);
   await assert.rejects(backfillOwner(pool, owner), /must not reset published item versions/);
@@ -265,6 +267,7 @@ test("retired mirror recovery checkpoints, rollback and re-cutover preserve publ
   assert.deepEqual(published, { contentVersion: 3, title: "Edited on legacy after rollback" });
   const next = await cutoverOwner(pool, owner);
   assert.ok(next.epoch > retired.epoch);
+  assert.equal((await listV2Boards(owner, {}, pool)).items[0].doneListId, "doing");
   assert.equal((await pool.query('SELECT "contentVersion" FROM "KanbanCard" WHERE "boardKey"=$1 AND "id"=$2', [board.boardKey, "1"])).rows[0].contentVersion, 3);
 });
 
@@ -425,7 +428,7 @@ test("legacy rollback requires recovering Trash first", async () => {
   assert.equal((await pool.query('SELECT "storageMode" FROM "KanbanTransition" WHERE "ownerId"=$1', [owner])).rows[0].storageMode, "modular");
 });
 
-test("the checklist migration preserves prior active and archived rows", async () => {
+test("checklist and Done list migrations preserve prior boards and cards", async () => {
   const priorSchema = schema + "_upgrade";
   await admin.query(`CREATE SCHEMA "${priorSchema}"`);
   const upgrade = new pg.Pool({ ...postgresConnectionConfig(database.toString()), options: `-c search_path=${priorSchema}`, max: 1 });
@@ -447,6 +450,14 @@ test("the checklist migration preserves prior active and archived rows", async (
       DELETE FROM "KanbanCard" WHERE "id"='archived';
     `);
     await upgrade.query(await readFile(new URL(checklistMigration + "/migration.sql", dir), "utf8"));
+    const doneMigration = await readFile(new URL("202612080002_done_list/migration.sql", dir), "utf8");
+    await upgrade.query(doneMigration);
+    assert.deepEqual((await upgrade.query('SELECT "id","doneListId","metadataVersion" FROM "KanbanBoard"')).rows, [
+      { id: "board", doneListId: null, metadataVersion: 1 },
+    ]);
+    await upgrade.query('UPDATE "KanbanBoard" SET "doneListId"=$1', ["list"]);
+    await upgrade.query(doneMigration);
+    assert.equal((await upgrade.query('SELECT "doneListId" FROM "KanbanBoard"')).rows[0].doneListId, "list");
     assert.deepEqual((await upgrade.query('SELECT "id","title","checklist" FROM "KanbanCard"')).rows, [
       { id: "active", title: "Active", checklist: [] },
     ]);
