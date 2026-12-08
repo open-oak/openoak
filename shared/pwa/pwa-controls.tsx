@@ -96,7 +96,7 @@ export function PwaControls({ app }: { app: PwaApp }) {
 
   return (
     <aside className="pwa-notices" aria-label={`${name} app`}>
-      {offline && <div className="pwa-notice" role="status">
+      {offline && <div className="pwa-notice pwa-offline-notice" role="status">
         <p>{app === "kanban" ? "You are offline. Saved boards and edits are available on this device." : "You are offline. Connect to view and save changes."}</p>
       </div>}
       {updateReady && <div className="pwa-notice" role="status" data-pwa-update>

@@ -19,18 +19,20 @@ export function createSaveQueue<Patch extends object>({
   delayMs,
   save,
   onChange,
+  canSend = () => true,
   timers = realTimers,
 }: {
   delayMs: number;
   save: (id: string, patch: Patch) => void | NoteWriteFailure | Promise<void | NoteWriteFailure>;
   onChange?: (id: string, status: NoteSaveStatus | undefined) => void;
+  canSend?: () => boolean;
   timers?: Timers;
 }) {
   const pending = new Map<string, Patch>();
   const handles = new Map<string, TimerHandle>();
   const inFlight = new Map<string, Promise<void>>();
   const paused = new Set<string>();
-  const failures = new Map<string, { patch: Patch; reason: NoteWriteFailure }>();
+  const failures = new Map<string, { patch: Patch; reason: NoteWriteFailure; reconnect: boolean }>();
 
   function notify(id: string) {
     const failure = failures.get(id);
@@ -47,9 +49,9 @@ export function createSaveQueue<Patch extends object>({
     handles.delete(id);
   }
 
-  function block(id: string, patch: Patch, reason: NoteWriteFailure) {
+  function block(id: string, patch: Patch, reason: NoteWriteFailure, reconnect = false) {
     clearTimer(id);
-    failures.set(id, { patch: { ...failures.get(id)?.patch, ...patch, ...pending.get(id) }, reason });
+    failures.set(id, { patch: { ...failures.get(id)?.patch, ...patch, ...pending.get(id) }, reason, reconnect });
     pending.delete(id);
     notify(id);
   }
@@ -57,7 +59,7 @@ export function createSaveQueue<Patch extends object>({
   function send(id: string) {
     clearTimer(id);
     const patch = pending.get(id);
-    if (!patch || inFlight.has(id) || paused.has(id) || failures.has(id)) return;
+    if (!patch || !canSend() || inFlight.has(id) || paused.has(id) || failures.has(id)) return;
     pending.delete(id);
 
     async function settle(sent: Patch, result: ReturnType<typeof save>) {
@@ -65,7 +67,7 @@ export function createSaveQueue<Patch extends object>({
         const failure = await result;
         if (failure) block(id, sent, failure);
       } catch {
-        block(id, sent, { ok: false, error: "Could not save note. Check your connection and try again." });
+        block(id, sent, { ok: false, error: "Could not save note. Check your connection and try again." }, true);
       } finally {
         inFlight.delete(id);
         if (!handles.has(id)) send(id);
@@ -86,6 +88,15 @@ export function createSaveQueue<Patch extends object>({
     const waiting = pending.delete(id);
     notify(id);
     return failed || waiting;
+  }
+
+  function retry(id: string, patch?: Patch) {
+    const failure = failures.get(id);
+    if (!failure) return;
+    failures.delete(id);
+    pending.set(id, { ...failure.patch, ...patch });
+    send(id);
+    notify(id);
   }
 
   return {
@@ -113,13 +124,12 @@ export function createSaveQueue<Patch extends object>({
     isBusy: () => pending.size > 0 || inFlight.size > 0 || failures.size > 0 || paused.size > 0,
     failure: (id: string) => failures.get(id),
     block,
-    retry(id: string, patch?: Patch) {
-      const failure = failures.get(id);
-      if (!failure) return;
-      failures.delete(id);
-      pending.set(id, { ...failure.patch, ...patch });
-      send(id);
-      notify(id);
+    retry,
+    reconnect() {
+      for (const [id, failure] of failures) {
+        if (failure.reconnect) retry(id);
+      }
+      for (const id of pending.keys()) send(id);
     },
     // Trash waits for the current save and takes the remaining draft with it.
     pause(id: string) {

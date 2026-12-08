@@ -9,7 +9,7 @@ const appUrl =
   process.env.BETTER_AUTH_URL ||
   (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
 
-const secret = requireAuthSecret(process.env, "development_secret_only_for_local_builds");
+export const authSecret = requireAuthSecret(process.env, "development_secret_only_for_local_builds");
 
 const cookieDomain = process.env.AUTH_COOKIE_DOMAIN?.trim();
 
@@ -17,7 +17,7 @@ export const auth = betterAuth({
   database: prismaAdapter(centralPrisma, {
     provider: "postgresql",
   }),
-  secret,
+  secret: authSecret,
   baseURL: appUrl,
   trustedOrigins: suiteTrustedOrigins(),
   emailAndPassword: { enabled: !usesSharedAuth, minPasswordLength: 8 },

@@ -4,6 +4,9 @@ import { unstable_rethrow } from "next/navigation";
 import { localDailyDate, MAX_DAILY_NOTE_TEMPLATE_LENGTH } from "@/lib/daily-date";
 import { openDailyNote } from "@/lib/daily-notes";
 import { findNoteBacklinks } from "@/lib/note-links";
+import { centralPrisma } from "@/lib/central-prisma";
+import { hasDraftOwnerReceipt } from "@/lib/note-draft-owner";
+import type { DraftOwner } from "@/lib/note-draft-store";
 import { prisma } from "@/lib/prisma";
 import { restoreTrashedNote } from "@/lib/note-recovery";
 import {
@@ -53,6 +56,19 @@ export async function loadNotesPage(input: {
     console.error("loadNotesPage failed:", error);
     return { ok: false, error: "Could not load notes." };
   }
+}
+
+// A receipt is issued only when the owner opens Outline while signed in.
+export async function findDeletedDraftOwners(owners: DraftOwner[]): Promise<string[]> {
+  const { profile } = await ensureNotesProfile();
+  if (!Array.isArray(owners) || owners.length > 100) return [];
+  const ownerIds = [...new Set(owners
+    .filter((owner) => hasDraftOwnerReceipt(owner) && owner.ownerId !== profile.id)
+    .map((owner) => owner.ownerId))];
+  if (!ownerIds.length) return [];
+  const users = await centralPrisma.user.findMany({ where: { id: { in: ownerIds } }, select: { id: true } });
+  const active = new Set(users.map((user) => user.id));
+  return ownerIds.filter((id) => !active.has(id));
 }
 
 export async function getNote(noteId: string): Promise<ActionResult<NoteItem>> {
