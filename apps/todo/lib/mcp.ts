@@ -1,6 +1,10 @@
 import { moveTaskToTrash } from "./task-recovery";
 import { Prisma } from "../generated/prisma/client";
 import { prisma } from "./prisma";
+import { parseRepeatRule, type RepeatRule } from "./todo-recurrence";
+import { advanceCompletedRepeat, lockTodoTasks, repeatTaskPatch } from "./todo-recurrence-server";
+
+export { MAX_REPEAT_INTERVAL, REPEAT_FREQUENCIES, parseRepeatRule, type RepeatRule } from "./todo-recurrence";
 import {
   editableListWhere,
   editableSubtaskWhere,
@@ -67,6 +71,13 @@ function optionalDate(value: string | null | undefined) {
   return parsed;
 }
 
+function inputRepeat(value: RepeatRule | null | undefined) {
+  if (value === undefined || value === null) return value;
+  const recurrence = parseRepeatRule(value);
+  if (!recurrence) throw new TodoMcpError("invalid", "Choose a valid repeat schedule.");
+  return recurrence;
+}
+
 function todoUrl(listId: string, taskId?: string) {
   const base = (process.env.TODO_PUBLIC_URL || "https://todo.openoak.org").replace(/\/$/, "");
   return `${base}/lists/${encodeURIComponent(listId)}${taskId ? `?task=${encodeURIComponent(taskId)}` : ""}`;
@@ -97,6 +108,7 @@ function serializeTask(task: {
   title: string;
   notes: string | null;
   dueDate: Date | null;
+  recurrence: Prisma.JsonValue;
   isCompleted: boolean;
   isImportant: boolean;
   isMyDay: boolean;
@@ -114,6 +126,7 @@ function serializeTask(task: {
     title: personalized.title,
     notes: personalized.notes,
     dueDate: personalized.dueDate?.toISOString() ?? null,
+    recurrence: parseRepeatRule(personalized.recurrence) ?? undefined,
     isCompleted: personalized.isCompleted,
     isImportant: personalized.isImportant,
     isMyDay: personalized.isMyDay,
@@ -333,6 +346,7 @@ export async function todoCreateTask(
     listId?: string;
     notes?: string | null;
     dueDate?: string | null;
+    recurrence?: RepeatRule | null;
     isCompleted?: boolean;
     isImportant?: boolean;
     isMyDay?: boolean;
@@ -340,6 +354,8 @@ export async function todoCreateTask(
 ) {
   const title = cleanTaskTitle(input.title);
   if (!title) throw new TodoMcpError("invalid", "Task title cannot be empty.");
+  const dueDate = optionalDate(input.dueDate);
+  const recurrence = inputRepeat(input.recurrence);
   const targetListId = input.listId ?? (await ensureDefaultList(userId)).id;
   const task = await prisma.$transaction(async (tx) => {
     const target = await tx.list.findFirst({ where: { id: targetListId, AND: editableListWhere(userId) }, select: { id: true } });
@@ -351,7 +367,7 @@ export async function todoCreateTask(
         listId: target.id,
         title,
         notes: typeof input.notes === "string" ? cleanTaskNotes(input.notes) : input.notes,
-        dueDate: optionalDate(input.dueDate),
+        ...repeatTaskPatch({ dueDate: null, recurrence: null }, { dueDate, recurrence }),
         isCompleted: input.isCompleted ?? false,
         isImportant: input.isImportant ?? false,
         isMyDay: input.isMyDay ?? false,
@@ -374,6 +390,7 @@ export async function todoUpdateTask(
     title?: string;
     notes?: string | null;
     dueDate?: string | null;
+    recurrence?: RepeatRule | null;
     isCompleted?: boolean;
     isImportant?: boolean;
     isMyDay?: boolean;
@@ -388,20 +405,21 @@ export async function todoUpdateTask(
     content.title = title;
   }
   if (input.notes === null || typeof input.notes === "string") content.notes = typeof input.notes === "string" ? cleanTaskNotes(input.notes) : null;
-  if (input.dueDate === null || typeof input.dueDate === "string") content.dueDate = optionalDate(input.dueDate);
+  const dueDate = optionalDate(input.dueDate);
+  const recurrence = inputRepeat(input.recurrence);
   if (typeof input.isCompleted === "boolean") content.isCompleted = input.isCompleted;
   const personal: { isImportant?: boolean; isMyDay?: boolean } = {};
   if (typeof input.isImportant === "boolean") personal.isImportant = input.isImportant;
   if (typeof input.isMyDay === "boolean") personal.isMyDay = input.isMyDay;
-  if (!Object.keys(content).length && !Object.keys(personal).length && typeof input.listId !== "string") {
+  if (!Object.keys(content).length && !Object.keys(personal).length && dueDate === undefined
+    && recurrence === undefined && typeof input.listId !== "string") {
     throw new TodoMcpError("invalid", "Provide at least one task field to update.");
   }
 
   await prisma.$transaction(async (tx) => {
-    const current = await tx.task.findFirst({
-      where: { id: input.id, AND: editableTaskWhere(userId) },
-      select: { id: true, listId: true, createdById: true, updatedAt: true },
-    });
+    await lockTodoTasks(tx, [input.id]);
+    const where = { id: input.id, AND: editableTaskWhere(userId) };
+    const current = await tx.task.findFirst({ where });
     if (!current) throw new TodoMcpError("not_found", "Task unavailable.");
     if (current.updatedAt.getTime() !== expected.getTime()) {
       throw new TodoMcpError("conflict", "The task changed after it was read.", { currentUpdatedAt: current.updatedAt.toISOString() });
@@ -414,7 +432,10 @@ export async function todoUpdateTask(
       content.list = { connect: { id: target.id } };
     }
     if (current.createdById === userId) Object.assign(content, personal);
-    await tx.task.update({ where: { id: current.id }, data: { ...content, updatedAt: new Date() } });
+    const updated = await tx.task.update({
+      where,
+      data: { ...content, ...repeatTaskPatch(current, { dueDate, recurrence }), updatedAt: new Date() },
+    });
     if (Object.keys(personal).length) {
       await tx.taskPersonalState.upsert({
         where: { taskId_userId: { taskId: current.id, userId } },
@@ -422,6 +443,7 @@ export async function todoUpdateTask(
         update: personal,
       });
     }
+    if (input.isCompleted) await advanceCompletedRepeat(tx, current, updated);
     await tx.list.updateMany({ where: { id: { in: [current.listId, targetListId] } }, data: { updatedAt: new Date() } });
   });
   return todoGetTask(userId, input.id);

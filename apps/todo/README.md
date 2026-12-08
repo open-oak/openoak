@@ -18,7 +18,7 @@ It supports task capture, smart lists, custom lists, due dates, subtasks, notes,
 - Smart lists: My Day, Important, Planned, and Tasks.
 - Custom lists with drag ordering.
 - Shareable custom lists with signed, revocable invite links and editor membership. Smart lists and the built-in Tasks list always stay private.
-- Task details with notes, due dates, importance, My Day, and subtasks.
+- Task details with notes, due dates, repeats, importance, My Day, and subtasks.
 - Search, sorting, bulk complete, bulk move, copy, and delete.
 - Import from Microsoft To Do (JSON or CSV from the open-source Microsoft To Do Export tool) or from pasted text. See [Importing tasks](#importing-tasks).
 - Responsive desktop and mobile layouts.
@@ -62,6 +62,18 @@ accounts.
 Data export format `opentodo` version 2 exports owned lists plus the current
 user's personal My Day/Important state for tasks in lists shared with them. It
 does not export other users' membership, invite nonces, or private flags.
+
+## Repeating tasks
+
+Set **Repeat** in the task details. OpenTodo uses the due date and your device’s
+time zone. If you have not set a due date, the first occurrence is due today.
+Monthly and yearly repeats use the last day of a short month and return to the
+original day when it exists.
+
+Complete the task to create the next occurrence with unchecked steps. Reopening
+keeps the occurrence that OpenTodo already created. Use **Skip this occurrence**
+to move an open task to its next due date, or **Stop repeating** to keep a single
+task. Clearing the due date also stops repeats.
 
 ## Importing tasks
 

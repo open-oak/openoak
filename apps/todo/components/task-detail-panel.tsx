@@ -13,6 +13,9 @@ import {
   deleteSubtask,
   toggleImportant,
   setDueDate,
+  setTaskRepeat,
+  skipTaskOccurrence,
+  toggleTask,
   toggleMyDay,
 } from "@/app/actions";
 import { useAppStore } from "@/store/app-store";
@@ -40,6 +43,9 @@ import { Button } from "@/components/ui/button";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import ActionRow from "@/components/action-row";
+import { TaskRepeatControl } from "@/components/task-repeat-control";
+import { getDeviceTimeZone } from "@/lib/todo-day";
+import { parseRepeatRule } from "@/lib/todo-recurrence";
 
 const NOTES_MIN_LINES = 5;
 const NOTES_MAX_LINES = 50;
@@ -63,6 +69,7 @@ export default function TaskDetailPanel() {
   const [task, setTask] = useState<Task | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [, startTransition] = useTransition();
+  const [schedulePending, startScheduleTransition] = useTransition();
 
   // Local editing state
   const [title, setTitle] = useState("");
@@ -70,7 +77,7 @@ export default function TaskDetailPanel() {
   const [optimisticIsCompleted, setOptimisticIsCompleted] = useState(false);
   const [optimisticIsImportant, setOptimisticIsImportant] = useState(false);
   const [optimisticIsMyDay, setOptimisticIsMyDay] = useState(false);
-  const [optimisticDueDate, setOptimisticDueDate] = useState<Date | null>(null);
+  const dueDate = task?.dueDate;
   const [optimisticSubtasks, setOptimisticSubtasks] = useState<Task["subtasks"]>([]);
   const [newSubtask, setNewSubtask] = useState("");
   const [editingSubtaskId, setEditingSubtaskId] = useState<string | null>(null);
@@ -79,6 +86,7 @@ export default function TaskDetailPanel() {
   const [isEditingNotes, setIsEditingNotes] = useState(false);
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [notesHeight, setNotesHeight] = useState<number | null>(null);
+  const repeat = parseRepeatRule(task?.recurrence);
 
   useEffect(() => {
     const linkedTaskId = searchParams.get("task");
@@ -137,7 +145,6 @@ export default function TaskDetailPanel() {
     setOptimisticIsCompleted(nextTask.isCompleted);
     setOptimisticIsImportant(nextTask.isImportant);
     setOptimisticIsMyDay(nextTask.isMyDay);
-    setOptimisticDueDate(nextTask.dueDate);
     setOptimisticSubtasks(nextTask.subtasks);
     setIsEditingNotes(false);
     setNewSubtask("");
@@ -523,10 +530,13 @@ export default function TaskDetailPanel() {
     setOptimisticIsCompleted(next);
     const mutationVersion = updateTaskInStore(task.id, { isCompleted: next });
     startTransition(async () => {
-      const result = await updateTask(task.id, { isCompleted: next });
+      const result = await toggleTask(task.id, next);
       if (result?.error) {
         setOptimisticIsCompleted(!next);
         toast.error(result.error);
+      } else if (result.repeatAdvanced) {
+        setTask((current) => current?.id === task.id ? { ...current, repeatAdvanced: true } : current);
+        useAppStore.getState().updateTaskInStore(task.id, { repeatAdvanced: true });
       }
       finishTaskMutation(task.id, !result?.error, mutationVersion);
       router.refresh();
@@ -567,22 +577,25 @@ export default function TaskDetailPanel() {
     });
   };
 
-  // Set due date
-  const handleSetDueDate = (date: Date | null) => {
+  const handleSchedule = (save: () => ReturnType<typeof setDueDate>) => {
     if (!task) return;
-    const previousDate = optimisticDueDate;
-    setOptimisticDueDate(date);
     setDatePickerOpen(false);
-    const mutationVersion = updateTaskInStore(task.id, { dueDate: date });
-    startTransition(async () => {
-      const result = await setDueDate(task.id, date);
-      if (result?.error) {
-        setOptimisticDueDate(previousDate);
+    startScheduleTransition(async () => {
+      const result = await save();
+      if ("error" in result) {
         toast.error(result.error);
+        return;
       }
-      finishTaskMutation(task.id, !result?.error, mutationVersion);
+      const patch = { dueDate: result.dueDate, recurrence: result.recurrence };
+      setTask((current) => current?.id === task.id ? { ...current, ...patch } : current);
+      useAppStore.getState().updateTaskInStore(task.id, patch);
       router.refresh();
     });
+  };
+
+  const handleSetDueDate = (date: Date | null) => {
+    if (!task) return;
+    handleSchedule(() => setDueDate(task.id, date));
   };
 
   // Delete task
@@ -850,21 +863,23 @@ export default function TaskDetailPanel() {
                     <Popover open={datePickerOpen} onOpenChange={setDatePickerOpen}>
                       <div className="relative">
                         <PopoverTrigger asChild>
-                          <button className={cn("p-3 rounded-lg border flex items-center gap-3 w-full transition-all hover:bg-accent/50", optimisticDueDate && "pr-10")}>
-                            <Calendar className={cn("w-5 h-5", optimisticDueDate ? "text-foreground" : "text-muted-foreground")} />
-                            <span className={cn("text-sm flex-1 text-left", optimisticDueDate ? "font-medium" : "")}>
-                              {optimisticDueDate
-                                ? new Date(optimisticDueDate).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
+                          <button disabled={schedulePending} className={cn("p-3 rounded-lg border flex items-center gap-3 w-full transition-all hover:bg-accent/50", dueDate && "pr-10")}>
+                            <Calendar className={cn("w-5 h-5", dueDate ? "text-foreground" : "text-muted-foreground")} />
+                            <span className={cn("text-sm flex-1 text-left", dueDate ? "font-medium" : "")}>
+                              {dueDate
+                                ? new Date(dueDate).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
                                 : "Set due date"}
                             </span>
                           </button>
                         </PopoverTrigger>
-                        {optimisticDueDate && (
+                        {dueDate && (
                           <button
                             type="button"
+                            disabled={schedulePending}
                             onClick={() => handleSetDueDate(null)}
                             className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-destructive transition-colors rounded-md"
                             aria-label="Clear due date"
+                            title={repeat ? "Clear due date and stop repeating" : "Clear due date"}
                           >
                             <X className="w-4 h-4" />
                           </button>
@@ -901,11 +916,28 @@ export default function TaskDetailPanel() {
                         </div>
                         <CalendarPicker
                           mode="single"
-                          selected={optimisticDueDate ? new Date(optimisticDueDate) : undefined}
+                          selected={dueDate ? new Date(dueDate) : undefined}
                           onSelect={(date) => handleSetDueDate(date || null)}
                         />
                       </PopoverContent>
                     </Popover>
+                    <TaskRepeatControl
+                      rule={repeat}
+                      canSkip={Boolean(dueDate && !optimisticIsCompleted && !task.repeatAdvanced)}
+                      disabled={schedulePending}
+                      onSave={(rule) => handleSchedule(() => setTaskRepeat(task.id, rule && {
+                        ...rule,
+                        timeZone: getDeviceTimeZone(),
+                      }))}
+                      onSkip={() => {
+                        if (dueDate) {
+                          handleSchedule(() => skipTaskOccurrence(task.id, new Date(dueDate).toISOString()));
+                        }
+                      }}
+                    />
+                    {task.repeatAdvanced && !optimisticIsCompleted && (
+                      <p className="px-1 text-xs text-muted-foreground">A next occurrence was already created.</p>
+                    )}
                   </div>
                 </div>
 

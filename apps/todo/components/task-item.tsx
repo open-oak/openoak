@@ -1,6 +1,6 @@
 "use client";
 
-import { Star, Circle, CheckCircle2, Calendar, Sun, StickyNote, ListChecks } from "lucide-react";
+import { Star, Circle, CheckCircle2, Calendar, Sun, StickyNote, ListChecks, Repeat } from "lucide-react";
 import { toggleTask, toggleImportant } from "@/app/actions";
 import { useOptimistic, useTransition, useCallback, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
@@ -82,6 +82,10 @@ export default function TaskItem({
         addOptimistic({ isCompleted: previousCompleted });
         toast.error(result.error);
       }
+      if (result.repeatAdvanced) {
+        useAppStore.getState().updateTaskInStore(task.id, { repeatAdvanced: true });
+        if (!newCompleted) toast.info("A next occurrence was already created.");
+      }
       finishTaskMutation(task.id, !result?.error, mutationVersion);
       router.refresh();
     });
@@ -154,6 +158,12 @@ export default function TaskItem({
           )}
         >
           {task.title}
+          {Boolean(task.recurrence) && (
+            <span className="ml-1.5 inline-flex align-middle text-muted-foreground" title="Repeating task">
+              <Repeat aria-hidden="true" className="size-3.5" />
+              <span className="sr-only">Repeating task</span>
+            </span>
+          )}
         </span>
         {showMeta && (
           <div className="flex items-center gap-2.5 mt-1.25 flex-wrap">

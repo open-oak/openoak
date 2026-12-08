@@ -109,9 +109,10 @@ vi.doMock("@/lib/prisma", () => {
       updateMany: mocks.taskUpdateMany,
     },
     list: { updateMany: mocks.listUpdateMany },
+    $queryRaw: vi.fn(),
     $transaction: vi.fn((callback) => callback(mockPrisma)),
   };
-  return { prisma: mockPrisma };
+  return { prisma: mockPrisma, todoDatabaseSchema: "public" };
 });
 
 const actions = await import("@/app/actions");
@@ -122,9 +123,9 @@ describe("10,000-task pagination acceptance", () => {
     mocks.ensureTodoProfile.mockResolvedValue({ id: "user-1" });
     mocks.taskCount.mockImplementation(({ where }) => Promise.resolve(applyWhere(where).length));
     mocks.taskFindMany.mockImplementation((args) => {
-      if (args.select?.listId) {
+      if (!args.orderBy) {
         const idFilter = args.where.id?.in as string[];
-        return Promise.resolve(fixtures.filter((task) => idFilter.includes(task.id)).map((task) => ({ id: task.id, listId: task.listId })));
+        return Promise.resolve(fixtures.filter((task) => idFilter.includes(task.id)));
       }
       return Promise.resolve(pageRows(args));
     });
@@ -183,7 +184,7 @@ describe("10,000-task pagination acceptance", () => {
     const latePageTaskId = ids.at(-1)!;
     await actions.bulkCompleteTasks([latePageTaskId]);
     expect(mocks.taskUpdateMany).toHaveBeenCalledWith({
-      where: { id: { in: [latePageTaskId] } },
+      where: expect.objectContaining({ id: { in: [latePageTaskId] } }),
       data: { isCompleted: true },
     });
   });

@@ -4,6 +4,8 @@ import { postgresConnectionConfig } from "./postgres-connection";
 
 const globalForPrisma = global as unknown as { todoPrisma?: PrismaClient };
 
+export const todoDatabaseSchema = process.env.TODO_DATABASE_SCHEMA || process.env.DATABASE_SCHEMA || "public";
+
 const connectionString = process.env.TODO_DATABASE_URL || process.env.DATABASE_URL!;
 
 export const prisma =
@@ -13,7 +15,7 @@ export const prisma =
       {
         ...postgresConnectionConfig(connectionString),
       },
-      { schema: process.env.TODO_DATABASE_SCHEMA || process.env.DATABASE_SCHEMA || "public" },
+      { schema: todoDatabaseSchema },
     ),
   });
 

@@ -133,6 +133,8 @@ model Task {
   title          String
   notes          String?
   dueDate        DateTime?
+  recurrence     Json?
+  repeatAdvanced Boolean             @default(false)
   isCompleted    Boolean             @default(false)
   completedAt    DateTime?
   isImportant    Boolean             @default(false)
