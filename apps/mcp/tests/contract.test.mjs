@@ -18,6 +18,7 @@ const expectedTools = [
   "outline_delete_folder",
   "outline_list_notes",
   "outline_get_note",
+  "outline_open_daily_note",
   "outline_create_note",
   "outline_update_note",
   "outline_delete_note",

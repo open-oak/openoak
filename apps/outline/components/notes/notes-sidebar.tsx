@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import {
+  CalendarDays,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -67,6 +68,7 @@ export function NotesSidebar({
   onDropOnNote,
   onDropOnFolder,
   onOpenSettings,
+  onOpenToday,
   onToggleCollapsed,
 }: {
   folders: FolderItem[];
@@ -101,6 +103,7 @@ export function NotesSidebar({
   onDropOnNote: (id: string) => void;
   onDropOnFolder: (folderId: string | null) => void;
   onOpenSettings: () => void;
+  onOpenToday: () => void;
   onToggleCollapsed?: () => void;
 }) {
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
@@ -446,6 +449,19 @@ export function NotesSidebar({
               {filtering && <button type="button" className="notes-mini-button shrink-0" onClick={() => onQueryChange("")} aria-label="Clear search" title="Clear search"><X className="size-3.5" /></button>}
             </div>
           )}
+          <button
+            type="button"
+            className={cn(
+              "mt-2",
+              collapsed ? "notes-icon-button mx-auto !size-8" : "notes-sidebar-button w-full",
+            )}
+            onClick={onOpenToday}
+            aria-label="Today"
+            title={collapsed ? "Today" : undefined}
+          >
+            <CalendarDays className="size-4.5" aria-hidden="true" />
+            {!collapsed && <span>Today</span>}
+          </button>
           <div className={cn("mt-3", collapsed ? "flex flex-col items-center gap-2" : "flex gap-2")}>
             <button
               type="button"

@@ -1,6 +1,8 @@
 "use server";
 
 import { unstable_rethrow } from "next/navigation";
+import { localDailyDate, MAX_DAILY_NOTE_TEMPLATE_LENGTH } from "@/lib/daily-date";
+import { openDailyNote } from "@/lib/daily-notes";
 import { prisma } from "@/lib/prisma";
 import { restoreTrashedNote } from "@/lib/note-recovery";
 import {
@@ -64,6 +66,21 @@ export async function getNote(noteId: string): Promise<ActionResult<NoteItem>> {
     unstable_rethrow(error);
     console.error("getNote failed:", error);
     return { ok: false, error: "Could not load note." };
+  }
+}
+
+export async function openToday(timeZone: string): Promise<ActionResult<NoteItem>> {
+  const date = localDailyDate(timeZone);
+  if (!date) return { ok: false, error: "Provide a valid IANA time zone." };
+  try {
+    const { profile } = await ensureNotesProfile();
+    const result = await openDailyNote(profile.id, date, true);
+    if (result.status === "found") return { ok: true, data: serializeNote(result.note) };
+    return { ok: false, error: "Today’s note is in Deleted notes. Restore it from Settings." };
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("openToday failed:", error);
+    return { ok: false, error: "Could not open today’s note." };
   }
 }
 
@@ -325,6 +342,7 @@ export async function updateSettings(input: Partial<{
   wallpaperBlur: boolean;
   glassEnabled: boolean;
   sidebarTransparent: boolean;
+  dailyNoteTemplate: string;
 }>): Promise<ActionResult<NotesSettings>> {
   const { profile } = await ensureNotesProfile();
   const data: Partial<{
@@ -334,6 +352,7 @@ export async function updateSettings(input: Partial<{
     wallpaperBlur: boolean;
     glassEnabled: boolean;
     sidebarTransparent: boolean;
+    dailyNoteTemplate: string;
   }> = {};
 
   if (isColorMode(input.colorMode)) data.colorMode = input.colorMode;
@@ -342,6 +361,13 @@ export async function updateSettings(input: Partial<{
   if (typeof input.wallpaperBlur === "boolean") data.wallpaperBlur = input.wallpaperBlur;
   if (typeof input.glassEnabled === "boolean") data.glassEnabled = input.glassEnabled;
   if (typeof input.sidebarTransparent === "boolean") data.sidebarTransparent = input.sidebarTransparent;
+
+  if (input.dailyNoteTemplate !== undefined) {
+    if (typeof input.dailyNoteTemplate !== "string" || input.dailyNoteTemplate.length > MAX_DAILY_NOTE_TEMPLATE_LENGTH) {
+      return { ok: false, error: "The daily note template can contain up to 10,000 characters." };
+    }
+    data.dailyNoteTemplate = input.dailyNoteTemplate;
+  }
 
   if (Object.keys(data).length === 0) {
     return { ok: true, data: serializeSettings(profile) };

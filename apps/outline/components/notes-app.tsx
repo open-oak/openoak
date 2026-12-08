@@ -7,6 +7,7 @@ import {
   deleteFolder,
   deleteNote,
   getNote,
+  openToday,
   loadNotesPage,
   moveNoteToFolder,
   renameFolder,
@@ -565,6 +566,32 @@ export function NotesApp({
     return null;
   }, [pageCache]);
 
+  const handleOpenToday = useCallback(async () => {
+    if (createInFlightRef.current) return;
+    createInFlightRef.current = true;
+    try {
+      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const result = await pageCache.mutate(() => openToday(timeZone));
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      const note = result.data;
+      noteRequestRef.current++;
+      setNoteErrorId(null);
+      setMessage(null);
+      setSaveState("saved");
+      setActiveNote(draftsRef.current.get(note.id) ?? note);
+      setSelectedId(note.id);
+      handleSelectFolder(note.folderId);
+    } catch (error) {
+      console.error("openToday request failed:", error);
+      setError("Could not open today’s note. Check your connection and try again.");
+    } finally {
+      createInFlightRef.current = false;
+    }
+  }, [handleSelectFolder, pageCache, setError]);
+
   const handleCreateNote = useCallback(() => {
     if (createInFlightRef.current) return;
     createInFlightRef.current = true;
@@ -783,7 +810,7 @@ export function NotesApp({
           return;
         }
         if (version === settingsSaveVersionRef.current) {
-          setSettings((current) => ({ ...current, ...result.data, ...patch }));
+          setSettings((current) => ({ ...current, ...result.data, dailyNoteTemplate: current.dailyNoteTemplate, ...patch }));
           setSaveState("saved");
           setMessage(null);
         }
@@ -838,6 +865,7 @@ export function NotesApp({
             onSelect={handleSelectNote}
             onPreviousPage={showPreviousPage}
             onNextPage={showNextPage}
+            onOpenToday={() => void handleOpenToday()}
             onCreate={handleCreateNote}
             onCreateFolder={handleCreateFolder}
             onRenameFolder={handleRenameFolder}
@@ -950,6 +978,10 @@ export function NotesApp({
               }}
               onPreviousPage={showPreviousPage}
               onNextPage={showNextPage}
+              onOpenToday={() => {
+                requestClose();
+                void handleOpenToday();
+              }}
               onCreate={() => {
                 handleCreateNote();
                 requestClose();
@@ -984,6 +1016,8 @@ export function NotesApp({
           accountUrl={accountUrl}
           folders={folders}
           selectedFolderId={selectedFolderId ?? null}
+          dailyNoteTemplate={settings.dailyNoteTemplate}
+          onTemplateSaved={(dailyNoteTemplate) => setSettings((current) => ({ ...current, dailyNoteTemplate }))}
           onRestore={() => { pageCache.invalidate(); void fetchNotesPage(pageCursors[pageIndex], pageIndex, query, selectedFolderId); }}
           onClose={() => { setSettingsOpen(false); restoreOverlayTrigger(); }}
         />

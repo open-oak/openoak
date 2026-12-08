@@ -111,3 +111,16 @@ it starts the document. Otherwise the file name supplies the title. Import
 converts content to the editor's supported Markdown. Note colors and folder
 information are outside the file format. Repeat imports are marked as
 duplicates. Choose **Import as copy** to keep an independent copy.
+
+## Daily notes
+
+Select **Today** in the sidebar to open the note for your current calendar
+date. On mobile, open navigation to find Today. The web app passes your
+browser's IANA time zone to the server. The first click creates the note in
+**Daily notes**. You can rename or move the note and Today still finds it.
+
+Use **Settings** to save an optional **Daily note template** of up to 10,000
+characters of Markdown. It applies to future daily notes.
+
+A daily note in **Deleted notes** holds its date. Restore it to open it again.
+Permanent deletion frees the date so Today can create a new note.

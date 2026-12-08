@@ -43,6 +43,7 @@ export interface NotesSettings {
   wallpaperBlur: boolean;
   glassEnabled: boolean;
   sidebarTransparent: boolean;
+  dailyNoteTemplate: string;
 }
 
 export interface NotesAppData {

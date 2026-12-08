@@ -71,6 +71,7 @@ model NotesProfile {
   wallpaperBlur      Boolean  @default(false)
   glassEnabled       Boolean  @default(false)
   sidebarTransparent Boolean  @default(true)
+  dailyNoteTemplate  String   @default("")
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
   notes              Note[]
@@ -100,6 +101,7 @@ model Note {
   color     String       @default("default")
   sortOrder Int          @default(0)
   revision  Int          @default(0)
+  dailyDate DateTime?    @db.Date
   ownerId   String
   folderId  String?
   createdAt DateTime     @default(now())
@@ -107,6 +109,7 @@ model Note {
   owner     NotesProfile @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   folder    Folder?      @relation(fields: [folderId], references: [id], onDelete: SetNull)
 
+  @@unique([ownerId, dailyDate])
   @@index([ownerId, sortOrder, createdAt])
   @@index([ownerId, folderId, sortOrder, createdAt])
   @@index([ownerId, updatedAt])
@@ -120,6 +123,7 @@ model NoteTrash {
   color     String
   sortOrder Int
   revision  Int          @default(0)
+  dailyDate DateTime?    @db.Date
   ownerId   String
   folderId  String?
   createdAt DateTime
@@ -128,5 +132,6 @@ model NoteTrash {
   owner     NotesProfile @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   folder    Folder?      @relation(fields: [folderId], references: [id], onDelete: SetNull)
 
+  @@unique([ownerId, dailyDate])
   @@index([ownerId, deletedAt, id])
 }

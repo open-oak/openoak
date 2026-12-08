@@ -25,6 +25,7 @@ import {
   outlineGetNote,
   outlineListFolders,
   outlineListNotes,
+  outlineOpenDailyNote,
   outlineUpdateFolder,
   outlineUpdateNote,
 } from "@openoak/outline/mcp";
@@ -89,6 +90,8 @@ const noteSummary = z.object({
   url,
 }).strict();
 const noteDetail = noteSummary.omit({ excerpt: true }).extend({ body: z.string() }).strict();
+const dailyDate = z.iso.date().refine((date) => !date.startsWith("0000"));
+const dailyNoteInput = z.object({ date: dailyDate, create: z.boolean().optional() }).strict();
 const compactEntityWrite = z.object({ id, updatedAt: isoTimestamp, url }).strict();
 const compactFolderWrite = z.object({ id, updatedAt: isoTimestamp }).strict();
 const deletion = z.object({ id, deleted: z.boolean(), alreadyAbsent: z.boolean() }).strict();
@@ -223,6 +226,11 @@ export const OPENOAK_OUTPUT_SCHEMAS = {
   outline_delete_folder: deletion.extend({ movedNoteCount: z.number().int().nonnegative() }).strict(),
   outline_list_notes: z.object({ items: z.array(noteSummary), ...nextPage }).strict(),
   outline_get_note: noteDetail,
+  outline_open_daily_note: z.object({
+    status: z.enum(["found", "not_found", "trashed"]),
+    date: dailyDate,
+    note: noteDetail.optional(),
+  }).strict(),
   outline_create_note: compactEntityWrite.extend({ revision: noteRevision }).strict(),
   outline_update_note: compactEntityWrite.extend({ revision: noteRevision }).strict(),
   outline_delete_note: deletion.extend({ revision: noteRevision.optional() }).strict(),
@@ -270,7 +278,7 @@ function summaryCount(result: Record<string, unknown>, singular: string, plural 
   return `${count} ${count === 1 ? singular : plural}.`;
 }
 
-type ToolKind = "read" | "create" | "update" | "destructive";
+type ToolKind = "read" | "create" | "update" | "destructive" | "read-or-create";
 
 function defineTool<T extends z.ZodRawShape>(
   name: OpenOakToolName,
@@ -299,7 +307,7 @@ function defineTool<T extends z.ZodRawShape>(
         { title, description, inputSchema, outputSchema: OPENOAK_OUTPUT_SCHEMAS[name], annotations },
         async (input, context: ServerContext) => runTool(
           name,
-          requiredScope,
+          kind === "read-or-create" ? getOpenOakToolScope(name, input)! : requiredScope,
           context,
           (userId) => operation(userId, input, context),
           summarize,
@@ -488,6 +496,17 @@ const tools = [
     "read",
     (userId, input) => outlineGetNote(userId, input.id as string),
     (result) => `Read note ${String(result.id)}.`,
+  ),
+  defineTool(
+    "outline_open_daily_note",
+    "Open Outline daily note",
+    "Find your daily note for a local calendar date (YYYY-MM-DD), including its Markdown body and revision. Set create to true to create it with your template if absent. Reads require openoak:read and create requests require openoak:write. A note in Trash holds its date until permanent deletion.",
+    dailyNoteInput,
+    "read-or-create",
+    outlineOpenDailyNote,
+    (result) => result.status === "found" ? `Opened daily note for ${result.date}.`
+      : result.status === "trashed" ? `Daily note for ${result.date} is in Trash.`
+      : `No daily note found for ${result.date}.`,
   ),
   defineTool(
     "outline_create_note",
@@ -938,7 +957,11 @@ const tools = [
 
 const toolScopes = new Map<string, OpenOakScope>(tools.map(({ name, requiredScope }) => [name, requiredScope]));
 
-export function getOpenOakToolScope(name: string) {
+export function getOpenOakToolScope(name: string, args?: unknown): OpenOakScope | undefined {
+  if (name === "outline_open_daily_note") {
+    const input = dailyNoteInput.safeParse(args);
+    return input.success && input.data.create === true ? "openoak:write" : "openoak:read";
+  }
   return toolScopes.get(name);
 }
 

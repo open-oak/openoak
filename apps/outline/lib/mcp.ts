@@ -1,3 +1,5 @@
+import { parseDailyDate } from "./daily-date";
+import { openDailyNote } from "./daily-notes";
 import { prepareNoteBody, writeNote, type NoteChanges, type NoteVersion } from "./note-write";
 import type { NoteConflict } from "./types";
 import { prisma } from "./prisma";
@@ -200,6 +202,15 @@ export async function outlineListNotes(userId: string, input: { query?: string; 
   });
   const page = notes.slice(0, limit);
   return { items: await Promise.all(page.map(serializeNote)), nextCursor: nextCursor(offset, notes.length > limit, limit) };
+}
+
+export async function outlineOpenDailyNote(userId: string, input: { date: string; create?: boolean }) {
+  const date = parseDailyDate(input.date);
+  if (!date) throw new OutlineMcpError("invalid", "Provide a valid date in YYYY-MM-DD format.");
+  const result = await openDailyNote(userId, date, input.create === true);
+  return result.status === "found"
+    ? { status: result.status, date: input.date, note: await serializeNote(result.note) }
+    : { status: result.status, date: input.date };
 }
 
 export async function outlineGetNote(userId: string, id: string) {
