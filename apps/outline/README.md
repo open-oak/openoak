@@ -68,6 +68,21 @@ The save-safety integration test uses a disposable PostgreSQL schema, a
 production build, and Playwright Chromium. Set `OUTLINE_TEST_DATABASE_URL`,
 then run `npm run test:save-safety --workspace=@openoak/outline`.
 
+## AI connection edits
+
+MCP clients can append Markdown, add Markdown at the end of a heading
+section, and change one checklist item. These edits use the same revision
+check as editor saves. See [Outline note writes](../mcp/README.md#outline-note-writes)
+for the tool contract.
+
+OpenOutline saves a receipt for each completed operation. The receipt records
+the OAuth client, time, operation and revisions. It keeps the previous
+stored body for the latest 10 body-changing MCP edits per note. The body
+snapshot is cleared from older receipts as new edits commit. Receipt
+metadata remains available for retries until the note or account is
+permanently deleted. Moving a note to Trash preserves receipts and
+snapshots. Code rollback can leave the additive receipt table in place.
+
 ## Large collections
 
 The initial request returns one 40-note metadata page and only the selected

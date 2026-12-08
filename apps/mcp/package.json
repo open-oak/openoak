@@ -12,6 +12,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "node --import ./tests/setup-env.mjs --import tsx --test tests/*.test.mjs tests/*.test.ts",
+    "test:outline": "node --import tsx --test tests/integration/outline-agent-edits.test.mjs",
     "test:kanban": "node --import tsx tests/integration/kanban-v2.test.mjs",
     "test:conformance": "tsx scripts/run-conformance.ts stable",
     "test:conformance:next": "tsx scripts/run-conformance.ts next",

@@ -6,6 +6,16 @@ import Underline from "@tiptap/extension-underline";
 import { Markdown, MarkdownManager } from "@tiptap/markdown";
 
 export const RICH_TEXT_PREFIX = "<!--open-outline-rich-text-->";
+const MARKED_OPTIONS = { gfm: true, breaks: false };
+
+let manager: MarkdownManager | undefined;
+
+export function noteMarkdownManager() {
+  return manager ??= new MarkdownManager({
+    extensions: createNoteContentExtensions(),
+    markedOptions: MARKED_OPTIONS,
+  });
+}
 
 const MarkdownUnderline = Underline.extend({
   renderMarkdown(node, helpers) {
@@ -51,7 +61,7 @@ export function createNoteEditorExtensions() {
     ...createNoteContentExtensions(),
     Markdown.configure({
       indentation: { style: "space", size: 2 },
-      markedOptions: { gfm: true, breaks: false },
+      markedOptions: MARKED_OPTIONS,
     }),
   ];
 }
@@ -108,11 +118,7 @@ function renderPlainText(node: JSONContent): string {
 
 export function plainTextFromMarkdown(markdown: string) {
   if (!markdown) return "";
-  const manager = new MarkdownManager({
-    extensions: createNoteContentExtensions(),
-    markedOptions: { gfm: true, breaks: false },
-  });
-  return renderPlainText(manager.parse(markdown))
+  return renderPlainText(noteMarkdownManager().parse(markdown))
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trimEnd();
