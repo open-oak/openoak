@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { MAX_MARKDOWN_FILE_BYTES, MAX_MARKDOWN_FILES } from "@/lib/markdown-import-limits";
+import { MAX_MARKDOWN_FILES, MAX_MARKDOWN_REQUEST_BYTES } from "@/lib/markdown-import-limits";
+import { MAX_NOTE_BODY_LENGTH } from "@/lib/note-validation";
 import type { FolderItem } from "@/lib/types";
 
-type Preview = { title: string; bytes: number; checklistItems: number; duplicate: boolean };
+type Preview = { title: string; bytes: number; checklistItems: number; duplicate: boolean; warnings: string[] };
 type Upload = { name: string; content: string };
 
 export function MarkdownImportPanel({ folders, selectedFolderId, onImport }: {
@@ -29,8 +30,12 @@ export function MarkdownImportPanel({ folders, selectedFolderId, onImport }: {
   async function submit(mode: "preview" | "import" | "copy") {
     setError("");
     setMessage("");
-    if (files.length > MAX_MARKDOWN_FILES || files.some((file) => !/\.md$/i.test(file.name) || file.size > MAX_MARKDOWN_FILE_BYTES)) {
-      setError("Select up to 20 Markdown (.md) files of 80 KB or less each.");
+    if (files.length > MAX_MARKDOWN_FILES || files.some((file) => !/\.md$/i.test(file.name))) {
+      setError("Select up to 20 Markdown (.md) files.");
+      return;
+    }
+    if (files.reduce((bytes, file) => bytes + file.size, 0) > MAX_MARKDOWN_REQUEST_BYTES) {
+      setError("The import request is too large. Select fewer or smaller files.");
       return;
     }
     setBusy(true);
@@ -83,13 +88,18 @@ export function MarkdownImportPanel({ folders, selectedFolderId, onImport }: {
           reset();
         }} />
       </label>
-      <p className="text-muted-foreground">Up to 20 files, 80 KB per file.</p>
+      <p className="text-muted-foreground">Up to {MAX_MARKDOWN_FILES} files. Each converted note body can contain up to {MAX_NOTE_BODY_LENGTH.toLocaleString("en-US")} characters.</p>
       {preview && (
         <ul aria-label="Import preview" className="divide-y rounded-md border">
           {preview.rows.map((row, index) => (
             <li key={index} className="break-words p-3">
               <p className="font-medium">{row.title}</p>
               <p className="text-muted-foreground">{row.checklistItems} checklist items · {row.bytes.toLocaleString()} bytes{row.duplicate && " · Duplicate"}</p>
+              {row.warnings.length > 0 && (
+                <ul className="mt-2 list-disc space-y-1 pl-5">
+                  {row.warnings.map((warning) => <li key={warning}>{warning}</li>)}
+                </ul>
+              )}
             </li>
           ))}
         </ul>

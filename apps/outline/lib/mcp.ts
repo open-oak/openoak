@@ -11,6 +11,7 @@ import { findNoteBacklinks } from "./note-links";
 import { prepareNoteBody, writeNote, type NoteChanges, type NoteVersion } from "./note-write";
 import type { NoteConflict } from "./types";
 import { prisma } from "./prisma";
+import { noteSearchFilter } from "./note-search";
 import { storedNoteBodyToMarkdown } from "./note-markdown-server";
 import { cleanNoteTitle, isNoteRevision, MAX_NOTE_BODY_LENGTH, NoteBodyLimitError } from "./note-validation";
 import { cleanFolderName, folderNameKey } from "./folder-validation";
@@ -183,7 +184,7 @@ export async function outlineListNotes(userId: string, input: { query?: string; 
     where: {
       ownerId: userId,
       ...(input.folderId === undefined ? {} : { folderId: input.folderId }),
-      ...(query ? { OR: [{ title: { contains: query, mode: "insensitive" } }, { body: { contains: query, mode: "insensitive" } }] } : {}),
+      ...(query ? noteSearchFilter(query) : {}),
     },
     orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
     skip: offset,

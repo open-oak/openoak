@@ -1,4 +1,5 @@
 import type { JSONContent, MarkdownParseHelpers, MarkdownToken } from "@tiptap/core";
+import CodeBlock from "@tiptap/extension-code-block";
 import StarterKit from "@tiptap/starter-kit";
 import TaskItem from "@tiptap/extension-task-item";
 import TaskList from "@tiptap/extension-task-list";
@@ -44,12 +45,32 @@ const MarkdownUnderline = Underline.extend({
   },
 });
 
+const MarkdownCodeBlock = CodeBlock.extend({
+  renderMarkdown(node, helpers) {
+    const content = helpers.renderChildren(node.content ?? []);
+    const language = node.attrs?.language ?? "";
+    let backticks = 3;
+    let tildes = 3;
+    for (const [run] of content.matchAll(/`+|~+/g)) {
+      if (run.startsWith("`")) backticks = Math.max(backticks, run.length + 1);
+      else tildes = Math.max(tildes, run.length + 1);
+    }
+    const fence = language.includes("`") || tildes < backticks
+      ? "~".repeat(tildes)
+      : "`".repeat(backticks);
+    const info = language.startsWith(fence[0]) ? " " + language : language;
+    return [fence + info, content, fence].join("\n");
+  },
+});
+
 export function createNoteContentExtensions() {
   return [
     StarterKit.configure({
       link: { openOnClick: false },
       underline: false,
+      codeBlock: false,
     }),
+    MarkdownCodeBlock,
     MarkdownUnderline,
     TaskList,
     TaskItem.configure({ nested: true }),

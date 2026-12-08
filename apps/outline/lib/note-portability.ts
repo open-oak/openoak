@@ -1,8 +1,8 @@
-import type { JSONContent } from "@tiptap/core";
+import type { Extensions, JSONContent } from "@tiptap/core";
 import { MarkdownManager } from "@tiptap/markdown";
 import { createNoteContentExtensions } from "./note-markdown.ts";
 
-export function createNoteMarkdownManager(extensions = createNoteContentExtensions()) {
+export function createNoteMarkdownManager(extensions: Extensions = createNoteContentExtensions()) {
   return new MarkdownManager({
     extensions,
     indentation: { style: "space", size: 2 },
