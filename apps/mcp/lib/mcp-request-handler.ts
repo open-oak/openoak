@@ -32,25 +32,26 @@ const transport = createMcpHandler(registerOpenOakTools, {
 
 const resourceMetadataUrl = `${mcpAuthConfig.resource}/.well-known/oauth-protected-resource`;
 
-async function requestedToolName(request: Request) {
+async function requestedTool(request: Request) {
   if (request.method !== "POST" || !(request.headers.get("content-type") || "").includes("application/json")) return null;
   try {
-    const body = await request.clone().json() as { method?: unknown; params?: { name?: unknown } };
+    const body = await request.clone().json() as { method?: unknown; params?: { name?: unknown; arguments?: unknown } };
     const bodyMethod = typeof body.method === "string" ? body.method : null;
     const bodyName = typeof body.params?.name === "string" ? body.params.name : null;
     const headerMethod = request.headers.get("mcp-method");
     const headerName = request.headers.get("mcp-name");
     if (headerMethod && headerMethod !== bodyMethod) return null;
     if (headerName && headerName !== bodyName) return null;
-    return bodyMethod === "tools/call" ? bodyName : null;
+    return bodyMethod === "tools/call" && bodyName ? { name: bodyName, args: body.params?.arguments } : null;
   } catch {
     return null;
   }
 }
 
 async function scopeAwareTransport(request: Request) {
-  const toolName = await requestedToolName(request);
-  const toolScope = toolName ? getOpenOakToolScope(toolName) : undefined;
+  const tool = await requestedTool(request);
+  const toolName = tool?.name;
+  const toolScope = tool && getOpenOakToolScope(tool.name, tool.args);
   if (toolScope === "openoak:write" && !request.auth?.scopes.includes(toolScope)) {
     return bearerAuthChallengeResponse(
       new OAuthError(OAuthErrorCode.InsufficientScope, `This tool requires ${toolScope}.`),

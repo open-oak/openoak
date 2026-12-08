@@ -3,7 +3,9 @@
 import { buildVersion } from "../../../../shared/build-version";
 
 import { LogOut } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
+import { Textarea } from "@/components/ui/textarea";
+import { MAX_DAILY_NOTE_TEMPLATE_LENGTH } from "@/lib/daily-date";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { authClient } from "@/lib/auth-client";
@@ -11,9 +13,9 @@ import type { FolderItem } from "@/lib/types";
 import { MarkdownImportPanel } from "./markdown-import-panel";
 import { LICENSES } from "./constants";
 import { RecoveryPanel } from "../../../../shared/recovery-panel";
-import { loadDeletedNotes, restoreDeletedNote, purgeDeletedNote } from "@/app/actions";
+import { loadDeletedNotes, restoreDeletedNote, purgeDeletedNote, updateSettings } from "@/app/actions";
 
-export function SettingsMenu({ name, email, accountUrl, folders, selectedFolderId, onClose, onRestore }: {
+export function SettingsMenu({ name, email, accountUrl, folders, selectedFolderId, onClose, onRestore, dailyNoteTemplate, onTemplateSaved }: {
   name: string | null;
   email: string | null;
   accountUrl: string;
@@ -21,8 +23,27 @@ export function SettingsMenu({ name, email, accountUrl, folders, selectedFolderI
   selectedFolderId: string | null;
   onClose: () => void;
   onRestore: () => void;
+  dailyNoteTemplate: string;
+  onTemplateSaved: (template: string) => void;
 }) {
   const [view, setView] = useState<"main" | "licenses" | "trash" | "import">("main");
+  const templateId = useId();
+  const [template, setTemplate] = useState(dailyNoteTemplate);
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const [templateError, setTemplateError] = useState("");
+  async function saveTemplate() {
+    setSavingTemplate(true);
+    setTemplateError("");
+    try {
+      const result = await updateSettings({ dailyNoteTemplate: template });
+      if (result.ok) onTemplateSaved(result.data.dailyNoteTemplate);
+      else setTemplateError(result.error);
+    } catch {
+      setTemplateError("Could not save the daily note template. Try again.");
+    } finally {
+      setSavingTemplate(false);
+    }
+  }
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
   async function exportNotes() {
@@ -74,6 +95,21 @@ export function SettingsMenu({ name, email, accountUrl, folders, selectedFolderI
           <div className="min-h-0 flex-1 overflow-y-auto p-5"><RecoveryPanel load={loadDeletedNotes} restore={restoreDeletedNote} purge={purgeDeletedNote} onRestore={onRestore} /></div>
         ) : (
           <div className="min-h-0 flex-1 overflow-y-auto p-5">
+            <SettingsSection title="Daily notes">
+              <form className="space-y-2 px-4 py-3" onSubmit={(event) => {
+                event.preventDefault();
+                void saveTemplate();
+              }}>
+                <label htmlFor={templateId} className="text-sm font-medium">Daily note template</label>
+                <Textarea id={templateId} rows={4} value={template} maxLength={MAX_DAILY_NOTE_TEMPLATE_LENGTH}
+                  onChange={(event) => setTemplate(event.target.value)} aria-describedby={`${templateId}-hint`} />
+                <p id={`${templateId}-hint`} className="text-xs text-muted-foreground">Markdown for new daily notes.</p>
+                {templateError && <p role="alert" className="text-sm text-destructive">{templateError}</p>}
+                <Button type="submit" size="sm" disabled={savingTemplate || template === dailyNoteTemplate}>
+                  {savingTemplate ? "Saving…" : "Save template"}
+                </Button>
+              </form>
+            </SettingsSection>
             <SettingsSection title="Data"><NavRow label="Import Markdown" description="Create notes from Markdown files" onClick={() => setView("import")} /><button type="button" disabled={exporting} className="min-h-12 w-full px-4 py-3 text-left text-sm hover:bg-accent/40 disabled:opacity-50" onClick={() => void exportNotes()}>{exporting ? "Exporting…" : "Export notes as JSON"}</button>{exportError && <p role="alert" className="px-4 py-3 text-sm text-destructive">{exportError}</p>}<NavRow label="Deleted notes" description="Restore deleted notes" onClick={() => setView("trash")} /></SettingsSection>
             <SettingsSection title="Account" icon={<LogOut className="size-4" aria-hidden="true" />}>
               <div className="px-4 py-3"><p className="truncate text-sm font-medium">{name || "Account"}</p>{email && <p className="truncate text-xs text-muted-foreground">{email}</p>}</div>
