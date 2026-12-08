@@ -78,6 +78,7 @@ model NotesProfile {
   folders            Folder[]
   trash              NoteTrash[]
   editReceipts       NoteEditReceipt[]
+  backupRestores     BackupRestore[]
 }
 
 model Folder {
@@ -178,4 +179,13 @@ model NoteEditReceipt {
 
   @@unique([ownerId, clientId, operationId])
   @@index([ownerId, noteId, revision])
+}
+
+model BackupRestore {
+  ownerId      String
+  operationId  String
+  summary      Json
+  owner        NotesProfile @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@id([ownerId, operationId])
 }

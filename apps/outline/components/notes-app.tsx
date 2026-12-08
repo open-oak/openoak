@@ -1254,6 +1254,12 @@ export function NotesApp({
             setBacklinksRefresh((current) => current + 1);
             void fetchNotesPage(pageCursors[pageIndex], pageIndex, query, selectedFolderId);
           }}
+          onBackupRestore={(restoredSettings) => {
+            setSettings(restoredSettings);
+            pageCache.invalidate();
+            setBacklinksRefresh((current) => current + 1);
+            void fetchNotesPage(undefined, 0, query, selectedFolderId, true);
+          }}
           onClose={() => { setSettingsOpen(false); restoreOverlayTrigger(); }}
         />
       )}
