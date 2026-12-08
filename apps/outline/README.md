@@ -88,3 +88,17 @@ AGPL-3.0-or-later.
 
 See [Contributing](../../CONTRIBUTING.md) and
 [Database architecture](../../docs/DATABASE.md).
+
+## Markdown and OPML
+
+Open **Note options** to download the current note as Markdown or OPML.
+Markdown includes the note title as a level-one heading. OPML keeps list
+nesting and uses `_complete` for checklist state.
+
+In **Settings**, choose **Import Markdown**. Select a folder and up to 20
+UTF-8 `.md` files, each up to 80 KB. Preview the title, checklist count, and
+size before confirming. The first level-one heading supplies the title when
+it starts the document. Otherwise the file name supplies the title. Import
+converts content to the editor's supported Markdown. Note colors and folder
+information are outside the file format. Repeat imports are marked as
+duplicates. Choose **Import as copy** to keep an independent copy.

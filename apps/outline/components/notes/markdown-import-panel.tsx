@@ -1,0 +1,117 @@
+"use client";
+
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { MAX_MARKDOWN_FILE_BYTES, MAX_MARKDOWN_FILES } from "@/lib/markdown-import-limits";
+import type { FolderItem } from "@/lib/types";
+
+type Preview = { title: string; bytes: number; checklistItems: number; duplicate: boolean };
+type Upload = { name: string; content: string };
+
+export function MarkdownImportPanel({ folders, selectedFolderId, onImport }: {
+  folders: FolderItem[];
+  selectedFolderId: string | null;
+  onImport: () => void;
+}) {
+  const [folderId, setFolderId] = useState(selectedFolderId ?? "");
+  const [files, setFiles] = useState<File[]>([]);
+  const [preview, setPreview] = useState<{ files: Upload[]; rows: Preview[]; operationId: string }>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  function reset() {
+    setPreview(undefined);
+    setError("");
+    setMessage("");
+  }
+
+  async function submit(mode: "preview" | "import" | "copy") {
+    setError("");
+    setMessage("");
+    if (files.length > MAX_MARKDOWN_FILES || files.some((file) => !/\.md$/i.test(file.name) || file.size > MAX_MARKDOWN_FILE_BYTES)) {
+      setError("Select up to 20 Markdown (.md) files of 80 KB or less each.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const uploads = preview?.files ?? await Promise.all(files.map(async (file) => ({
+        name: file.name,
+        content: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer()),
+      })));
+      const response = await fetch("/api/import/markdown", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode, folderId: folderId || null, files: uploads, operationId: preview?.operationId }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setError(result.error || "Could not import notes. Try again.");
+      } else if (mode === "preview") {
+        setPreview({ files: uploads, rows: result.files, operationId: result.operationId });
+      } else {
+        setPreview(undefined);
+        setMessage(`Imported: ${result.imported}. Skipped duplicates: ${result.skipped}.`);
+        onImport();
+      }
+    } catch (error) {
+      setError(error instanceof TypeError && mode === "preview"
+        ? "Could not read the files or connect. Use UTF-8 Markdown files and try again."
+        : "Could not import notes. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const duplicates = preview?.rows.some((row) => row.duplicate);
+  return (
+    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5 text-sm">
+      <label className="block space-y-1">
+        <span className="block font-medium">Destination folder</span>
+        <select className="w-full rounded-md border bg-background p-2" value={folderId} disabled={busy} onChange={(event) => {
+          setFolderId(event.target.value);
+          reset();
+        }}>
+          <option value="">Unsorted Notes</option>
+          {folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+        </select>
+      </label>
+      <label className="block space-y-1">
+        <span className="block font-medium">Markdown files</span>
+        <input className="w-full rounded-md border bg-background p-2" type="file" accept=".md" multiple disabled={busy} onChange={(event) => {
+          setFiles(Array.from(event.target.files ?? []));
+          reset();
+        }} />
+      </label>
+      <p className="text-muted-foreground">Up to 20 files, 80 KB per file.</p>
+      {preview && (
+        <ul aria-label="Import preview" className="divide-y rounded-md border">
+          {preview.rows.map((row, index) => (
+            <li key={index} className="break-words p-3">
+              <p className="font-medium">{row.title}</p>
+              <p className="text-muted-foreground">{row.checklistItems} checklist items · {row.bytes.toLocaleString()} bytes{row.duplicate && " · Duplicate"}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && <p role="alert" className="text-destructive">{error}</p>}
+      {message && <p role="status">{message}</p>}
+      <div className="flex flex-wrap gap-2">
+        {!preview ? (
+          <Button type="button" disabled={busy || files.length === 0} onClick={() => void submit("preview")}>Preview files</Button>
+        ) : (
+          <>
+            {preview.rows.some((row) => !row.duplicate) && (
+              <Button type="button" disabled={busy} onClick={() => void submit("import")}>{duplicates ? "Import new notes" : "Import notes"}</Button>
+            )}
+            {duplicates && (
+              <Button type="button" variant="outline" disabled={busy} onClick={() => void submit("copy")}>
+                {preview.rows.length === 1 ? "Import as copy" : "Import all as copies"}
+              </Button>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

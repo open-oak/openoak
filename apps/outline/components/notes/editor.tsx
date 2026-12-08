@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { Editor as TiptapEditor } from "@tiptap/core";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import Placeholder from "@tiptap/extension-placeholder";
@@ -35,10 +35,14 @@ import {
   createNoteEditorExtensions,
   noteBodyToEditorContent,
 } from "@/lib/note-markdown";
+import { formatNoteMarkdown, noteDownloadFilename, noteToOpml } from "@/lib/note-portability";
 import type { FolderItem, NoteItem } from "@/lib/types";
 import { DesktopNoteActions } from "./desktop-note-actions";
 
+export type NoteDownload = (format: "md" | "opml") => void;
+
 export function Editor({
+  downloadRef,
   note,
   loading,
   saveState,
@@ -56,6 +60,7 @@ export function Editor({
   onMoveToFolder,
   desktopActionsInside,
 }: {
+  downloadRef: Ref<NoteDownload>;
   note: NoteItem | null;
   loading: boolean;
   saveState: SaveState;
@@ -182,6 +187,24 @@ export function Editor({
     };
   }, [richEditor]);
 
+  const downloadNote = useCallback<NoteDownload>((format) => {
+    if (loading || !note || !richEditor || richEditor.isDestroyed) return;
+    const title = displayTitle(note);
+    const content = format === "md"
+      ? formatNoteMarkdown(title, richEditor.getMarkdown(), true)
+      : noteToOpml(title, richEditor.getJSON());
+    const type = format === "md" ? "text/markdown" : "text/xml";
+    const url = URL.createObjectURL(new Blob([content], { type: `${type};charset=utf-8` }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = noteDownloadFilename(title, format);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }, [loading, note, richEditor]);
+  useImperativeHandle(downloadRef, () => downloadNote, [downloadNote]);
+
   if (!note && loading) {
     return <div className="flex flex-1" aria-busy="true" />;
   }
@@ -211,8 +234,7 @@ export function Editor({
 
   async function copyNote() {
     if (!note || !richEditor || richEditor.isDestroyed) return;
-    const markdown = richEditor.getMarkdown().trimEnd();
-    const text = [displayTitle(note), markdown].filter(Boolean).join("\n\n");
+    const text = formatNoteMarkdown(displayTitle(note), richEditor.getMarkdown());
     setCopyMessage("");
     try {
       await navigator.clipboard.writeText(text);
@@ -245,7 +267,7 @@ export function Editor({
           </div>
           {copyButton}
           {desktopActionsInside && (
-            <DesktopNoteActions saveState={saveState} note={note} folders={folders} onOpenAppearance={onOpenAppearance} onMoveToFolder={onMoveToFolder} />
+            <DesktopNoteActions saveState={saveState} note={note} folders={folders} onOpenAppearance={onOpenAppearance} onMoveToFolder={onMoveToFolder} onDownload={downloadNote} />
           )}
         </div>
         <FormattingToolbar className="mt-3" editor={richEditor} />

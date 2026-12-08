@@ -35,7 +35,7 @@ import { ConfirmDeleteFolderDialog } from "./notes/confirm-delete-folder-dialog"
 import { COLOR_MODE_STORAGE_KEY, SIDEBAR_STORAGE_KEY, getWallpaperImage } from "./notes/constants";
 import { AppearancePicker } from "./notes/appearance-picker";
 import { DesktopNoteActions } from "./notes/desktop-note-actions";
-import { Editor } from "./notes/editor";
+import { Editor, type NoteDownload } from "./notes/editor";
 import { MobileOverlay } from "./notes/mobile-overlay";
 import { MobileTopBar } from "./notes/mobile-top-bar";
 import { NotesSidebar } from "./notes/notes-sidebar";
@@ -70,6 +70,8 @@ export function NotesApp({
   initialSelectedId?: string;
 }) {
   useVisualViewport();
+  const downloadRef = useRef<NoteDownload>(null);
+  const downloadNote: NoteDownload = (format) => downloadRef.current?.(format);
   const [, startTransition] = useTransition();
   const [notes, setNotes] = useState(() => sortNotes(initialNotes));
   const [folders, setFolders] = useState(initialFolders);
@@ -850,6 +852,7 @@ export function NotesApp({
         >
           <MobileTopBar
             selectedNote={selectedNote}
+            onDownload={noteLoading ? undefined : downloadNote}
             folders={folders}
             saveState={saveState}
             onOpenSidebar={() => { rememberOverlayTrigger(); setMobileSidebarOpen(true); }}
@@ -857,6 +860,7 @@ export function NotesApp({
             onMoveToFolder={handleMoveNoteToFolder}
           />
           <Editor
+            downloadRef={downloadRef}
             key={selectedNote?.id ?? "empty"}
             note={selectedNote}
             loading={noteLoading}
@@ -886,6 +890,7 @@ export function NotesApp({
             saveState={saveState}
             showSaveStatus={Boolean(selectedNote)}
             note={selectedNote}
+            onDownload={noteLoading ? undefined : downloadNote}
             folders={folders}
             onOpenAppearance={handleOpenAppearance}
             onMoveToFolder={handleMoveNoteToFolder}
@@ -952,6 +957,8 @@ export function NotesApp({
           name={name}
           email={email}
           accountUrl={accountUrl}
+          folders={folders}
+          selectedFolderId={selectedFolderId ?? null}
           onRestore={() => { pageCache.invalidate(); void fetchNotesPage(pageCursors[pageIndex], pageIndex, query, selectedFolderId); }}
           onClose={() => { setSettingsOpen(false); restoreOverlayTrigger(); }}
         />
