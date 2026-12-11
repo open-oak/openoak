@@ -470,7 +470,7 @@ export function NotesSidebar({
                           <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{displayTitle(note)}</span><span className={cn("mt-1 block text-xs leading-5", filtering ? "line-clamp-2 break-words" : "truncate", active ? "text-current/76" : "text-muted-foreground")}>{filtering && note.folderName ? `${note.folderName} · ` : null}{excerpt}</span></span>
                         </Button>
                         {reorderEnabled && !isTempNote(note.id) && (
-                          <div className="pointer-events-none flex shrink-0 flex-col justify-center pr-1 opacity-0 group-hover/note:pointer-events-auto group-hover/note:opacity-100 group-focus-within/note:pointer-events-auto group-focus-within/note:opacity-100">
+                          <div className="pointer-events-none absolute right-0 flex shrink-0 flex-col justify-center pr-1 opacity-0 group-hover/note:pointer-events-auto group-hover/note:static group-hover/note:opacity-100 group-focus-within/note:pointer-events-auto group-focus-within/note:static group-focus-within/note:opacity-100">
                             <Button type="button" size="sm" variant="ghost" className="aria-disabled:opacity-50 max-md:h-11 hover:text-current" aria-label={`Move up: ${displayTitle(note)}`} aria-disabled={reordering || !canMoveUp} onClick={() => canMoveUp && moveByStep(note.id, -1)}>Move up</Button>
                             <Button type="button" size="sm" variant="ghost" className="aria-disabled:opacity-50 max-md:h-11 hover:text-current" aria-label={`Move down: ${displayTitle(note)}`} aria-disabled={reordering || !canMoveDown} onClick={() => canMoveDown && moveByStep(note.id, 1)}>Move down</Button>
                           </div>
