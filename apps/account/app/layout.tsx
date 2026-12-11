@@ -1,4 +1,9 @@
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
+import { AccountColorMode } from "@/components/account-color-mode";
+import { ACCOUNT_MODE_KEY } from "@/lib/color-mode";
+import { ColorModeScript } from "../../../shared/theme/color-mode-script";
+import { ThemeColorSync } from "../../../shared/theme/theme-color-sync";
 import { pwaMetadata, pwaThemeColor } from "../../../shared/pwa/metadata";
 import { PwaControls } from "../../../shared/pwa/pwa-controls";
 import "../../../shared/pwa/pwa.css";
@@ -21,11 +26,19 @@ export const viewport: Viewport = {
   themeColor: pwaThemeColor,
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <html lang="en">
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const nonce = (await headers()).get("x-nonce") || undefined;
 
-      <body>{children}<PwaControls app="account" /></body>
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <ColorModeScript storageKey={ACCOUNT_MODE_KEY} nonce={nonce} />
+      </head>
+      <body>
+        <ThemeColorSync />
+        <AccountColorMode>{children}</AccountColorMode>
+        <PwaControls app="account" />
+      </body>
     </html>
   );
 }
