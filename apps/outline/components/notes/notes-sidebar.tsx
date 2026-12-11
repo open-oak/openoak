@@ -52,7 +52,6 @@ export function NotesSidebar({
   reordering,
   glass,
   collapsed,
-  draggingId,
   onQueryChange,
   onOpenNote,
   onSelect,
@@ -64,7 +63,6 @@ export function NotesSidebar({
   onRenameFolder,
   onDeleteFolderRequest,
   onMove,
-  onDragStart,
   onDropOnNote,
   onDropOnFolder,
   onOpenSettings,
@@ -89,7 +87,6 @@ export function NotesSidebar({
   reordering: boolean;
   glass: boolean;
   collapsed: boolean;
-  draggingId: string | null;
   onQueryChange: (value: string) => void;
   onOpenNote: (trigger: HTMLElement) => void;
   onSelect: (id: string) => void;
@@ -101,13 +98,13 @@ export function NotesSidebar({
   onRenameFolder: (id: string, name: string) => Promise<string | null>;
   onDeleteFolderRequest: (folder: FolderItem) => void;
   onMove: (id: string, direction: -1 | 1) => Promise<{ position: number; total: number } | undefined>;
-  onDragStart: (id: string | null) => void;
   onDropOnNote: (sourceId: string, targetId: string) => void;
   onDropOnFolder: (sourceId: string, folderId: string | null) => void;
   onOpenSettings: () => void;
   onOpenToday: () => void;
   onToggleCollapsed?: () => void;
 }) {
+  const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
   const [dropFolderKey, setDropFolderKey] = useState<string | null>(null);
   const [folderEdit, setFolderEdit] = useState<FolderEdit | null>(null);
@@ -174,7 +171,7 @@ export function NotesSidebar({
   function clearDrag() {
     setDropTargetId(null);
     setDropFolderKey(null);
-    onDragStart(null);
+    setDraggingId(null);
   }
 
   function hitTest(sourceId: string, { clientX, clientY }: { clientX: number; clientY: number }) {
@@ -194,7 +191,7 @@ export function NotesSidebar({
   }
 
   const holdPropsFor = useTouchHold<string>({
-    onActivate: (id) => onDragStart(id),
+    onActivate: setDraggingId,
     onMove: (id, point) => {
       const target = hitTest(id, point);
       setDropTargetId(target?.type === "note" ? target.id : null);
@@ -220,7 +217,7 @@ export function NotesSidebar({
       onDragStart: (event: React.DragEvent) => {
         event.dataTransfer.effectAllowed = "move";
         event.dataTransfer.setData("text/plain", note.id);
-        onDragStart(note.id);
+        setDraggingId(note.id);
       },
       onDragOver: (event: React.DragEvent) => {
         if (!reorderEnabled || reordering || !draggingId || isTempNote(note.id)) return;
