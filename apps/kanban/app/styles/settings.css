@@ -43,7 +43,6 @@
 }
 
 .action-row-icon,
-.chevron-icon,
 .action-row svg {
   color: var(--muted-foreground);
 }
