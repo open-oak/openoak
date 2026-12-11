@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     "./ui/*": "./ui/*.tsx",
+    "./hooks/*": "./hooks/*.ts",
     "./lib/*": "./lib/*.ts",
     "./styles/*": "./styles/*",
     "./pwa/headers": "./pwa/headers.ts",
