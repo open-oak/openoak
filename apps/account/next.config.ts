@@ -3,6 +3,7 @@ import { withBotId } from "botid/next/config";
 import { pwaHeaders } from "../../shared/pwa/headers";
 
 const nextConfig: NextConfig = {
+  transpilePackages: ["@openoak/shared"],
   experimental: {
     // Keep production type-checking deterministic across local and CI process wrappers.
     useTypeScriptCli: false,
