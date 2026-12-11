@@ -5,7 +5,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { Slot } from "radix-ui"
 
 import { useSidebarShortcut } from "@openoak/shared/hooks/use-sidebar-shortcut"
-import { useIsMobile } from "@/hooks/use-mobile"
+import { useIsMobile } from "@openoak/shared/chrome/use-mobile"
 import { cn } from "@openoak/shared/lib/utils"
 import { Button } from "@openoak/shared/ui/button"
 import { Input } from "@openoak/shared/ui/input"
