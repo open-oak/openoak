@@ -10,18 +10,8 @@ import { cn } from "@/lib/utils";
 export function AuthPageShell({ children, footer }: { children: React.ReactNode; footer?: React.ReactNode }) {
   return (
     <main className="relative isolate flex min-h-dvh items-center overflow-hidden px-5 py-8 text-white sm:px-8">
-      <div
-        aria-hidden
-        className="pointer-events-none fixed inset-0 z-0 bg-cover bg-center"
-        style={{
-          backgroundImage: "url('/assets/openoak_bg.webp')",
-        }}
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none fixed inset-0 z-10 bg-[linear-gradient(120deg,rgba(17,19,15,0.9)_0%,rgba(17,19,15,0.66)_45%,rgba(32,23,15,0.42)_100%)]"
-      />
-      <div className="relative z-20 mx-auto grid w-full max-w-5xl items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]">
+      <div aria-hidden className="app-wallpaper-backdrop account-auth-wallpaper" />
+      <div className="relative z-(--z-content) mx-auto grid w-full max-w-5xl items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]">
         <section className="max-w-2xl">
           <Logo className="text-4xl text-white sm:text-5xl" />
           <p className="mt-5 max-w-xl text-3xl font-semibold leading-tight text-[#f2efe4] sm:text-5xl">
@@ -45,7 +35,7 @@ export function AuthCard({ children, className }: { children: React.ReactNode; c
   return (
     <div
       className={cn(
-        "rounded-2xl border border-[#ede2ca]/35 bg-[#f7f1e4]/95 p-6 text-foreground shadow-[0_24px_80px_rgba(0,0,0,0.28)] sm:p-7",
+        "app-panel-solid rounded-2xl p-6 shadow-overlay sm:p-7",
         className
       )}
     >
@@ -66,7 +56,7 @@ export function AuthMessage({
       className={cn(
         "mb-4 rounded-lg px-4 py-3 text-sm",
         tone === "error" && "bg-red-500/10 text-destructive",
-        tone === "success" && "border border-green-500/20 bg-green-500/10 text-green-700",
+        tone === "success" && "border border-green-500/20 bg-green-500/10 text-green-700 dark:text-green-300",
         tone === "muted" && "border border-border bg-muted/50 text-muted-foreground"
       )}
     >
