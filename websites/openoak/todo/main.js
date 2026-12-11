@@ -237,7 +237,7 @@ document.addEventListener("DOMContentLoaded", () => {
   updateNav();
   window.addEventListener("scroll", updateNav, { passive: true });
 
-  document.querySelectorAll('a[href^="#"]').forEach((anchor) => {
+  document.querySelectorAll('a[href^="#"]:not(.skip-link)').forEach((anchor) => {
     anchor.addEventListener("click", (event) => {
       const target = document.querySelector(anchor.getAttribute("href"));
       if (!target) {

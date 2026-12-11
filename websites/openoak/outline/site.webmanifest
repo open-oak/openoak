@@ -1,10 +1,11 @@
 {
   "name": "OpenOutline",
   "short_name": "OpenOutline",
-  "description": "A structured, open-source notes app for outlines, drafts, and reference material.",
+  "description": "An open-source note-taking app for drafts, checklists, and reference material.",
   "start_url": "/outline/",
+  "scope": "/outline/",
   "display": "standalone",
-  "background_color": "#0b1413",
+  "background_color": "#0f3d39",
   "theme_color": "#0f3d39",
   "icons": [
     {
