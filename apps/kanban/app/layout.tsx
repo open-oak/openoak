@@ -5,6 +5,9 @@ import { ThemeColorSync } from "../../../shared/theme/theme-color-sync";
 import { pwaMetadata, pwaThemeColor } from "../../../shared/pwa/metadata";
 import { PwaControls } from "../../../shared/pwa/pwa-controls";
 import { MODE_KEY } from "@/components/kanban/constants";
+import { SettingsAccountProvider } from "@/components/kanban/settings-panel";
+import { usesSharedAuth } from "@/lib/auth-mode";
+import { suiteUrls } from "../../../shared/suite-config";
 import "../../../shared/pwa/pwa.css";
 import "./globals.css";
 
@@ -51,7 +54,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body className="font-sans antialiased">
         <ThemeColorSync />
-        {children}
+        {usesSharedAuth
+          ? <SettingsAccountProvider accountUrl={suiteUrls().account}>{children}</SettingsAccountProvider>
+          : children}
         <PwaControls app="kanban" />
       </body>
     </html>
