@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
-import { ColorModeScript } from "../../../shared/color-mode-script";
+import { ColorModeScript } from "../../../shared/theme/color-mode-script";
+import { ThemeColorSync } from "../../../shared/theme/theme-color-sync";
 import { pwaMetadata, pwaThemeColor } from "../../../shared/pwa/metadata";
 import { PwaControls } from "../../../shared/pwa/pwa-controls";
 import { MODE_KEY } from "@/components/kanban/constants";
@@ -48,7 +49,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <head>
         <ColorModeScript storageKey={MODE_KEY} nonce={nonce} />
       </head>
-      <body className="font-sans antialiased">{children}<PwaControls app="kanban" /></body>
+      <body className="font-sans antialiased">
+        <ThemeColorSync />
+        {children}
+        <PwaControls app="kanban" />
+      </body>
     </html>
   );
 }

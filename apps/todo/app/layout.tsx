@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { ThemeObserver } from "@/components/theme-observer";
-import { pwaMetadata } from "../../../shared/pwa/metadata";
+import { ColorModeScript } from "../../../shared/theme/color-mode-script";
+import { ThemeColorSync } from "../../../shared/theme/theme-color-sync";
+import { pwaMetadata, pwaThemeColor } from "../../../shared/pwa/metadata";
 import { PwaControls } from "../../../shared/pwa/pwa-controls";
 import "../../../shared/pwa/pwa.css";
 import "./globals.css";
@@ -33,7 +35,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   interactiveWidget: "resizes-content",
-  themeColor: "#f5f5f5",
+  themeColor: pwaThemeColor,
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
@@ -42,22 +44,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script
-          nonce={nonce}
-          dangerouslySetInnerHTML={{
-            __html: `(function(){try{
-              var mode = localStorage.getItem('theme-mode') || 'auto';
-              var supportDark = window.matchMedia('(prefers-color-scheme:dark)').matches;
-              if (mode === 'dark' || (mode === 'auto' && supportDark)) {
-                document.documentElement.classList.add('dark');
-                document.querySelector('meta[name="theme-color"]')?.setAttribute('content','#1e1e1e');
-              }
-            }catch(e){}})();`,
-          }}
-        />
+        <ColorModeScript storageKey="theme-mode" nonce={nonce} />
       </head>
       <body className="font-sans antialiased">
         <ThemeObserver />
+        <ThemeColorSync />
         {children}
         <PwaControls app="todo" />
       </body>
