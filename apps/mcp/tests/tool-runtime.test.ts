@@ -96,6 +96,8 @@ test("preserves safe conflict details without exposing unexpected errors", async
 
 const note = {
   id: "note-1",
+  revision: 1,
+  backlinks: [{ id: "note-2", title: "Linking note" }],
   title: "Test note",
   body: "# Heading\n\n- [ ] Review café notes 🌳\n".repeat(2_000),
   color: "default",
