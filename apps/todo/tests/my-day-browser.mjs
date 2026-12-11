@@ -87,7 +87,7 @@ try {
         await toggle.click();
         await toggle.and(page.locator('[aria-checked="true"]')).waitFor();
       }
-      await page.getByRole("button", { name: "Close", exact: true }).filter({ visible: true }).click();
+      await page.getByRole("button", { name: "Close settings", exact: true }).filter({ visible: true }).click();
       if (mode === "mobile") {
         await page.getByRole("button", { name: "Toggle sidebar", exact: true }).filter({ visible: true }).first().click();
       }
