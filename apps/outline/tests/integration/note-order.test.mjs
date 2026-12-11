@@ -5,7 +5,8 @@ import { PrismaClient } from "../../generated/prisma/client.ts";
 import { firstAppendRank, lockNoteOrder, moveNoteInOrder } from "../../lib/note-order.ts";
 import { NOTE_PAGE_SIZE } from "../../lib/note-pagination.ts";
 import { NOTE_RANK_STEP } from "../../lib/note-ranks.ts";
-import { moveNoteToTrash, restoreTrashedNote } from "../../lib/note-recovery.ts";
+import { writeNote } from "../../lib/note-write.ts";
+import { restoreTrashedNote } from "../../lib/note-recovery.ts";
 import { postgresConnectionConfig } from "../../lib/postgres-connection.ts";
 import { createOutlineTestDatabase } from "../helpers/database.mjs";
 
@@ -104,7 +105,11 @@ test("note ranks across pages, legacy ties, concurrent writes and owners", async
   await t.test("concurrent appends and restore have unique ranks after exhaustion", async () => {
     const notes = await sorted();
     await prisma.note.update({ where: { id: notes.at(-1).id }, data: { sortOrder: 2_147_483_647 } });
-    await transaction((tx) => moveNoteToTrash(tx, ownerId, "note-010"));
+    const target = await prisma.note.findUniqueOrThrow({ where: { id: "note-010" } });
+    const trashed = await transaction((tx) => writeNote(tx, {
+      ownerId, id: target.id, expected: { revision: target.revision }, trash: true,
+    }));
+    assert.equal(trashed.ok, true);
     const trash = await prisma.noteTrash.findUniqueOrThrow({ where: { noteId: "note-010" } });
     const append = (id) => transaction(async (tx) => {
       await lockNoteOrder(tx, ownerId);
