@@ -39,7 +39,7 @@ try {
   const signup = await browser.newContext({ baseURL });
   const seed = await signup.newPage();
   await seed.goto("/");
-  await seed.getByRole("button", { name: "Need an account? Sign up" }).click();
+  await seed.getByRole("button", { name: "Create account", exact: true }).click();
   await seed.getByLabel("Name", { exact: true }).fill("Appearance test");
   await seed.getByLabel("Email", { exact: true }).fill(email);
   await seed.getByLabel("Password", { exact: true }).fill(randomUUID());
