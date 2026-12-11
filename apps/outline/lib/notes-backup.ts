@@ -1,12 +1,15 @@
 import { MAX_FOLDER_NAME_LENGTH } from "@/lib/folder-validation";
-import { MAX_NOTE_BODY_LENGTH, MAX_NOTE_SORT_ORDER, MAX_NOTE_TITLE_LENGTH } from "@/lib/note-validation";
+import { MAX_NOTE_BODY_LENGTH, MAX_NOTE_TITLE_LENGTH } from "@/lib/note-validation";
+import { MIN_RANK, MAX_RANK } from "@/lib/note-ranks";
+import { MAX_DAILY_NOTE_TEMPLATE_LENGTH } from "@/lib/daily-date";
 import { isAccentColor, isColorMode, isWallpaperId } from "@/lib/notes-data";
 
 export class BackupFormatError extends Error {}
 
-function record(value: unknown, fields: string[]) {
+function record(value: unknown, fields: string[], optional: string[] = []) {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
-      Object.keys(value).length !== fields.length || !fields.every((key) => Object.hasOwn(value, key))) {
+      !fields.every((key) => Object.hasOwn(value, key)) ||
+      Object.keys(value).some((key) => !fields.includes(key) && !optional.includes(key))) {
     throw new BackupFormatError("The backup has missing or unexpected fields.");
   }
   return value as Record<string, unknown>;
@@ -40,8 +43,9 @@ function list<T>(value: unknown, parse: (item: unknown) => T) {
 }
 
 function parseSettings(value: unknown) {
-  const { id: ownerId, colorMode, accentColor, wallpaper, wallpaperBlur, glassEnabled, sidebarTransparent } =
-    record(value, ["id", "colorMode", "accentColor", "wallpaper", "wallpaperBlur", "glassEnabled", "sidebarTransparent"]);
+  const { id: ownerId, colorMode, accentColor, wallpaper, wallpaperBlur, glassEnabled, sidebarTransparent, dailyNoteTemplate } =
+    record(value, ["id", "colorMode", "accentColor", "wallpaper", "wallpaperBlur", "glassEnabled", "sidebarTransparent"], ["dailyNoteTemplate"]);
+  if (dailyNoteTemplate !== undefined) text(dailyNoteTemplate, MAX_DAILY_NOTE_TEMPLATE_LENGTH);
   if (!isColorMode(colorMode) || !isAccentColor(accentColor) || !isWallpaperId(wallpaper) ||
       typeof wallpaperBlur !== "boolean" || typeof glassEnabled !== "boolean" || typeof sidebarTransparent !== "boolean") {
     throw new BackupFormatError("The backup contains invalid appearance settings.");
@@ -61,7 +65,7 @@ const noteFields = ["id", "title", "body", "color", "sortOrder", "folderId", "cr
 function noteData(note: Record<string, unknown>) {
   const { color, sortOrder } = note;
   if (!isAccentColor(color) || typeof sortOrder !== "number" || !Number.isInteger(sortOrder) ||
-      sortOrder < 0 || sortOrder > MAX_NOTE_SORT_ORDER) {
+      sortOrder < MIN_RANK || sortOrder > MAX_RANK) {
     throw new BackupFormatError("The backup contains an invalid note color or order.");
   }
   text(note.markdown);
