@@ -1073,7 +1073,9 @@ export function NotesApp({
             onCreate={handleCreateNote}
             createFolderName={folders.find((folder) => folder.id === selectedFolderId)?.name}
             onDeleteRequest={noteMenuActions.onDelete}
-            onRetry={retryFailedSave}
+            onRetry={saveFailure && !saveFailure.conflict && selectedId ? () => {
+              saveQueue.retry(selectedId);
+            } : undefined}
             onTitleFocused={() => setAutoFocusTitleFor(null)}
             onOpenAppearance={handleOpenAppearance}
             folders={folders}
@@ -1091,7 +1093,8 @@ export function NotesApp({
         >
           <DesktopNoteActions
             {...noteMenuActions}
-            saveState={saveState}
+            onOpenAiEdits={noteLoading ? undefined : handleOpenAiEdits}
+            saveState={noteSaveState}
             showSaveStatus={Boolean(selectedNote)}
             note={selectedNote}
             onDownload={noteLoading ? undefined : downloadNote}
