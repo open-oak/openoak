@@ -4,7 +4,6 @@ import {
   Briefcase,
   CalendarDays,
   CheckCircle2,
-  ChevronRight,
   Circle,
   Clock3,
   Cloud,
@@ -68,7 +67,6 @@ export function ActionRow({
   trailing,
   onClick,
   destructive,
-  chevron,
   children,
 }: {
   icon?: React.ReactNode;
@@ -77,7 +75,6 @@ export function ActionRow({
   trailing?: React.ReactNode;
   onClick?: () => void;
   destructive?: boolean;
-  chevron?: boolean;
   children?: React.ReactNode;
 }) {
   const content = (
@@ -89,7 +86,6 @@ export function ActionRow({
       </span>
       {children}
       {trailing && <span className="action-row-trailing">{trailing}</span>}
-      {chevron && <ChevronRight className="size-4 chevron-icon" aria-hidden="true" />}
     </>
   );
 
