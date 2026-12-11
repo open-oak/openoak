@@ -24,6 +24,7 @@
     "@modelcontextprotocol/server": "2.5.0",
     "@openoak/kanban": "0.1.0",
     "@openoak/outline": "0.1.0",
+    "@openoak/shared": "0.1.0",
     "@openoak/todo": "0.1.0",
     "jose": "^6.2.8",
     "mcp-handler": "2.3.1",

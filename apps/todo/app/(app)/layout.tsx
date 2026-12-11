@@ -1,6 +1,6 @@
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { Toaster } from "@/components/ui/sonner";
+import { Toaster } from "@openoak/shared/chrome/toaster";
 import DataHydrator from "@/components/data-hydrator";
 import { BackgroundPrefetcher } from "@/components/background-prefetcher";
 import PersistentBackground from "@/components/persistent-background";

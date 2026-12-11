@@ -1,10 +1,4 @@
 import { WALLPAPERS } from "../../../shared/appearance/catalogue"
-import { clsx, type ClassValue } from "clsx"
-import { twMerge } from "tailwind-merge"
-
-export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs))
-}
 
 function normalizeWallpaperBackground(bg: string): string {
   return bg.replace(

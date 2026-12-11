@@ -19,7 +19,7 @@ import {
 import { resolveDropTarget } from "@/lib/kanban-drag";
 import { activeBoardOf, boardReducer, type BoardState, type BoardAction } from "@/lib/kanban-reducer";
 import { getBrowserStorage, readJsonStorage, readStorageChoice, readStorageValue, writeStorageValue } from "@/lib/kanban-storage";
-import { cn } from "@/lib/utils";
+import { cn } from "@openoak/shared/lib/utils";
 import { useVisualViewport } from "@/hooks/use-visual-viewport";
 import { ActionsMenuRoot, ActionsMenuTrigger } from "@openoak/shared/chrome/actions-menu";
 import { MobileHeader } from "@openoak/shared/chrome/mobile-header";

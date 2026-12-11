@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { cn } from "@/lib/utils";
+import { cn } from "@openoak/shared/lib/utils";
 
 export function bottomSheetContentClass(className?: string) {
   return cn("bg-card rounded-t-2xl gap-0 px-0 pb-10 max-h-[85dvh] overflow-hidden", className);

@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useAppStore } from "@/store/app-store";
 import type { ListItem, SidebarCounts, UserSettings } from "@/lib/types";
 import { getSidebarData, getUserSettings } from "@/app/actions";
-import { getBackgroundWithStaticBlur, parseBackground } from "@/lib/utils";
+import { getBackgroundWithStaticBlur, parseBackground } from "@/lib/wallpaper-background";
 import { toast } from "sonner";
 import { wallpaperImageUrl } from "../../../shared/appearance/catalogue";
 

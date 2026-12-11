@@ -26,13 +26,13 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+} from "@openoak/shared/ui/dropdown-menu";
 import { EmptyState } from "@openoak/shared/chrome/empty-state";
 import type { SaveState as ChromeSaveState } from "@openoak/shared/chrome/save-status";
 import { notify } from "@openoak/shared/chrome/toaster";
-import { Button } from "@/components/ui/button";
+import { Button } from "@openoak/shared/ui/button";
 import { HeadingFolds, revealHeadingSelection, searchHeadingFolds, setAllHeadingFolds } from "@/lib/heading-folds";
-import { cn } from "@/lib/utils";
+import { cn } from "@openoak/shared/lib/utils";
 import {
   displayTitle,
   type SavePatch,

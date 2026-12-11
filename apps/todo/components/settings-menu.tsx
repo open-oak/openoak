@@ -38,7 +38,6 @@ const LICENSES = [
   { name: "date-fns", version: "4.x", license: "MIT", author: "date-fns contributors" },
   { name: "react-day-picker", version: "9.x", license: "MIT", author: "Giampaolo Bellavite" },
   { name: "cmdk", version: "1.x", license: "MIT", author: "Paco Coursey" },
-  { name: "dnd kit", version: "6.x", license: "MIT", author: "Claudéric Demers" },
   { name: "Base UI", version: "1.x", license: "MIT", author: "MUI SAS" },
   { name: "next-themes", version: "0.4.x", license: "MIT", author: "Paco Coursey" },
   { name: "tw-animate-css", version: "1.x", license: "MIT", author: "jamiebuilds" },
@@ -117,14 +116,14 @@ function MainPanel({ isMobile, accountUrl, onView, onClose }: {
 
       <SettingsSection title="Smart lists">
         <SettingsRow
-          label="Show All"
+          label="Show all"
           htmlFor={allTasksId}
-          trailing={<input id={allTasksId} type="checkbox" disabled={savingSmartList || !userSettings} checked={userSettings?.showAllTasks ?? false} onChange={(event) => updateSmartList("all", event.target.checked)} />}
+          trailing={<Switch id={allTasksId} disabled={savingSmartList || !userSettings} checked={userSettings?.showAllTasks ?? false} onCheckedChange={(checked) => updateSmartList("all", checked)} />}
         />
         <SettingsRow
-          label="Show Completed"
+          label="Show completed"
           htmlFor={completedTasksId}
-          trailing={<input id={completedTasksId} type="checkbox" disabled={savingSmartList || !userSettings} checked={userSettings?.showCompletedTasks ?? false} onChange={(event) => updateSmartList("completed", event.target.checked)} />}
+          trailing={<Switch id={completedTasksId} disabled={savingSmartList || !userSettings} checked={userSettings?.showCompletedTasks ?? false} onCheckedChange={(checked) => updateSmartList("completed", checked)} />}
         />
       </SettingsSection>
 

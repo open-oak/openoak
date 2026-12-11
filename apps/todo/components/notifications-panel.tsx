@@ -5,7 +5,7 @@ import {
   disableDeviceNotifications, enableDeviceNotifications, getNotificationSettings,
   sendTestNotification, setNotificationTaskText,
 } from "@/app/notification-actions";
-import { Button } from "@/components/ui/button";
+import { Button } from "@openoak/shared/ui/button";
 
 function keyBytes(key: string) {
   return Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (char) => char.charCodeAt(0));

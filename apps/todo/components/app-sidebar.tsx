@@ -20,8 +20,8 @@ import {
   SidebarMenuButton,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
+import { Input } from "@openoak/shared/ui/input";
+import { cn } from "@openoak/shared/lib/utils";
 import { toast } from "sonner";
 
 const staticItems = [
@@ -302,7 +302,7 @@ export function AppSidebar() {
           <div className="h-8 mb-2 px-2 flex items-center">
             {/* Expanded: label text */}
             <span className="text-[11px] font-bold uppercase tracking-[0.15em] text-foreground/60 dark:text-foreground/70 group-data-[collapsible=icon]:hidden">
-              My Lists
+              My lists
             </span>
             {/* Collapsed: divider line */}
             <div className="hidden h-[3px] w-full rounded-full bg-foreground/35 group-data-[collapsible=icon]:block" />
@@ -438,11 +438,11 @@ export function AppSidebar() {
           <SidebarMenuItem className="md:block hidden">
             <SidebarMenuButton
               onClick={toggleSidebar}
-              tooltip="Collapse Sidebar"
+              tooltip="Collapse sidebar"
               className={cn(sidebarItemClass, sidebarCollapsedItemClass)}
             >
               <PanelLeft />
-              <span className="group-data-[collapsible=icon]:hidden">Collapse Sidebar</span>
+              <span className="group-data-[collapsible=icon]:hidden">Collapse sidebar</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
           {/* Settings */}

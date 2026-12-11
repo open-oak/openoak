@@ -1,11 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { ThemeObserver } from "@/components/theme-observer";
-import { ColorModeScript } from "../../../shared/theme/color-mode-script";
-import { ThemeColorSync } from "../../../shared/theme/theme-color-sync";
-import { pwaMetadata, pwaThemeColor } from "../../../shared/pwa/metadata";
-import { PwaControls } from "../../../shared/pwa/pwa-controls";
-import "../../../shared/pwa/pwa.css";
+import { ColorModeScript } from "@openoak/shared/theme/color-mode-script";
+import { ThemeColorSync } from "@openoak/shared/theme/theme-color-sync";
+import { pwaMetadata, pwaThemeColor } from "@openoak/shared/pwa/metadata";
+import { PwaControls } from "@openoak/shared/pwa/pwa-controls";
+import "@openoak/shared/pwa/pwa.css";
 import "./globals.css";
 
 const appUrl =

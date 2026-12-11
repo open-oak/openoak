@@ -4,7 +4,7 @@ import { Bell, Star, Circle, CheckCircle2, Calendar, Sun, StickyNote, ListChecks
 import { toggleTask, toggleImportant } from "@/app/actions";
 import { useOptimistic, useTransition, useCallback, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { cn } from "@/lib/utils";
+import { cn } from "@openoak/shared/lib/utils";
 import { playTaskCompleteSound } from "@/lib/sounds";
 import type { Task } from "@/lib/types";
 import { Checkbox } from "@/components/ui/checkbox";

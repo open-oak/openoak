@@ -1,9 +1,9 @@
 "use client";
 
 import { AppearancePickerBody } from "../../../../shared/appearance/picker-body";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle } from "@openoak/shared/ui/sheet";
 import { SheetHandle, SheetMenuScrollArea, bottomSheetContentClass } from "@/components/sheet-menu";
-import { useIsMobile } from "@/hooks/use-mobile";
+import { useIsMobile } from "@openoak/shared/chrome/use-mobile";
 import { toStoredWallpaper, toWallpaperChoice } from "@/lib/appearance-options";
 import type { NotesSettings } from "@/lib/types";
 

@@ -1,5 +1,7 @@
 "use client";
 
+import { authCopy } from "../../copy";
+
 import { type FormEvent, useState } from "react";
 import { Button } from "../../ui/button";
 import { AuthCard, AuthField, AuthMessage, AuthSubmitButton } from "./primitives";
@@ -21,7 +23,7 @@ export function LocalAuthForm({
   const [creating, setCreating] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const title = creating ? "Create account" : "Sign in";
+  const title = creating ? authCopy.createAccount : authCopy.signIn;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -75,7 +77,7 @@ export function LocalAuthForm({
         </form>
 
         <div className="mt-4 flex flex-wrap items-center justify-center gap-x-1 text-sm text-muted-foreground">
-          <span>{creating ? "Already have an account?" : "Need an account?"}</span>
+          <span>{creating ? authCopy.haveAccount : authCopy.needAccount}</span>
           <Button
             type="button"
             variant="link"
@@ -87,7 +89,7 @@ export function LocalAuthForm({
               setError(null);
             }}
           >
-            {creating ? "Sign in" : "Create account"}
+            {creating ? authCopy.signIn : authCopy.createAccount}
           </Button>
         </div>
       </AuthCard>

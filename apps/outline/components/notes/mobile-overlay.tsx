@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Button } from "@openoak/shared/ui/button";
+import { Sheet, SheetContent, SheetTitle } from "@openoak/shared/ui/sheet";
 
 const CLOSE_ANIMATION_MS = 200;
 

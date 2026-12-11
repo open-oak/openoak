@@ -3,10 +3,10 @@
 import { FileText, Folder, MoreVertical, Paintbrush } from "lucide-react";
 import { useRef, useState } from "react";
 import { ActionsMenu, type ActionsMenuGroup } from "@openoak/shared/chrome/actions-menu";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@openoak/shared/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@openoak/shared/ui/dialog";
 import { formatDate, statisticTextFromNoteBody, wordCount } from "@/lib/notes-view";
-import { cn } from "@/lib/utils";
+import { cn } from "@openoak/shared/lib/utils";
 import type { FolderItem, NoteItem } from "@/lib/types";
 
 export interface NoteMenuActions {

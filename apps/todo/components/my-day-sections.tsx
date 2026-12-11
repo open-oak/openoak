@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { getMyDaySection, updateMyDayPlan } from "@/app/actions";
-import { Button } from "@/components/ui/button";
+import { Button } from "@openoak/shared/ui/button";
 import type { MyDaySection } from "@/lib/my-day-plans";
 import { useAppStore } from "@/store/app-store";
 import { toast } from "sonner";

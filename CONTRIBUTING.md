@@ -44,6 +44,29 @@ focused on the behavior it affects. Follow the
    one workspace, or `npm run build` after configuring all the workspaces.
    Test changes to `shared/` in each app they affect.
 
+## Shared UI
+
+- Import primitives from `@openoak/shared/ui/*` and `cn` from
+  `@openoak/shared/lib/utils`. Put app chrome, reusable interaction hooks,
+  theme code, and common labels in `shared/chrome`, `shared/hooks`,
+  `shared/theme`, and `shared/copy.ts`.
+- For a new shared shadcn primitive, use an app's `components.json` to
+  generate it in a temporary checkout. Move the primitive and any new
+  shared dependencies into `shared/ui`. Update the generated imports and
+  add runtime dependencies to `shared/package.json`. Use the shared package
+  imports in each app. Keep app-specific components in the app.
+- Use app CSS for domain surfaces. Use the tokens in
+  `shared/styles/tokens.css` for colors. If a domain feature needs a fixed
+  palette, record the exact declaration and the reason in
+  `scripts/ui-color-allowlist.json`.
+- Use sentence case for labels and keep product names. Use plain text in
+  link and button labels. Record functional arrow icons, such as a
+  disclosure state or sort direction, in `scripts/check-ui-parity.mjs`.
+- Run `npm run check:ui-parity` for shared component names, CSS colors,
+  and arrow decorations. Run `npm run test:a11y` for signed-out app pages
+  and landing pages. To verify the signed-out pages with existing
+  production builds, set `OPENOAK_A11Y_PRODUCTION=1`.
+
 ## Wallpaper assets
 
 Update wallpaper images, thumbnails, and blur variants in

@@ -4,24 +4,24 @@ import { useEffect, useRef, useState } from "react";
 import { Archive, ChevronDown, ChevronUp, Trash2, X } from "lucide-react";
 import type { KanbanList, Task, TaskColorId } from "@/lib/kanban-data";
 import type { TaskPosition } from "@/lib/kanban-board";
-import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
+import { cn } from "@openoak/shared/lib/utils";
+import { Button } from "@openoak/shared/ui/button";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+} from "@openoak/shared/ui/dialog";
+import { Input } from "@openoak/shared/ui/input";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
+} from "@openoak/shared/ui/select";
+import { Textarea } from "@openoak/shared/ui/textarea";
 import { CardChecklist } from "./card-checklist";
 import { ConfirmDialog } from "./confirm-dialog";
 

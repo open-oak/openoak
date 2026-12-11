@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { auth } from "@/lib/auth-server";
 import { accountUrl, usesSharedAuth } from "@/lib/auth-mode";
 import { getTodoInvitePreview } from "@/lib/todo-invite-preview";
-import { Button } from "@/components/ui/button";
+import { Button } from "@openoak/shared/ui/button";
 import { InviteAcceptForm } from "./invite-accept-form";
 
 export const dynamic = "force-dynamic";

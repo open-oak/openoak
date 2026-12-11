@@ -1,5 +1,7 @@
 "use client";
 
+import { authCopy } from "@openoak/shared/copy";
+
 import Link from "next/link";
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -69,12 +71,12 @@ function LoginFormInner() {
     <AuthPageShell
       footer={
         <AuthFooter>
-          Do not have an account? <AuthLink href={signupHref}>Create account</AuthLink>
+          {authCopy.needAccount} <AuthLink href={signupHref}>{authCopy.createAccount}</AuthLink>
         </AuthFooter>
       }
     >
       <AuthCard>
-        <h1 className="mb-6 text-2xl font-semibold">Sign in</h1>
+        <h1 className="mb-6 text-2xl font-semibold">{authCopy.signIn}</h1>
         {resetSuccess && <AuthMessage className="mb-4" tone="info">Password reset successfully. You can now sign in.</AuthMessage>}
         {verificationSuccess && <AuthMessage className="mb-4" tone="info">Email verified. You can now sign in.</AuthMessage>}
         {error && <AuthMessage className="mb-4">{error}</AuthMessage>}
@@ -103,7 +105,7 @@ function LoginFormInner() {
             />
           </fieldset>
           <AuthSubmitButton loading={loading} loadingLabel="Signing in…">
-            Sign in
+            {authCopy.signIn}
           </AuthSubmitButton>
         </form>
       </AuthCard>

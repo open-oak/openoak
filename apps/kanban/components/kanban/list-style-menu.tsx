@@ -2,7 +2,7 @@
 
 import { Check, Trash2 } from "lucide-react";
 import type { KanbanList } from "@/lib/kanban-data";
-import { cn } from "@/lib/utils";
+import { cn } from "@openoak/shared/lib/utils";
 import { Button } from "@openoak/shared/ui/button";
 import { PopoverContent } from "@openoak/shared/ui/popover";
 import { listColors, listIcons } from "./constants";

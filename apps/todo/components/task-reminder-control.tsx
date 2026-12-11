@@ -2,9 +2,9 @@
 
 import { Bell } from "lucide-react";
 import { useState, useTransition } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Button } from "@openoak/shared/ui/button";
+import { Input } from "@openoak/shared/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@openoak/shared/ui/popover";
 import { getDeviceTimeZone } from "@/lib/todo-day";
 import { reminderLocalDay, type TaskReminder } from "@/lib/todo-reminder-time";
 

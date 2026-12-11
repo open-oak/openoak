@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { notify } from "@openoak/shared/chrome/toaster";
 import { addTask } from "@/app/actions";
-import { Button } from "@/components/ui/button";
+import { Button } from "@openoak/shared/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -12,8 +12,8 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+} from "@openoak/shared/ui/dialog";
+import { Input } from "@openoak/shared/ui/input";
 import { parseQuickAdd, quickAddParams, type QuickAddDraft } from "@/lib/quick-add";
 import { cleanTaskTitle, MAX_TASK_TITLE_LENGTH } from "@/lib/todo-validation";
 import { useAppStore } from "@/store/app-store";

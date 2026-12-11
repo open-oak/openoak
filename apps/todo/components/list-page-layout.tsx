@@ -7,7 +7,7 @@ import AddTaskBar from "@/components/add-task-bar";
 import TaskListView from "@/components/task-list-view";
 import ListPageHeader from "@/components/list-page-header";
 import AppearancePickerWrapper from "@/components/appearance-picker-wrapper";
-import { getBackgroundWithStaticBlur, parseBackground } from "@/lib/utils";
+import { getBackgroundWithStaticBlur, parseBackground } from "@/lib/wallpaper-background";
 import { useListTasks } from "@/store/selectors";
 import { useAppStore } from "@/store/app-store";
 import { usePaginatedTasks } from "@/hooks/use-paginated-tasks";

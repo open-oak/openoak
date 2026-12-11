@@ -11,7 +11,7 @@ import {
   Star,
 } from "lucide-react";
 import type { ListIconId } from "@/lib/kanban-data";
-import { cn } from "@/lib/utils";
+import { cn } from "@openoak/shared/lib/utils";
 import type { SyncStatus } from "./constants";
 import { SaveStatus, type SaveState } from "@openoak/shared/chrome/save-status";
 

@@ -5,7 +5,7 @@ import type { useTouchHold } from "@openoak/shared/hooks/use-touch-hold";
 import type { DropPosition } from "@/lib/kanban-board";
 import type { Task } from "@/lib/kanban-data";
 import { dropPositionFromRect } from "@/lib/kanban-drag";
-import { cn } from "@/lib/utils";
+import { cn } from "@openoak/shared/lib/utils";
 
 function dueDateMeta(value: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);

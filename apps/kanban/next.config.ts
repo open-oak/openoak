@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 import packageJson from "./package.json";
-import { pwaHeaders } from "../../shared/pwa/headers";
+import { pwaHeaders } from "@openoak/shared/pwa/headers";
 
 const nextConfig: NextConfig = {
   transpilePackages: ["@openoak/shared"],

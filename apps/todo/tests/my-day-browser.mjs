@@ -79,17 +79,17 @@ try {
       assert.equal(await completedLink.count(), 0);
       assert.equal(await allLink.count(), 0);
       if (mode === "mobile") {
-        await page.getByRole("button", { name: "Toggle Sidebar", exact: true }).filter({ visible: true }).first().click();
+        await page.getByRole("button", { name: "Toggle sidebar", exact: true }).filter({ visible: true }).first().click();
       }
       await page.getByRole("button", { name: "Settings", exact: true }).filter({ visible: true }).click();
-      for (const name of ["Show All", "Show Completed"]) {
-        const checkbox = page.getByRole("checkbox", { name, exact: true });
-        await checkbox.click();
-        await checkbox.and(page.locator(":checked")).waitFor();
+      for (const name of ["Show all", "Show completed"]) {
+        const toggle = page.getByRole("switch", { name, exact: true });
+        await toggle.click();
+        await toggle.and(page.locator('[aria-checked="true"]')).waitFor();
       }
       await page.getByRole("button", { name: "Close", exact: true }).filter({ visible: true }).click();
       if (mode === "mobile") {
-        await page.getByRole("button", { name: "Toggle Sidebar", exact: true }).filter({ visible: true }).first().click();
+        await page.getByRole("button", { name: "Toggle sidebar", exact: true }).filter({ visible: true }).first().click();
       }
       await allLink.click();
       await page.getByRole("heading", { name: "All", exact: true }).waitFor();

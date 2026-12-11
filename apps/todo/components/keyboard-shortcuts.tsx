@@ -7,7 +7,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+} from "@openoak/shared/ui/dialog";
 
 const isMac = typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent);
 const mod = isMac ? "⌘" : "Ctrl";
@@ -61,7 +61,7 @@ export default function KeyboardShortcuts() {
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Keyboard className="w-5 h-5" />
-            Keyboard Shortcuts
+            Keyboard shortcuts
           </DialogTitle>
         </DialogHeader>
         <div className="space-y-3">

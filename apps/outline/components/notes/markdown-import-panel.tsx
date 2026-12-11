@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { notify } from "@openoak/shared/chrome/toaster";
-import { Button } from "@/components/ui/button";
+import { Button } from "@openoak/shared/ui/button";
 import { MAX_MARKDOWN_FILES, MAX_MARKDOWN_REQUEST_BYTES } from "@/lib/markdown-import-limits";
 import { MAX_NOTE_BODY_LENGTH } from "@/lib/note-validation";
 import type { FolderItem } from "@/lib/types";

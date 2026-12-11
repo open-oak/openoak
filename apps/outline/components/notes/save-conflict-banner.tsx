@@ -1,7 +1,7 @@
 "use client";
 
 import { notify } from "@openoak/shared/chrome/toaster";
-import { Button } from "@/components/ui/button";
+import { Button } from "@openoak/shared/ui/button";
 import { formatNoteMarkdown } from "@/lib/note-portability";
 
 export function SaveConflictBanner({ title, body, loadError, onLoad, onKeep }: {

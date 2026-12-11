@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { acceptTodoInvite } from "@/app/sharing-actions";
-import { Button } from "@/components/ui/button";
+import { Button } from "@openoak/shared/ui/button";
 
 export function InviteAcceptForm({ token }: { token: string }) {
   const router = useRouter();

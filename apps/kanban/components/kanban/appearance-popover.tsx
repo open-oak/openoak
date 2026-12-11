@@ -2,7 +2,7 @@
 
 import { AppearancePickerBody } from "../../../../shared/appearance/picker-body";
 import type { ColorMode, ThemeId, WallpaperId } from "../../../../shared/appearance/catalogue";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle } from "@openoak/shared/ui/sheet";
 import { SheetHandle, SheetMenuScrollArea, bottomSheetContentClass } from "@/components/sheet-menu";
 import { useIsMobile } from "@openoak/shared/chrome/use-mobile";
 

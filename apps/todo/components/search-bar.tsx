@@ -1,10 +1,10 @@
 "use client";
 
-import { Search, X, ListFilter, CalendarDays, Clock3, Star, Circle, CheckCircle2, ChevronLeft, ChevronRight } from "lucide-react";
+import { Search, X, ListFilter, CalendarDays, Clock3, Star, Circle, CheckCircle2 } from "lucide-react";
 import { useState, useEffect, useRef, useTransition } from "react";
 import { searchTasks } from "@/app/actions";
 import { useAppStore } from "@/store/app-store";
-import { cn } from "@/lib/utils";
+import { cn } from "@openoak/shared/lib/utils";
 import { getDeviceTimeZone } from "@/lib/todo-day";
 import { toast } from "sonner";
 import ActionRow from "@/components/action-row";
@@ -240,7 +240,7 @@ export default function SearchBar() {
                 disabled={cursorHistory.length === 0 || isSearching}
                 className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-sm font-medium text-muted-foreground hover:bg-accent disabled:opacity-40"
               >
-                <ChevronLeft className="size-4" /> Previous
+                Previous
               </button>
               <span className="text-xs font-medium tabular-nums text-muted-foreground" aria-live="polite">
                 {cursorHistory.length * PAGE_SIZE + 1}–{Math.min(cursorHistory.length * PAGE_SIZE + results.length, totalCount)} of {totalCount}
@@ -251,7 +251,7 @@ export default function SearchBar() {
                 disabled={!nextCursor || isSearching}
                 className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-sm font-medium text-muted-foreground hover:bg-accent disabled:opacity-40"
               >
-                Next <ChevronRight className="size-4" />
+                Next
               </button>
             </nav>
           )}

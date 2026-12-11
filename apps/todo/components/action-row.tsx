@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronRight } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn } from "@openoak/shared/lib/utils";
 
 interface ActionRowProps {
   icon?: React.ReactNode;
@@ -64,7 +64,7 @@ export default function ActionRow({
           {trailing}
         </span>
       )}
-      {chevron && <ChevronRight className="w-4 h-4 text-muted-foreground/40 flex-shrink-0" />}
+      {chevron && <ChevronRight aria-hidden="true" className="w-4 h-4 text-muted-foreground/40 flex-shrink-0" />}
     </>
   );
 

@@ -209,6 +209,18 @@ try {
         const firstNote = first.locator('[data-note-select]');
         const secondNote = second.locator('[data-note-select]');
         if (device === 'desktop') {
+            const moveButton = first.getByRole('button', { name: /^Move up:/ });
+            const controlsOpacity = () => moveButton.evaluate(button => getComputedStyle(button.parentElement).opacity);
+            await page.mouse.move(0, 0);
+            await page.evaluate(() => document.activeElement?.blur());
+            assert.equal(await controlsOpacity(), '0', 'Reorder controls start hidden');
+            await firstNote.hover();
+            assert.equal(await controlsOpacity(), '1', 'Hover reveals the reorder controls');
+            await page.mouse.move(0, 0);
+            await firstNote.focus();
+            await page.keyboard.press('Tab');
+            assert.equal(await moveButton.evaluate(button => button === document.activeElement), true);
+            assert.equal(await controlsOpacity(), '1', 'Keyboard focus reveals the reorder controls');
             await firstNote.press('Alt+ArrowDown');
             await page.getByText('Moved to position 2 of 2', { exact: true }).waitFor();
         } else {

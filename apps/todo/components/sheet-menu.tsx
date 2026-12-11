@@ -1,6 +1,6 @@
 "use client";
 
-import { cn } from "@/lib/utils";
+import { cn } from "@openoak/shared/lib/utils";
 import React from "react";
 import ActionRow from "@/components/action-row";
 

@@ -4,8 +4,8 @@ import { X, CheckSquare2, Square } from "lucide-react";
 import HeaderActionsMenu from "@/components/header-actions-menu";
 import MultiSelectActionsMenu from "@/components/multi-select-actions-menu";
 import EditListName from "@/components/edit-list-name";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { Button } from "@openoak/shared/ui/button";
+import { cn } from "@openoak/shared/lib/utils";
 import PageHeader from "@/components/page-header";
 import { useAppStore } from "@/store/app-store";
 

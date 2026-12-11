@@ -3,7 +3,7 @@
 import type { MouseEvent } from "react";
 import { Menu } from "lucide-react";
 import { SaveStatus, type SaveState } from "@openoak/shared/chrome/save-status";
-import { Button } from "@/components/ui/button";
+import { Button } from "@openoak/shared/ui/button";
 import type { FolderItem, NoteItem } from "@/lib/types";
 import { HeaderActionsMenu, type NoteMenuActions } from "./header-actions-menu";
 

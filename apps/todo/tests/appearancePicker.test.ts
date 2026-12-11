@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyAppearancePatch, BACKGROUNDS, isValidAppearancePatch } from "@/lib/appearance-options";
-import { encodeBackground } from "@/lib/utils";
+import { encodeBackground } from "@/lib/wallpaper-background";
 
 const backgroundImage = encodeBackground(BACKGROUNDS[0].value, 1);
 const defaultSelection = { themeColor: "blue", backgroundImage: null };

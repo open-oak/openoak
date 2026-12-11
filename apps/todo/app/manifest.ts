@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { createManifest } from "../../../shared/pwa/metadata";
+import { createManifest } from "@openoak/shared/pwa/metadata";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {

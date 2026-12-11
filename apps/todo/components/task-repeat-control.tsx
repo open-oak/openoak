@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { Repeat } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Button } from "@openoak/shared/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@openoak/shared/ui/popover";
 import { MAX_REPEAT_INTERVAL, WEEKDAYS, type RepeatRule } from "@/lib/todo-recurrence";
 
 const presets: { label: string; rule: RepeatRule }[] = [

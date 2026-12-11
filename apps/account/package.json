@@ -22,6 +22,7 @@
     "@better-auth/cimd": "1.7.19",
     "@better-auth/core": "1.7.19",
     "@better-auth/oauth-provider": "1.7.19",
+    "@openoak/shared": "0.1.0",
     "@prisma/adapter-pg": "7.9.1",
     "@prisma/client": "7.9.1",
     "better-auth": "1.7.19",

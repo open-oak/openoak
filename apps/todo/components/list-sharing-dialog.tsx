@@ -12,14 +12,14 @@ import {
   rotateListInvite,
   type ListSharingDetails,
 } from "@/app/sharing-actions";
-import { Button } from "@/components/ui/button";
+import { Button } from "@openoak/shared/ui/button";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+} from "@openoak/shared/ui/dialog";
 import { useAppStore } from "@/store/app-store";
 import { notify } from "@openoak/shared/chrome/toaster";
 import { toast } from "sonner";

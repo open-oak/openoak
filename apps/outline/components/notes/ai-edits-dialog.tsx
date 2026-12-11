@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { copyEarlierNoteVersion, loadNoteEdits, undoNoteEdit } from "@/app/note-edit-actions";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@openoak/shared/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@openoak/shared/ui/dialog";
 import type { NoteItem } from "@/lib/types";
 
 type Activity = Extract<Awaited<ReturnType<typeof loadNoteEdits>>, { ok: true }>["data"];

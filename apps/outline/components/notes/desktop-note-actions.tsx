@@ -1,7 +1,7 @@
 "use client";
 
 import { SaveStatus, type SaveState } from "@openoak/shared/chrome/save-status";
-import { cn } from "@/lib/utils";
+import { cn } from "@openoak/shared/lib/utils";
 import { HeaderActionsMenu, type NoteMenuActions } from "./header-actions-menu";
 import type { FolderItem, NoteItem } from "@/lib/types";
 
