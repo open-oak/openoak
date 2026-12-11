@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import TaskItem from "./task-item";
 import CompletedSection from "./completed-section";
 import { useAppStore } from "@/store/app-store";
 import type { Task, SortOption } from "@/lib/types";
+import { reorderLiveRegionProps, useKeyboardReorder } from "@openoak/shared/hooks/use-keyboard-reorder";
 import { useTaskDrag } from "@/hooks/use-task-drag";
 import TaskPageControls from "@/components/task-page-controls";
 import type { PaginatedTaskView } from "@/hooks/use-paginated-tasks";
@@ -74,10 +75,26 @@ export default function TaskListView({
 
   // Drag is always enabled. In custom mode, use hook's managed order.
   // In other modes, use the sort-applied order (hook stays synced to it).
-  const { orderedTasks, draggingIndex, dragOverIndex, getItemDragProps, getTouchProps } =
+  const { listRef, orderedTasks, draggingIndex, dragOverIndex, getItemDragProps, getHoldProps, moveTask } =
     useTaskDrag(tasksForHook, onReorder);
+  const reorderHintId = useId();
+  const reorderHint = "Press Alt+Up or Alt+Down to move this task.";
+  const reorderFocus = useRef<HTMLElement | null>(null);
+  const keyboard = useKeyboardReorder<string>((taskId, direction, event) => {
+    const result = moveTask(taskId, direction);
+    if (!result) return;
+    if (event.currentTarget instanceof HTMLElement) reorderFocus.current = event.currentTarget;
+    return result;
+  });
 
   const displayTasks = sort === "custom" && !fixedOrder ? orderedTasks : sortedActive;
+
+  useLayoutEffect(() => {
+    // Moving a keyed row can detach its focused control from the document.
+    const control = reorderFocus.current;
+    reorderFocus.current = null;
+    if (control?.isConnected && document.activeElement === document.body) control.focus();
+  }, [displayTasks]);
   const plannedBoundaries = pagination.plannedCounts ? getPlannedBoundaries(getDeviceTimeZone()) : null;
   const groupFor = (task?: Task) =>
     plannedBoundaries && task?.dueDate ? getPlannedGroup(task.dueDate, plannedBoundaries) : null;
@@ -132,10 +149,8 @@ export default function TaskListView({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isMultiSelectMode, onToggleSelect, selectableIds, selectedIds]);
 
-  const n = displayTasks.length;
-  const isDragging = draggingIndex !== null;
-  const dragDisabledAcrossPages =
-    fixedOrder || pagination.active.totalCount > pagination.active.itemCount || pagination.active.hasPrevious;
+  const reorderEnabled = !isMultiSelectMode && !fixedOrder &&
+    pagination.active.totalCount <= pagination.active.itemCount && !pagination.active.hasPrevious;
 
   if (pagination.isInitialLoading) {
     return (
@@ -178,41 +193,50 @@ export default function TaskListView({
   return (
     <div className="flex flex-col flex-1">
       {shouldShowTaskEmptyState(pagination.active.totalCount, activeTasks.length) && emptyState}
-      <div className="space-y-2">
+      <div className="sr-only" {...reorderLiveRegionProps}>
+        <span key={keyboard.announcement.revision}>{keyboard.announcement.text}</span>
+      </div>
+      {reorderEnabled && <p id={reorderHintId} className="sr-only">{reorderHint}</p>}
+      <div ref={listRef} className="space-y-2 [--openoak-drop-inset:1rem]">
         {displayTasks.map((task, index) => {
           const group = groupFor(task);
           const isFirstInGroup = group && groupFor(displayTasks[index - 1]) !== group;
           const isItemDragging = draggingIndex === index;
-          const showIndicatorAbove =
-            dragOverIndex === index && isDragging && draggingIndex !== index;
+          const dropEdge = draggingIndex === null ? undefined
+            : dragOverIndex === index && !isItemDragging ? "before"
+            : index === displayTasks.length - 1 && dragOverIndex === displayTasks.length ? "after"
+            : undefined;
 
           return (
-            <div key={task.id} data-task-index={index} className="relative">
+            <div key={task.id}>
               {isFirstInGroup && (
                 <h2 className="inline-flex items-center gap-2 rounded-lg bg-background/90 px-3 py-1.5 my-2 text-sm font-semibold">
                   {group} <span className="text-muted-foreground">{pagination.plannedCounts?.[group]}</span>
                 </h2>
               )}
-              {showIndicatorAbove && (
-                <div className="h-0.5 bg-primary rounded mx-4 mb-1" />
-              )}
-              <TaskItem
-                task={task}
-                isSelected={selectedTaskId === task.id}
-                onSelect={handleSelectTask}
-                dragProps={isMultiSelectMode || dragDisabledAcrossPages ? undefined : getItemDragProps(index)}
-                touchProps={isMultiSelectMode || dragDisabledAcrossPages ? undefined : getTouchProps(index)}
-                isDragging={isItemDragging}
-                isMultiSelectMode={isMultiSelectMode}
-                isMultiSelected={selectedIds?.has(task.id)}
-                onToggleMultiSelect={handleMultiSelectToggle}
-              />
+              <div data-task-index={index} data-drop-edge={dropEdge} className="openoak-drop-anchor">
+                <div className="openoak-drag-item" data-dragging={isItemDragging || undefined}>
+                  <TaskItem
+                    task={task}
+                    isSelected={selectedTaskId === task.id}
+                    onSelect={handleSelectTask}
+                    dragProps={reorderEnabled ? getItemDragProps(index) : undefined}
+                    holdProps={reorderEnabled ? getHoldProps(task.id) : undefined}
+                    reorderProps={reorderEnabled && displayTasks.length > 1 ? {
+                      onKeyDown: (event) => keyboard.onKeyDown(event, task.id),
+                      title: reorderHint,
+                      "aria-describedby": reorderHintId,
+                      "aria-keyshortcuts": "Alt+ArrowUp Alt+ArrowDown",
+                    } : undefined}
+                    isMultiSelectMode={isMultiSelectMode}
+                    isMultiSelected={selectedIds?.has(task.id)}
+                    onToggleMultiSelect={handleMultiSelectToggle}
+                  />
+                </div>
+              </div>
             </div>
           );
         })}
-        {dragOverIndex === n && isDragging && (
-          <div className="h-0.5 bg-primary rounded mx-4 mt-1" />
-        )}
       </div>
 
       <TaskPageControls {...pagination.active} />

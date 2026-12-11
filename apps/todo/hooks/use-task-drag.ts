@@ -6,13 +6,8 @@ import type { Task } from "@/lib/types";
 import { reorderTasks } from "@/app/actions";
 import { toast } from "sonner";
 
-interface TouchState {
-  taskIndex: number;
-  startY: number;
-  startX: number;
-  timer: ReturnType<typeof setTimeout> | null;
-  active: boolean;
-}
+import { useTouchHold } from "@openoak/shared/hooks/use-touch-hold";
+import type { ReorderDirection } from "@openoak/shared/hooks/use-keyboard-reorder";
 
 /**
  * Returns insertion index (0..n) from a clientY coordinate.
@@ -20,12 +15,8 @@ interface TouchState {
  * whose midpoint is below the cursor (meaning "insert before it").
  * Returns n if cursor is below all midpoints (insert at end).
  */
-function calcInsertIndex(clientY: number, n: number): number {
-  const elements = Array.from(document.querySelectorAll("[data-task-index]")).sort(
-    (a, b) =>
-      parseInt(a.getAttribute("data-task-index") ?? "0") -
-      parseInt(b.getAttribute("data-task-index") ?? "0")
-  );
+function calcInsertIndex(list: HTMLDivElement | null, clientY: number, n: number): number {
+  const elements = list?.querySelectorAll("[data-task-index]") ?? [];
   for (const el of elements) {
     const rect = el.getBoundingClientRect();
     const elIndex = parseInt(el.getAttribute("data-task-index") ?? "-1");
@@ -46,7 +37,7 @@ export function useTaskDrag(tasks: Task[], onReorder?: (newOrder: Task[]) => voi
   const draggingIndexRef = useRef<number | null>(null);
   const dragOverIndexRef = useRef<number | null>(null);
   const orderedTasksRef = useRef<Task[]>(orderedTasks);
-  const touchState = useRef<TouchState | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   // Keep onReorder in a ref so performReorder (stable callback) always sees the latest value
   const onReorderRef = useRef(onReorder);
   useEffect(() => { onReorderRef.current = onReorder; }, [onReorder]);
@@ -55,18 +46,15 @@ export function useTaskDrag(tasks: Task[], onReorder?: (newOrder: Task[]) => voi
     orderedTasksRef.current = orderedTasks;
   }, [orderedTasks]);
 
-  useEffect(() => { draggingIndexRef.current = draggingIndex; }, [draggingIndex]);
-  useEffect(() => { dragOverIndexRef.current = dragOverIndex; }, [dragOverIndex]);
+  const startDrag = useCallback((index: number) => {
+    draggingIndexRef.current = index;
+    setDraggingIndex(index);
+  }, []);
 
-  // Fade the AddTaskBar via CSS body attribute while dragging
-  useEffect(() => {
-    if (typeof document === "undefined") return;
-    if (draggingIndex !== null) {
-      document.body.dataset.taskDragging = "true";
-    } else {
-      delete document.body.dataset.taskDragging;
-    }
-  }, [draggingIndex]);
+  const setDropIndex = useCallback((index: number | null) => {
+    dragOverIndexRef.current = index;
+    setDragOverIndex(index);
+  }, []);
 
   const clearDragState = useCallback(() => {
     setDraggingIndex(null);
@@ -110,20 +98,16 @@ export function useTaskDrag(tasks: Task[], onReorder?: (newOrder: Task[]) => voi
       // When over a sidebar drop target, clear the position indicator
       // and let the sidebar handle the cross-list drop.
       if ((e.target as Element | null)?.closest("[data-task-drop-target]")) {
-        if (dragOverIndexRef.current !== null) {
-          setDragOverIndex(null);
-          dragOverIndexRef.current = null;
-        }
+        setDropIndex(null);
         return;
       }
 
       e.preventDefault();
       if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
 
-      const newIndex = calcInsertIndex(e.clientY, orderedTasksRef.current.length);
+      const newIndex = calcInsertIndex(listRef.current, e.clientY, orderedTasksRef.current.length);
       if (dragOverIndexRef.current !== newIndex) {
-        setDragOverIndex(newIndex);
-        dragOverIndexRef.current = newIndex;
+        setDropIndex(newIndex);
       }
     };
 
@@ -157,7 +141,7 @@ export function useTaskDrag(tasks: Task[], onReorder?: (newOrder: Task[]) => voi
       document.removeEventListener("dragover", handleDragOver);
       document.removeEventListener("drop", handleDrop);
     };
-  }, [performReorder, clearDragState]);
+  }, [performReorder, clearDragState, setDropIndex]);
 
   // Desktop: item is only a drag source; all drop logic is in the global listeners above
   const getItemDragProps = useCallback(
@@ -166,67 +150,44 @@ export function useTaskDrag(tasks: Task[], onReorder?: (newOrder: Task[]) => voi
       onDragStart: (e: React.DragEvent) => {
         e.dataTransfer.setData("text/plain", orderedTasksRef.current[index]?.id ?? "");
         e.dataTransfer.effectAllowed = "move";
-        setDraggingIndex(index);
-        draggingIndexRef.current = index;
+        startDrag(index);
       },
       onDragEnd: clearDragState,
     }),
-    [clearDragState]
+    [clearDragState, startDrag]
   );
 
-  // Mobile touch handlers
-  const getTouchProps = useCallback(
-    (index: number) => ({
-      onTouchStart: (e: React.TouchEvent) => {
-        const touch = e.touches[0];
-        const timer = setTimeout(() => {
-          if (touchState.current && !touchState.current.active) {
-            touchState.current.active = true;
-            if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(20);
-            setDraggingIndex(index);
-            draggingIndexRef.current = index;
-            setDragOverIndex(index);
-            dragOverIndexRef.current = index;
-          }
-        }, 600);
-        touchState.current = { taskIndex: index, startY: touch.clientY, startX: touch.clientX, timer, active: false };
-      },
-      onTouchMove: (e: React.TouchEvent) => {
-        const state = touchState.current;
-        if (!state) return;
-        const touch = e.touches[0];
-        const dy = Math.abs(touch.clientY - state.startY);
-        const dx = Math.abs(touch.clientX - state.startX);
+  const getHoldProps = useTouchHold<string>({
+    onActivate(taskId) {
+      const index = orderedTasksRef.current.findIndex((task) => task.id === taskId);
+      if (index < 0) return;
+      startDrag(index);
+      setDropIndex(index);
+    },
+    onMove(_taskId, { clientY }) {
+      if (draggingIndexRef.current === null) return;
+      setDropIndex(calcInsertIndex(listRef.current, clientY, orderedTasksRef.current.length));
+    },
+    onDrop(taskId) {
+      const from = draggingIndexRef.current;
+      const to = dragOverIndexRef.current;
+      if (from !== null && to !== null && orderedTasksRef.current[from]?.id === taskId) {
+        performReorder(from, to);
+      }
+      clearDragState();
+    },
+    onCancel: clearDragState,
+  });
 
-        if (!state.active && (dy > 10 || dx > 10)) {
-          if (state.timer) clearTimeout(state.timer);
-          touchState.current = null;
-          return;
-        }
-        if (!state.active) return;
-        e.preventDefault();
+  function moveTask(taskId: string, direction: ReorderDirection) {
+    if (draggingIndexRef.current !== null) return;
+    const current = orderedTasksRef.current;
+    const from = current.findIndex((task) => task.id === taskId);
+    const destination = from + direction;
+    if (from < 0 || destination < 0 || destination >= current.length) return;
+    performReorder(from, direction === 1 ? destination + 1 : destination);
+    return { position: destination + 1, total: current.length };
+  }
 
-        const newIndex = calcInsertIndex(touch.clientY, orderedTasksRef.current.length);
-        if (newIndex !== dragOverIndexRef.current) {
-          setDragOverIndex(newIndex);
-          dragOverIndexRef.current = newIndex;
-        }
-      },
-      onTouchEnd: () => {
-        const state = touchState.current;
-        if (!state) return;
-        if (state.timer) clearTimeout(state.timer);
-        if (state.active) {
-          const from = draggingIndexRef.current;
-          const to = dragOverIndexRef.current;
-          if (from !== null && to !== null && from !== to) performReorder(from, to);
-          clearDragState();
-        }
-        touchState.current = null;
-      },
-    }),
-    [performReorder, clearDragState]
-  );
-
-  return { orderedTasks, draggingIndex, dragOverIndex, getItemDragProps, getTouchProps };
+  return { listRef, orderedTasks, draggingIndex, dragOverIndex, getItemDragProps, getHoldProps, moveTask };
 }
