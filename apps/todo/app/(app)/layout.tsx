@@ -10,6 +10,8 @@ import TaskDetailPanel from "@/components/task-detail-panel";
 import SearchBar from "@/components/search-bar";
 import KeyboardShortcuts from "@/components/keyboard-shortcuts";
 import SettingsMenu from "@/components/settings-menu";
+import { usesSharedAuth } from "@/lib/auth-mode";
+import { suiteUrls } from "../../../../shared/suite-config";
 import ClientErrorBoundary from "@/components/client-error-boundary";
 import Logo from "@/components/logo";
 import { MobileViewportSync } from "@/components/mobile-viewport-sync";
@@ -64,7 +66,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </ClientErrorBoundary>
         <SearchBar />
         <KeyboardShortcuts />
-        <SettingsMenu />
+        <SettingsMenu accountUrl={usesSharedAuth ? suiteUrls().account : undefined} />
         <Toaster />
       </DataHydrator>
     </Suspense>

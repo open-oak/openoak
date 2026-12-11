@@ -5,6 +5,7 @@
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "exports": {
+    "./chrome/*": "./chrome/*.tsx",
     "./ui/*": "./ui/*.tsx",
     "./lib/*": "./lib/*.ts",
     "./styles/*": "./styles/*",

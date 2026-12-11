@@ -80,7 +80,7 @@ try {
     await toolbar.click();
     await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
     await page.getByRole("combobox", { name: "Done list" }).selectOption("doing");
-    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("button", { name: "Close settings", exact: true }).click();
     const card = page.locator('[data-task-id="1"]');
     await card.focus();
     await page.keyboard.press("Alt+ArrowRight");

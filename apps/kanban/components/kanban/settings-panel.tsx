@@ -1,14 +1,19 @@
 "use client";
 
-import { buildVersion } from "../../../../shared/build-version";
-import { Download, LogOut, Upload } from "lucide-react";
-import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { createContext, useContext, useId, useState } from "react";
+import { SettingsDialog } from "@openoak/shared/chrome/settings-dialog";
+import {
+  AboutSection, AccountSection, DataSection, SettingsRow, SettingsSection, SoftwareLicenses,
+} from "@openoak/shared/chrome/settings-sections";
 import type { KanbanList } from "@/lib/kanban-data";
 import { authClient } from "@/lib/auth-client";
 import { licenses } from "./constants";
-import { ActionRow, SettingsSection } from "./primitives";
+
+const AccountUrlContext = createContext<string | undefined>(undefined);
+
+export function SettingsAccountProvider({ accountUrl, children }: { accountUrl: string; children: React.ReactNode }) {
+  return <AccountUrlContext.Provider value={accountUrl}>{children}</AccountUrlContext.Provider>;
+}
 
 export function SettingsPanel({
   open, name, email,
@@ -27,70 +32,74 @@ export function SettingsPanel({
   onExportBoards: () => void;
   onImportBoards: () => void;
 }) {
-  const [view, setView] = useState<"main" | "licenses">("main");
-  const legalUrl = process.env.NEXT_PUBLIC_LEGAL_URL?.trim();
-  const close = () => { setView("main"); onClose(); };
+  const [showLicenses, setShowLicenses] = useState(false);
+  const accountUrl = useContext(AccountUrlContext);
+  const doneListId = useId();
+
+  function close() {
+    setShowLicenses(false);
+    onClose();
+  }
+
+  async function signOut() {
+    await authClient.signOut();
+    window.localStorage.removeItem("openkanban-offline-account");
+    const accountUrl = process.env.NEXT_PUBLIC_ACCOUNT_URL?.trim();
+    window.location.assign(accountUrl ? `${accountUrl}/login` : "/login");
+  }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next) close(); }}>
-      <DialogContent
-        showCloseButton={false}
-        className="kanban-mobile-viewport-dialog inset-0 flex h-dvh w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 bg-[var(--solid-card)] p-0 sm:inset-auto sm:left-1/2 sm:top-1/2 sm:h-auto sm:max-h-[85dvh] sm:max-w-[520px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:border"
-      >
-        <DialogHeader className="kanban-mobile-dialog-header flex-row items-center gap-2 border-b px-3 py-3 text-left">
-          <Button variant="ghost" className="px-2 text-muted-foreground hover:text-foreground max-[900px]:h-11" onClick={view === "licenses" ? () => setView("main") : close}>
-            {view === "licenses" ? "Back" : "Close"}
-          </Button>
-          <div>
-            <DialogTitle>{view === "licenses" ? "Software licenses" : "Settings"}</DialogTitle>
-            <DialogDescription className={view === "licenses" ? undefined : "sr-only"}>
-              {view === "licenses" ? "Open source acknowledgements" : "Application settings"}
-            </DialogDescription>
-          </div>
-        </DialogHeader>
-
-        {view === "licenses" ? (
-          <div className="kanban-mobile-dialog-body min-h-0 flex-1 overflow-y-auto p-5">
-            <div className="license-list">
-              {licenses.map((item) => (
-                <div key={item.name} className="license-row">
-                  <span><strong>{item.name}</strong><small>{item.author} · {item.version}</small></span>
-                  <span className="license-pill">{item.license}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <div className="kanban-mobile-dialog-body min-h-0 flex-1 overflow-y-auto p-5">
-            <SettingsSection title="Board">
-              {doneList && <label className="grid gap-1 px-4 py-3 text-sm">
-                Done list
-                <select className="field" value={doneList.id ?? ""} onChange={(event) => doneList.onChange(event.target.value || null)}>
-                  <option value="">None</option>
-                  {doneList.lists.map((list) => <option key={list.id} value={list.id}>{list.name}</option>)}
-                </select>
-              </label>}
-              {canDeleteBoard && <ActionRow label={boardCount > 1 ? "Delete board" : "Reset board"} sublabel={boardCount > 1 ? "Remove the active board" : "Clear the only board"} destructive onClick={onDeleteBoard} />}
-            </SettingsSection>
-
-            <SettingsSection title="Data">
-              <ActionRow icon={<Download className="size-4" />} label="Export boards" sublabel="Download a JSON backup" onClick={onExportBoards} />
-              <ActionRow icon={<Upload className="size-4" />} label="Import boards" sublabel="Open an OpenKanban JSON backup" onClick={onImportBoards} />
-            </SettingsSection>
-
-            <SettingsSection title="Account">
-              <ActionRow label={name || "Account"} sublabel={email} />
-              <Button variant="ghost" className="h-auto w-full justify-start px-4 py-3 text-destructive hover:text-destructive" type="button" onClick={async () => { await authClient.signOut(); window.localStorage.removeItem("openkanban-offline-account"); const accountUrl = process.env.NEXT_PUBLIC_ACCOUNT_URL?.trim(); window.location.assign(accountUrl ? `${accountUrl}/login` : "/login"); }}><LogOut className="size-4" />Sign out</Button>
-            </SettingsSection>
-
-            <SettingsSection title="About">
-              <ActionRow label="Version" trailing={<span className="version-pill">{buildVersion(process.env.NEXT_PUBLIC_APP_VERSION, process.env.NEXT_PUBLIC_BUILD_REVISION)}</span>} />
-              {legalUrl && <ActionRow label="Terms & privacy" sublabel="Legal information" onClick={() => window.open(legalUrl, "_blank")} />}
-              <ActionRow label="Software licenses" sublabel="Open source acknowledgements" onClick={() => setView("licenses")} />
-            </SettingsSection>
-          </div>
+    <SettingsDialog
+      open={open}
+      onClose={close}
+      title={showLicenses ? "Software licenses" : "Settings"}
+      description={showLicenses ? "Open source acknowledgements" : undefined}
+      onBack={showLicenses ? () => setShowLicenses(false) : undefined}
+      returnFocus={(opener) => {
+        const label = opener?.closest(".app-sidebar") ? "Open menu" : "Board actions";
+        const triggers = document.querySelectorAll<HTMLButtonElement>(`button[aria-label="${label}"]`);
+        Array.from(triggers).find((trigger) => trigger.getClientRects().length > 0)?.focus();
+      }}
+      className="max-md:top-[var(--kanban-viewport-offset-top,0px)] max-md:h-[var(--kanban-viewport-height,100dvh)]"
+    >
+      {showLicenses ? <SoftwareLicenses licenses={licenses} /> : <>
+        {(doneList || canDeleteBoard) && (
+          <SettingsSection title="Board">
+            {doneList && (
+              <SettingsRow
+                label="Done list"
+                htmlFor={doneListId}
+                trailing={
+                  <select id={doneListId} className="field max-w-48" value={doneList.id ?? ""} onChange={(event) => doneList.onChange(event.target.value || null)}>
+                    <option value="">None</option>
+                    {doneList.lists.map((list) => <option key={list.id} value={list.id}>{list.name}</option>)}
+                  </select>
+                }
+              />
+            )}
+            {canDeleteBoard && (
+              <SettingsRow
+                label={boardCount > 1 ? "Delete board" : "Reset board"}
+                sublabel={boardCount > 1 ? "Remove the active board" : "Clear the only board"}
+                destructive
+                onClick={onDeleteBoard}
+              />
+            )}
+          </SettingsSection>
         )}
-      </DialogContent>
-    </Dialog>
+
+        <DataSection
+          importAction={{ label: "Import boards", onClick: onImportBoards }}
+          exportAction={{ label: "Export boards", onClick: onExportBoards }}
+        />
+        <AccountSection name={name} email={email} accountUrl={accountUrl} onSignOut={signOut} />
+        <AboutSection
+          version={process.env.NEXT_PUBLIC_APP_VERSION}
+          revision={process.env.NEXT_PUBLIC_BUILD_REVISION}
+          legalUrl={process.env.NEXT_PUBLIC_LEGAL_URL?.trim()}
+          onShowLicenses={() => setShowLicenses(true)}
+        />
+      </>}
+    </SettingsDialog>
   );
 }
