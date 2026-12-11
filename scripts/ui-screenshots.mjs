@@ -288,9 +288,18 @@ async function seedProduct(app, page, pool, schema) {
   }
 }
 
+async function blockHotReload(context) {
+  // A dev build can finish compiling while a new context opens a route.
+  // The runner uses a fixed checkout and does not need live updates.
+  await context.routeWebSocket(/\/_next\/hmr(?:\?|$)/, () => {
+    // Leave the intercepted socket open without connecting it to Next.
+  });
+}
+
 async function signUp(browser, app, origin, server, pool, schema) {
   const context = await browser.newContext({ baseURL: origin, viewport: { width: 1280, height: 900 } });
   try {
+    await blockHotReload(context);
     await authRequest(context, origin, "sign-up", identity);
     if (app === "account") {
       const deadline = Date.now() + 5000;
@@ -371,6 +380,7 @@ async function captureViewport(browser, options, render) {
   for (let attempt = 0; ; attempt++) {
     const context = await browser.newContext(options);
     try {
+      await blockHotReload(context);
       await render(context);
       return;
     } catch (error) {
