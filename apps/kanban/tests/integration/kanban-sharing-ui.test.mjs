@@ -79,7 +79,7 @@ try {
     await page.goto(invite);
     if (!hosted) {
       await page.getByRole("link",{name:"Sign in to join"}).click();await page.getByLabel("Email",{exact:true}).fill(member.email);await page.getByLabel("Password",{exact:true}).fill("test-password-only");await page.getByRole("button",{name:"Sign in",exact:true}).click();
-      await guestPage.getByRole("link",{name:"Sign in to join"}).click();await guestPage.getByRole("button",{name:"Need an account? Sign up"}).click();await guestPage.getByLabel("Name",{exact:true}).fill("Signup Invitee");await guestPage.getByLabel("Email",{exact:true}).fill(randomUUID()+"@example.test");await guestPage.getByLabel("Password",{exact:true}).fill("test-password-only");await guestPage.getByRole("button",{name:"Create account",exact:true}).click();await guestPage.getByRole("button",{name:"Join board",exact:true}).waitFor();
+      await guestPage.getByRole("link",{name:"Sign in to join"}).click();await guestPage.getByRole("button",{name:"Create account",exact:true}).click();await guestPage.getByLabel("Name",{exact:true}).fill("Signup Invitee");await guestPage.getByLabel("Email",{exact:true}).fill(randomUUID()+"@example.test");await guestPage.getByLabel("Password",{exact:true}).fill("test-password-only");await guestPage.getByRole("button",{name:"Create account",exact:true}).click();await guestPage.getByRole("button",{name:"Join board",exact:true}).waitFor();
     }
     await page.getByRole("button",{name:"Join board",exact:true}).waitFor();
     assert.equal((await database.pool.query('SELECT count(*)::int n FROM "KanbanBoardMember" WHERE "boardKey"=$1',[board.boardKey])).rows[0].n,0);
