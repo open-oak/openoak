@@ -68,6 +68,35 @@ These tests create and drop schemas. See the
 the `ACCOUNT_TEST_DATABASE_URL` and `SUITE_TEST_DATABASE_URL` settings.
 Use synthetic data and keep integration tests away from production databases.
 
+## UI screenshot baseline
+
+Install the dependencies, Prisma clients, and Chromium as described above.
+Set `SUITE_TEST_DATABASE_URL` to a disposable database on local PostgreSQL.
+You can override this per app with `TODO_TEST_DATABASE_URL`,
+`KANBAN_TEST_DATABASE_URL`, `OUTLINE_TEST_DATABASE_URL`, or
+`ACCOUNT_TEST_DATABASE_URL`. The database role needs permission to create
+schemas. The runner migrates and removes a separate schema for each app.
+
+```sh
+npm run ui:screenshots -- --out ./baseline-before
+npm run ui:screenshots -- --compare ./baseline-before ./baseline-after
+```
+
+Capture into a directory without PNG files. The default is
+`.ui-screenshots/<git-sha>/`, which Git ignores. The runner starts and stops
+one Next.js development server at a time on ports 3910–3919. Development
+mode supports Account's local verification log and avoids four production
+builds. Next.js may generate app-level `AGENTS.md` and `next-env.d.ts`
+files during startup. Todo, Kanban, and Outline use standalone sign-in.
+Account uses a local verification link and sends no email.
+
+The runner captures light and dark browser preferences at 390, 820, and
+1280 px wide and 900 px high. It captures mobile sidebars at 390 px and
+also at 820 px for Kanban. Account screens keep
+their app-defined colors. For consistent results, use the same OS, fonts,
+and Chromium version. Comparison checks byte equality and reports the
+percentage difference in PNG file size.
+
 ## Pull requests
 
 Describe the problem, the resulting behavior, and the checks you ran.
