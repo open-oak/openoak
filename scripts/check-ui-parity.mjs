@@ -40,23 +40,31 @@ function filesIn(directory) {
 const tsxSource = (file) =>
   ts.createSourceFile(file, readFileSync(filePath(file), "utf8"), ts.ScriptTarget.Latest, true);
 const componentName = (name) => name.replace(/[-_]/g, "").toLowerCase();
-const sharedNames = new Set();
-
-for (const file of [...filesIn("shared/ui"), ...filesIn("shared/chrome")]) {
-  if (!file.endsWith(".tsx")) continue;
-  sharedNames.add(componentName(path.basename(file, ".tsx")));
+function componentNames(file) {
+  const names = [path.basename(file, path.extname(file))];
   for (const statement of tsxSource(file).statements) {
-    if (ts.isExportDeclaration(statement) && statement.exportClause && ts.isNamedExports(statement.exportClause)) {
+    if (ts.isExportDeclaration(statement) && !statement.isTypeOnly
+      && statement.exportClause && ts.isNamedExports(statement.exportClause)) {
       for (const { name, isTypeOnly } of statement.exportClause.elements) {
-        if (!statement.isTypeOnly && !isTypeOnly && /^[A-Z]/.test(name.text)) sharedNames.add(componentName(name.text));
+        if (!isTypeOnly && /^[A-Z]/.test(name.text)) names.push(name.text);
       }
-    } else if (statement.modifiers?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword)) {
-      if (ts.isFunctionDeclaration(statement) && /^[A-Z]/.test(statement.name?.text ?? "")) {
-        sharedNames.add(componentName(statement.name.text));
+    }
+    if (!statement.modifiers?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword)) continue;
+    if (ts.isFunctionDeclaration(statement) && /^[A-Z]/.test(statement.name?.text ?? "")) {
+      names.push(statement.name.text);
+    }
+    if (ts.isVariableStatement(statement)) {
+      for (const { name } of statement.declarationList.declarations) {
+        if (ts.isIdentifier(name) && /^[A-Z]/.test(name.text)) names.push(name.text);
       }
     }
   }
+  return names.map(componentName);
 }
+
+const sharedNames = new Set([...filesIn("shared/ui"), ...filesIn("shared/chrome")]
+  .filter((file) => file.endsWith(".tsx"))
+  .flatMap(componentNames));
 
 function checkColors(file) {
   const allowed = new Set((colorExceptions[file] ?? []).flatMap(({ declarations }) => declarations));
@@ -163,8 +171,9 @@ function checkLabels(file) {
 
 for (const file of filesIn("apps")) {
   if (/^apps\/[^/]+\/components\/ui\/.+\.[jt]sx?$/.test(file)) {
-    const name = componentName(path.basename(file, path.extname(file)));
-    if (sharedNames.has(name)) errors.push(`${file}: import this shared component from @openoak/shared`);
+    if (componentNames(file).some((name) => sharedNames.has(name))) {
+      errors.push(`${file}: import this shared component from @openoak/shared`);
+    }
   }
   if (/^apps\/[^/]+\/app\/.+\.css$/.test(file)) checkColors(file);
   if (file.endsWith(".tsx")) checkLabels(file);
