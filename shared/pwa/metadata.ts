@@ -1,4 +1,5 @@
 import type { Metadata, MetadataRoute, Viewport } from "next";
+import themeColors from "../theme/colors.json" with { type: "json" };
 import apps from "./apps.json" with { type: "json" };
 
 export type PwaApp = keyof typeof apps;
@@ -14,8 +15,8 @@ export function createManifest(app: PwaApp): MetadataRoute.Manifest {
     start_url: "/",
     scope: "/",
     display: "standalone",
-    background_color: "#f5f5f5",
-    theme_color: "#f5f5f5",
+    background_color: themeColors.light,
+    theme_color: themeColors.light,
     categories: ["productivity"],
     icons: [
       { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
@@ -38,6 +39,6 @@ export function pwaMetadata(app: PwaApp): Metadata {
 }
 
 export const pwaThemeColor: Viewport["themeColor"] = [
-  { media: "(prefers-color-scheme: light)", color: "#f5f5f5" },
-  { media: "(prefers-color-scheme: dark)", color: "#1e1e1e" },
+  { media: "(prefers-color-scheme: light)", color: themeColors.light },
+  { media: "(prefers-color-scheme: dark)", color: themeColors.dark },
 ];
