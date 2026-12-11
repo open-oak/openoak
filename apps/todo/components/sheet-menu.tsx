@@ -1,6 +1,5 @@
 "use client";
 
-import { ChevronLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
 import React from "react";
 import ActionRow from "@/components/action-row";
@@ -62,9 +61,8 @@ export function SheetBackHeader({ label, onBack }: { label: string; onBack: () =
     <div className="flex items-center gap-1 px-3 pb-2 border-b border-border/60">
       <button
         onClick={onBack}
-        className="flex items-center gap-1 p-2 rounded-lg hover:bg-accent transition-colors text-muted-foreground hover:text-foreground"
+        className="flex items-center p-2 rounded-lg hover:bg-accent transition-colors text-muted-foreground hover:text-foreground"
       >
-        <ChevronLeft className="w-4 h-4" />
         <span className="text-sm font-medium">Back</span>
       </button>
       <span className="text-[15px] font-semibold ml-1">{label}</span>
