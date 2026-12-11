@@ -15,7 +15,6 @@ import {
   ListChecks,
   ListOrdered,
   ListTree,
-  Plus,
   Redo2,
   RotateCcw,
   Underline,
@@ -28,6 +27,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { EmptyState } from "@openoak/shared/chrome/empty-state";
+import type { SaveState as ChromeSaveState } from "@openoak/shared/chrome/save-status";
+import { notify } from "@openoak/shared/chrome/toaster";
+import { Button } from "@/components/ui/button";
 import { HeadingFolds, revealHeadingSelection, searchHeadingFolds, setAllHeadingFolds } from "@/lib/heading-folds";
 import { cn } from "@/lib/utils";
 import {
@@ -59,6 +62,7 @@ export function Editor({
   note,
   loading,
   saveState,
+  displaySaveState,
   message,
   autoFocusTitleFor,
   onChange,
@@ -83,6 +87,7 @@ export function Editor({
   note: NoteItem | null;
   loading: boolean;
   saveState: SaveState;
+  displaySaveState: ChromeSaveState;
   message: string | null;
   /** Id of a note whose title should take focus once — set for a note just created. */
   autoFocusTitleFor: string | null;
@@ -109,7 +114,6 @@ export function Editor({
   const pendingBodyEditorRef = useRef<TiptapEditor | null>(null);
   const bodyUpdateTimerRef = useRef<number | null>(null);
   const [linkSelection, setLinkSelection] = useState<LinkSelection | null>(null);
-  const [copyMessage, setCopyMessage] = useState("");
   const noteId = note?.id ?? null;
   const noteBody = note?.body ?? "";
   const editorContent = noteBodyToEditorContent(noteBody);
@@ -138,7 +142,7 @@ export function Editor({
         ...createNoteEditorExtensions(),
         LinkShortcut,
         HeadingFolds.configure({ noteId }),
-        Placeholder.configure({ placeholder: "Start outlining..." }),
+        Placeholder.configure({ placeholder: "Start writing…" }),
       ],
       content: editorContent.content,
       contentType: editorContent.contentType,
@@ -258,12 +262,11 @@ export function Editor({
   const copyNote = useCallback(async () => {
     if (loading || !note || !richEditor || richEditor.isDestroyed) return;
     const text = formatNoteMarkdown(displayTitle(note), richEditor.getMarkdown());
-    setCopyMessage("");
     try {
       await navigator.clipboard.writeText(text);
-      setCopyMessage("Note copied.");
+      notify.success("Note copied.");
     } catch {
-      setCopyMessage("Could not copy note.");
+      notify.error("Could not copy note.");
     }
   }, [loading, note, richEditor]);
   useImperativeHandle(copyRef, () => copyNote, [copyNote]);
@@ -274,23 +277,21 @@ export function Editor({
 
   if (!note) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
-        <div className="flex size-16 items-center justify-center rounded-[28%] bg-[var(--notes-accent)] text-[var(--notes-accent-text)] shadow-lg">
-          <ListTree className="size-8" />
-        </div>
-        <h2 className="mt-5 text-2xl font-bold">{createFolderName ? `No notes in ${createFolderName} yet` : "No note selected"}</h2>
-        <p className="mt-2 max-w-sm text-sm leading-6 text-muted-foreground">
-          Create a note or pick one from the sidebar to start structuring your work.
-        </p>
-        {saveState === "error" && (
-          <p role="alert" className="mt-4 max-w-sm text-sm leading-6 text-red-700 dark:text-red-200">
-            {message ?? "Could not create note. Please try again."}
-          </p>
-        )}
-        <button type="button" className="notes-primary-button mt-6" onClick={onCreate}>
-          <Plus className="size-4" />
-          {createFolderName ? `New note in ${createFolderName}` : "Create a note"}
-        </button>
+      <div className="flex flex-1 flex-col items-center justify-center p-4">
+        <EmptyState
+          icon={<ListTree />}
+          title={createFolderName ? `No notes in ${createFolderName} yet` : "No note selected"}
+          description={
+            saveState === "error"
+              ? <span role="alert" className="text-destructive">{message ?? "Could not create note. Try again."}</span>
+              : "Create a note or pick one from the sidebar."
+          }
+          action={{
+            label: createFolderName ? `New note in ${createFolderName}` : "Create a note",
+            onClick: onCreate,
+            disabled: saveState === "saving",
+          }}
+        />
       </div>
     );
   }
@@ -342,15 +343,11 @@ export function Editor({
             />
           </div>
           {desktopActionsInside && (
-            <DesktopNoteActions saveState={saveState} note={note} folders={folders} onOpenAppearance={onOpenAppearance} onMoveToFolder={onMoveToFolder} onDownload={downloadNote} onOpenAiEdits={onOpenAiEdits} onCopy={copyNote} onFoldAll={loading ? undefined : foldAll} onDelete={onDeleteRequest} />
+            <DesktopNoteActions saveState={displaySaveState} note={note} folders={folders} onOpenAppearance={onOpenAppearance} onMoveToFolder={onMoveToFolder} onDownload={downloadNote} onOpenAiEdits={onOpenAiEdits} onCopy={copyNote} onFoldAll={loading ? undefined : foldAll} onDelete={onDeleteRequest} />
           )}
         </div>
         <FormattingToolbar className="notes-editor-column mt-3 pb-4" editor={richEditor} publicUrl={publicUrl} onPickNote={setLinkSelection} />
       </header>
-
-      <p role="status" className={cn("text-sm", copyMessage && "px-4 pt-2 md:px-5")}>
-        {copyMessage}
-      </p>
 
       {saveState === "error" && onRetry && (
         <div
@@ -359,14 +356,14 @@ export function Editor({
         >
           <AlertTriangle className="size-4 shrink-0" aria-hidden />
           <span className="min-w-0 flex-1">{message ?? "This note could not be saved."}</span>
-          <button type="button" className="notes-secondary-button" onClick={onRetry}>
+          <Button type="button" variant="outline" size="form" className="gap-2" onClick={onRetry}>
             <RotateCcw className="size-4" />
             Try again
-          </button>
+          </Button>
         </div>
       )}
 
-      <div className="notes-editor-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-pb-24 [overflow-anchor:none] md:scroll-pb-8">
+      <div className="notes-editor-scroll app-scroll-region min-h-0 flex-1 overflow-y-auto scroll-pb-24 [overflow-anchor:none] md:scroll-pb-8">
         <div className="notes-editor-column flex min-h-full flex-col py-4 md:py-8">
           <div className="mb-4 flex items-center gap-3 md:hidden">
             <input
@@ -480,12 +477,14 @@ function FormattingToolbar({ className, editor, publicUrl, onPickNote, mobile = 
 
   const renderActions = (items: ToolbarAction[]) => items.map(({ id, label, shortcut, icon: Icon, active, disabled, divider, run }) => (
     <div key={id} className={cn("flex shrink-0 items-center", divider && !mobile && "ml-1 border-l border-border/70 pl-2")}>
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size={Icon ? "icon-touch" : "form"}
         className={cn(
-          "flex size-11 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-35 md:size-8 md:rounded-lg",
-          !Icon && "w-auto px-2 text-sm",
-          active && "bg-[var(--notes-accent)] text-[var(--notes-accent-text)] hover:bg-[var(--notes-accent)] hover:text-[var(--notes-accent-text)]"
+          "text-muted-foreground",
+          Icon ? "size-11 md:size-8" : "h-11 w-auto px-2 md:h-8",
+          active && "bg-accent text-accent-foreground hover:bg-accent hover:text-accent-foreground"
         )}
         onMouseDown={(event) => event.preventDefault()}
         onClick={run}
@@ -496,7 +495,7 @@ function FormattingToolbar({ className, editor, publicUrl, onPickNote, mobile = 
         title={shortcut ? `${label} (${shortcut})` : label}
       >
         {Icon ? <Icon className="size-4" aria-hidden /> : label}
-      </button>
+      </Button>
     </div>
   ));
 
@@ -506,18 +505,18 @@ function FormattingToolbar({ className, editor, publicUrl, onPickNote, mobile = 
       <div className={cn("shrink-0", !mobile && "ml-1 border-l border-border/70 pl-2")}>
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
-            <button
+            <Button variant="ghost" size="icon-touch"
               type="button"
               disabled={!editor}
               aria-label="Link"
               title="Link"
               className={cn(
-                "flex size-11 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-35 md:size-8 md:rounded-lg",
-                state?.href && "bg-[var(--notes-accent)] text-[var(--notes-accent-text)]",
+                "size-11 text-muted-foreground md:size-8",
+                state?.href && "bg-accent text-accent-foreground",
               )}
             >
               <Link className="size-4" aria-hidden />
-            </button>
+            </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent>
             <DropdownMenuItem className="min-h-11 md:min-h-0" onSelect={() => {
@@ -542,15 +541,15 @@ function FormattingToolbar({ className, editor, publicUrl, onPickNote, mobile = 
         </DropdownMenu>
       </div>
       {mobile && (
-        <button
+        <Button variant="ghost" size="form"
           type="button"
-          className="h-11 rounded-xl px-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="text-muted-foreground"
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => setMoreOpen((open) => !open)}
           aria-expanded={moreOpen}
         >
           {moreOpen ? "Less" : "More"}
-        </button>
+        </Button>
       )}
       {mobile && moreOpen && (
         <div className="flex basis-full flex-wrap gap-1">

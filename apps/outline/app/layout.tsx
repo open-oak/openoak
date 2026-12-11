@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
-import { ColorModeScript } from "../../../shared/color-mode-script";
+import { ColorModeScript } from "../../../shared/theme/color-mode-script";
+import { ThemeColorSync } from "../../../shared/theme/theme-color-sync";
+import { Toaster } from "@openoak/shared/chrome/toaster";
 import { COLOR_MODE_STORAGE_KEY } from "@/components/notes/constants";
 import { pwaMetadata, pwaThemeColor } from "../../../shared/pwa/metadata";
 import { PwaControls } from "../../../shared/pwa/pwa-controls";
@@ -47,7 +49,12 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <head>
         <ColorModeScript storageKey={COLOR_MODE_STORAGE_KEY} nonce={nonce} />
       </head>
-      <body className="font-sans antialiased">{children}<PwaControls app="outline" /></body>
+      <body className="font-sans antialiased">
+        <ThemeColorSync />
+        {children}
+        <Toaster />
+        <PwaControls app="outline" />
+      </body>
     </html>
   );
 }

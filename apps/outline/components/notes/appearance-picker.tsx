@@ -43,8 +43,8 @@ export function AppearancePicker({
     <>
       {isMobile && (
         <Sheet open={open} onOpenChange={onOpenChange}>
-          <SheetContent side="bottom" showCloseButton={false} overlayClassName="!bg-transparent" className={bottomSheetContentClass("!bg-[var(--notes-panel-solid)] max-h-[80dvh] pb-0")}>
-            <SheetTitle className="sr-only">Theme &amp; appearance</SheetTitle>
+          <SheetContent side="bottom" showCloseButton={false} className={bottomSheetContentClass(" max-h-[80dvh] pb-0")}>
+            <SheetTitle className="sr-only">Theme &amp; background</SheetTitle>
             <SheetHandle />
             <SheetMenuScrollArea className="flex-1 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{pickerBody}</SheetMenuScrollArea>
           </SheetContent>
@@ -55,7 +55,7 @@ export function AppearancePicker({
         <>
           <div className="fixed inset-0 z-40" onClick={() => onOpenChange(false)} />
           <div
-            className="fixed z-50 max-h-[calc(100dvh-5rem)] w-[272px] overflow-y-auto rounded-2xl bg-[var(--notes-panel-solid)] p-4 shadow-2xl ring-1 ring-border/60 animate-in zoom-in-95 slide-in-from-top-2 duration-150"
+            className="fixed z-50 max-h-[calc(100dvh-5rem)] w-[272px] overflow-y-auto rounded-2xl bg-popover p-4 shadow-overlay ring-1 ring-border/60 animate-in zoom-in-95 slide-in-from-top-2 duration-150"
             style={anchor ? { top: anchor.top + 8, right: anchor.right } : { top: 80, right: 32 }}
           >
             {pickerBody}

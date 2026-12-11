@@ -15,7 +15,7 @@ test("folder names are trimmed, bounded, and compared case-insensitively", () =>
   assert.equal(folderNameKey("ℌome"), folderNameKey("Home"));
 });
 
-test("folder moves keep global search and All Notes visible", () => {
+test("folder moves keep global search and All notes visible", () => {
   assert.equal(folderMoveRemainsVisible("needle", "source", "target"), true);
   assert.equal(folderMoveRemainsVisible("", undefined, "target"), true);
 });
@@ -29,7 +29,7 @@ test("folder moves leave a scoped list only when moved into that scope", () => {
 
 test("an empty selected folder shows the create prompt on the app background", () => {
   assert.match(notesApp, /const selectedFolderIsEmpty = folders\.some/);
-  assert.match(notesApp, /!selectedFolderIsEmpty && "notes-panel notes-editor-panel"/);
+  assert.match(notesApp, /!selectedFolderIsEmpty && "app-panel-solid notes-editor-panel"/);
 });
 
 test("the folder migration expands existing notes without a backfill", () => {
@@ -45,9 +45,9 @@ test("mobile folder selection keeps the sidebar open", () => {
   assert.doesNotMatch(notesApp, /onSelectFolder=\{\(folderId\) => \{[^}]*requestClose/);
 });
 
-test("the sidebar only shows Unsorted Notes when it has notes and swaps the built-in icons", () => {
-  assert.match(notesSidebar, /label: "All Notes"[^\n]+icon: FileText/);
-  assert.match(notesSidebar, /unfiledCount > 0 && builtInFolderRow\(\{ label: "Unsorted Notes"[^\n]+icon: Files/);
+test("the sidebar only shows Unsorted notes when it has notes and swaps the built-in icons", () => {
+  assert.match(notesSidebar, /label: "All notes"[^\n]+icon: FileText/);
+  assert.match(notesSidebar, /unfiledCount > 0 && builtInFolderRow\(\{ label: "Unsorted notes"[^\n]+icon: Files/);
 });
 
 test("custom folder hover covers the full row", () => {

@@ -1,7 +1,6 @@
 "use client";
 
-import { AlertTriangle, Check } from "lucide-react";
-import type { SaveState } from "@/lib/notes-view";
+import { SaveStatus, type SaveState } from "@openoak/shared/chrome/save-status";
 import { cn } from "@/lib/utils";
 import { HeaderActionsMenu, type NoteMenuActions } from "./header-actions-menu";
 import type { FolderItem, NoteItem } from "@/lib/types";
@@ -32,25 +31,7 @@ export function DesktopNoteActions({
 }) {
   return (
     <div className={cn("flex shrink-0 items-center gap-2", className)}>
-      {showSaveStatus && (
-        <div
-          role="status"
-          aria-live="polite"
-          className={cn(
-            "notes-action-surface inline-flex h-10 min-w-[5.625rem] shrink-0 items-center justify-center gap-2 rounded-xl px-3 text-xs font-semibold",
-            saveState === "error" ? "text-red-700 dark:text-red-200" : "text-muted-foreground"
-          )}
-        >
-          {saveState === "saving" ? (
-            <span className="size-2 rounded-full bg-[var(--notes-accent)]" />
-          ) : saveState === "error" ? (
-            <AlertTriangle className="size-3.5" />
-          ) : (
-            <Check className="size-3.5" />
-          )}
-          {saveState === "saving" ? "Saving" : saveState === "error" ? "Not saved" : "Saved"}
-        </div>
-      )}
+      {showSaveStatus && <SaveStatus state={saveState} className="h-11 rounded-xl bg-card" />}
       <HeaderActionsMenu
         onOpenAppearance={onOpenAppearance} onOpenAiEdits={onOpenAiEdits}
         note={note}
@@ -58,7 +39,7 @@ export function DesktopNoteActions({
         onMoveToFolder={onMoveToFolder} onDownload={onDownload}
         onCopy={onCopy} onFoldAll={onFoldAll}
         onDelete={onDelete}
-        triggerClassName="notes-action-surface h-10 w-10 shrink-0 rounded-xl hover:bg-[var(--popover)]"
+        triggerClassName="rounded-xl bg-card"
       />
     </div>
   );

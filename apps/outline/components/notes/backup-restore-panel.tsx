@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { notify } from "@openoak/shared/chrome/toaster";
 import { Button } from "@/components/ui/button";
 import { BACKUP_TOO_LARGE, MAX_BACKUP_BYTES, type BackupRestoreSummary } from "@/lib/backup-restore-types";
 import type { NotesSettings } from "@/lib/types";
@@ -40,6 +41,7 @@ export function BackupRestorePanel({ onRestore }: { onRestore: (settings: NotesS
       }
       if (preview) {
         setReceipt(result.summary);
+        notify.success("OpenOutline backup restored.");
         setPreview(null);
         onRestore(result.settings);
       } else {
@@ -53,7 +55,7 @@ export function BackupRestorePanel({ onRestore }: { onRestore: (settings: NotesS
   }
 
   return (
-    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
+    <div className="space-y-4">
       <label className="block space-y-2 text-sm font-medium">
         <span>OpenOutline JSON backup</span>
         <input
@@ -81,7 +83,7 @@ export function BackupRestorePanel({ onRestore }: { onRestore: (settings: NotesS
       {receipt && <div role="status"><RestoreCounts summary={receipt} /></div>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {!receipt && (
-        <Button type="button" disabled={!file || busy || file.size > MAX_BACKUP_BYTES} onClick={() => void submit()}>
+        <Button type="button" size="form" disabled={!file || busy || file.size > MAX_BACKUP_BYTES} onClick={() => void submit()}>
           {preview ? (busy ? "Restoring…" : "Confirm restore") : (busy ? "Preparing preview…" : "Preview restore")}
         </Button>
       )}

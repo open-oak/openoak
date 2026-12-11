@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { notify } from "@openoak/shared/chrome/toaster";
 import { Button } from "@/components/ui/button";
 import { MAX_MARKDOWN_FILES, MAX_MARKDOWN_REQUEST_BYTES } from "@/lib/markdown-import-limits";
 import { MAX_NOTE_BODY_LENGTH } from "@/lib/note-validation";
@@ -19,17 +20,14 @@ export function MarkdownImportPanel({ folders, selectedFolderId, onImport }: {
   const [preview, setPreview] = useState<{ files: Upload[]; rows: Preview[]; operationId: string }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
 
   function reset() {
     setPreview(undefined);
     setError("");
-    setMessage("");
   }
 
   async function submit(mode: "preview" | "import" | "copy") {
     setError("");
-    setMessage("");
     if (files.length > MAX_MARKDOWN_FILES || files.some((file) => !/\.md$/i.test(file.name))) {
       setError("Select up to 20 Markdown (.md) files.");
       return;
@@ -51,16 +49,16 @@ export function MarkdownImportPanel({ folders, selectedFolderId, onImport }: {
       });
       const result = await response.json();
       if (!response.ok) {
-        setError(result.error || "Could not import notes. Try again.");
+        notify.error(result.error || "Could not import notes. Try again.");
       } else if (mode === "preview") {
         setPreview({ files: uploads, rows: result.files, operationId: result.operationId });
       } else {
         setPreview(undefined);
-        setMessage(`Imported: ${result.imported}. Skipped duplicates: ${result.skipped}.`);
+        notify.success(`Imported ${result.imported} ${result.imported === 1 ? "note" : "notes"}. Skipped ${result.skipped} ${result.skipped === 1 ? "duplicate" : "duplicates"}.`);
         onImport();
       }
     } catch (error) {
-      setError(error instanceof TypeError && mode === "preview"
+      notify.error(error instanceof TypeError && mode === "preview"
         ? "Could not read the files or connect. Use UTF-8 Markdown files and try again."
         : "Could not import notes. Try again.");
     } finally {
@@ -70,14 +68,14 @@ export function MarkdownImportPanel({ folders, selectedFolderId, onImport }: {
 
   const duplicates = preview?.rows.some((row) => row.duplicate);
   return (
-    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5 text-sm">
+    <div className="space-y-4 text-sm">
       <label className="block space-y-1">
         <span className="block font-medium">Destination folder</span>
         <select className="w-full rounded-md border bg-background p-2" value={folderId} disabled={busy} onChange={(event) => {
           setFolderId(event.target.value);
           reset();
         }}>
-          <option value="">Unsorted Notes</option>
+          <option value="">Unsorted notes</option>
           {folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
         </select>
       </label>
@@ -105,17 +103,16 @@ export function MarkdownImportPanel({ folders, selectedFolderId, onImport }: {
         </ul>
       )}
       {error && <p role="alert" className="text-destructive">{error}</p>}
-      {message && <p role="status">{message}</p>}
       <div className="flex flex-wrap gap-2">
         {!preview ? (
-          <Button type="button" disabled={busy || files.length === 0} onClick={() => void submit("preview")}>Preview files</Button>
+          <Button type="button" size="form" disabled={busy || files.length === 0} onClick={() => void submit("preview")}>Preview files</Button>
         ) : (
           <>
             {preview.rows.some((row) => !row.duplicate) && (
-              <Button type="button" disabled={busy} onClick={() => void submit("import")}>{duplicates ? "Import new notes" : "Import notes"}</Button>
+              <Button type="button" size="form" disabled={busy} onClick={() => void submit("import")}>{duplicates ? "Import new notes" : "Import notes"}</Button>
             )}
             {duplicates && (
-              <Button type="button" variant="outline" disabled={busy} onClick={() => void submit("copy")}>
+              <Button type="button" size="form" variant="outline" disabled={busy} onClick={() => void submit("copy")}>
                 {preview.rows.length === 1 ? "Import as copy" : "Import all as copies"}
               </Button>
             )}
