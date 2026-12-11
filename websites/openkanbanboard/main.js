@@ -147,14 +147,23 @@ document.addEventListener("DOMContentLoaded", () => {
     const baseHue = chosen.h;
     const baseSat = clamp(chosen.s * 0.95 + 0.08, 0.42, 0.84);
     const baseLight = clamp(chosen.l, 0.34, 0.56);
-    const hoverLight = clamp(baseLight - 0.08, 0.24, 0.48);
     const baseRgb = hslToRgb(baseHue, baseSat, baseLight);
-    const hoverRgb = hslToRgb(baseHue, baseSat, hoverLight);
     const lightText = [242, 255, 252];
     const darkText = [12, 28, 26];
-    const ctaText = contrastRatio(baseRgb, darkText) >= contrastRatio(baseRgb, lightText)
+    const minimumContrast = 4.5;
+    const preferredText = contrastRatio(baseRgb, darkText) >= contrastRatio(baseRgb, lightText)
       ? darkText
       : lightText;
+    const black = [0, 0, 0];
+    const white = [255, 255, 255];
+    const ctaText = contrastRatio(baseRgb, preferredText) >= minimumContrast
+      ? preferredText
+      : contrastRatio(baseRgb, black) >= minimumContrast ? black : white;
+
+    const darker = hslToRgb(baseHue, baseSat, baseLight - 0.08);
+    const lighter = hslToRgb(baseHue, baseSat, baseLight + 0.08);
+    const hoverRgb = [darker, lighter].find((color) => contrastRatio(color, ctaText) >= minimumContrast)
+      ?? baseRgb;
 
     return {
       base: rgbToHex(baseRgb[0], baseRgb[1], baseRgb[2]),
