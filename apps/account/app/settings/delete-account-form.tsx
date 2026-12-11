@@ -14,7 +14,7 @@ export function DeleteAccountForm({ email }: { email: string }) {
     <label className="block text-sm">Current password
       <input className={input} type="password" name="password" autoComplete="current-password" required maxLength={128} disabled={pending} />
     </label>
-    {state.error && <p role="alert" className="text-sm text-red-200">{state.error}</p>}
+    {state.error && <p role="alert" className="text-sm text-destructive">{state.error}</p>}
     <button type="submit" disabled={pending} className="min-h-11 rounded-lg border border-red-300/60 bg-red-950 px-4 py-2 font-semibold text-white disabled:opacity-50">{pending ? "Deleting account…" : "Permanently delete my account and data"}</button>
   </form>;
 }
