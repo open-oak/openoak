@@ -224,7 +224,8 @@ async function createNote(db: Prisma.TransactionClient, userId: string, input: C
 }
 
 export async function outlineCreateNote(userId: string, input: CreateNoteInput) {
-  return serializeNote(await createNote(prisma, userId, input));
+  const note = await prisma.$transaction((tx) => createNote(tx, userId, input));
+  return serializeNote(note);
 }
 
 export async function outlineCreateNoteWithReceipt(
