@@ -38,6 +38,7 @@ const elapsed = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const body = (page) => page.locator('[contenteditable="true"][aria-label="Note text"]');
 const conflict = (page) => page.getByText("This note changed in another window.", { exact: true });
 const visibleTitle = (page) => page.getByRole("textbox", { name: "Note title", exact: true }).filter({ visible: true });
+const openNoteOptions = (page) => page.getByRole("button", { name: "Note options", exact: true }).filter({ visible: true }).click();
 
 async function save(page, text) {
   const request = page.waitForResponse((response) =>
@@ -139,8 +140,11 @@ try {
     page.on("dialog", (dialog) => dialog.accept());
     await page.goto(url);
     await body(page).waitFor();
-    const created = page.locator("footer").getByText("Created", { exact: true });
+    await openNoteOptions(page);
+    await page.getByRole("menuitem", { name: "Details", exact: true }).click();
+    const created = page.getByRole("dialog", { name: "Details" }).getByText("Created", { exact: true });
     await created.locator("..").getByText("8 Dec", { exact: true }).waitFor();
+    await page.keyboard.press("Escape");
   }
   assert.deepEqual(hydrationErrors, []);
 
@@ -178,7 +182,8 @@ try {
     { code: "conflict", details: { currentUpdatedAt: mcp.updatedAt,
       current: { revision: mcp.revision, title: mcpRead.title, body: mcpRead.body, updatedAt: mcp.updatedAt } } });
 
-  await loser.getByRole("button", { name: "Delete note", exact: true }).click();
+  await openNoteOptions(loser);
+  await loser.getByRole("menuitem", { name: "Delete note", exact: true }).click();
   const staleDelete = loser.waitForResponse((response) =>
     response.request().method() === "POST" && response.request().postData()?.includes('"draft"'));
   await loser.getByRole("button", { name: "Delete", exact: true }).click();
@@ -263,7 +268,8 @@ try {
   await visibleTitle(loser).click();
   await loser.getByText("Could not save note. Check your connection and try again.").waitFor();
   await loser.unroute(origin + "/**", rejectSave);
-  await loser.getByRole("button", { name: "Delete note", exact: true }).click();
+  await openNoteOptions(loser);
+  await loser.getByRole("menuitem", { name: "Delete note", exact: true }).click();
   await loser.getByRole("button", { name: "Delete", exact: true }).click();
   await loser.getByRole("button", { name: /Another note/ }).waitFor({ state: "hidden" });
   const draftSnapshot = await prisma.noteTrash.findUniqueOrThrow({ where: { noteId: otherNote.id } });

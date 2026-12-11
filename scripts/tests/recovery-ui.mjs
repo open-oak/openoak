@@ -72,7 +72,8 @@ export async function testRecoveryUi({ schemas, databaseUrl, account, todo, outl
       await page.goto(urls.outline);
       const editor = page.getByRole("textbox", { name: "Note text", exact: true });
       await editor.fill(`Latest unsaved recovery text ${mode}`);
-      await page.getByRole("button", { name: "Delete note", exact: true }).filter({ visible: true }).click();
+      await page.getByRole("button", { name: "Note options", exact: true }).filter({ visible: true }).click();
+      await page.getByRole(mode === "mobile" ? "button" : "menuitem", { name: "Delete note", exact: true }).click();
       await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click();
       await eventually(async () => Boolean(await outline.noteTrash.findUnique({ where: { noteId: note.id } })), "Note was not placed in recovery");
       if (mode === "mobile") await page.getByRole("button", { name: "Open OpenOutline navigation", exact: true }).click();
