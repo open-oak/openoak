@@ -43,8 +43,10 @@ interface TaskItemProps {
   isMultiSelected?: boolean;
   onToggleMultiSelect?: (taskId: string, event?: React.MouseEvent<HTMLDivElement>) => void;
   dragProps?: React.HTMLAttributes<HTMLDivElement> & { draggable?: boolean };
-  touchProps?: Pick<React.HTMLAttributes<HTMLDivElement>, "onTouchStart" | "onTouchMove" | "onTouchEnd">;
-  isDragging?: boolean;
+  holdProps?: Pick<React.HTMLAttributes<HTMLDivElement>,
+    "onPointerDown" | "onClickCapture" | "onContextMenu" | "onDragStartCapture">;
+  reorderProps?: Pick<React.ButtonHTMLAttributes<HTMLButtonElement>,
+    "onKeyDown" | "title" | "aria-describedby" | "aria-keyshortcuts">;
 }
 
 export default function TaskItem({
@@ -55,8 +57,8 @@ export default function TaskItem({
   isMultiSelected = false,
   onToggleMultiSelect,
   dragProps,
-  touchProps,
-  isDragging = false,
+  holdProps,
+  reorderProps,
 }: TaskItemProps) {
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -112,8 +114,13 @@ export default function TaskItem({
     <div
       onClick={handleSelect}
       {...dragProps}
-      {...touchProps}
-      className={taskItemClass({ glassEnabled, isSelected, isMultiSelected, isDragging })}
+      {...holdProps}
+      onPointerDown={(event) => {
+        if (event.target instanceof Element &&
+            event.target.closest("button:not([data-task-title]), input, textarea, select, [contenteditable]")) return;
+        holdProps?.onPointerDown?.(event);
+      }}
+      className={taskItemClass({ glassEnabled, isSelected, isMultiSelected })}
     >
       {isMultiSelectMode ? (
         // Checkbox is itself a <button>; use a <div> wrapper to avoid button-in-button
@@ -140,6 +147,8 @@ export default function TaskItem({
 
       <button
         type="button"
+        data-task-title
+        {...reorderProps}
         className={cn("flex-1 min-w-0 text-left", !showMeta && "flex items-center")}
         aria-label={isMultiSelectMode ? `${isMultiSelected ? "Deselect" : "Select"} ${task.title}` : `Open ${task.title}`}
         aria-description={task.reminderAt && !optimisticTask.isCompleted ? "Reminder set" : undefined}
