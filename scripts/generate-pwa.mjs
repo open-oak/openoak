@@ -13,12 +13,9 @@ const check = process.argv.includes("--check");
 
 for (const [app, config] of Object.entries(apps)) {
   const directory = path.join(root, "apps", app, "public");
-  // Outline adopts the shared offline theme tags with its wave B assets.
-  const themeColor = app === "outline"
-    ? `<meta name="theme-color" content="${themeColors.light}">`
-    : Object.entries(themeColors).map(([mode, color]) =>
-      `<meta name="theme-color" media="(prefers-color-scheme: ${mode})" content="${color}">`,
-    ).join("\n    ");
+  const themeColor = Object.entries(themeColors).map(([mode, color]) =>
+    `<meta name="theme-color" media="(prefers-color-scheme: ${mode})" content="${color}">`,
+  ).join("\n    ");
   const html = `<!doctype html>
 <html lang="en">
   <head>
