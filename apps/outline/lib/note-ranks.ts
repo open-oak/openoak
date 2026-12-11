@@ -1,6 +1,6 @@
 export const NOTE_RANK_STEP = 1024;
-const MIN_RANK = -2_147_483_648;
-const MAX_RANK = 2_147_483_647;
+export const MIN_RANK = -2_147_483_648;
+export const MAX_RANK = 2_147_483_647;
 
 export function rankBetween(left: number | null, right: number | null, space = NOTE_RANK_STEP) {
   if (right === null) return left === null ? 0 : left + space <= MAX_RANK ? left + space : null;

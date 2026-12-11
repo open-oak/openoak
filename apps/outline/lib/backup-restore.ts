@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@/generated/prisma/client";
 import { folderNameKey } from "@/lib/folder-validation";
-import { MAX_NOTE_SORT_ORDER } from "@/lib/note-validation";
+import { replaceNoteLinks } from "@/lib/note-links";
+import { firstAppendRank, lockNoteOrder } from "@/lib/note-order";
+import { NOTE_RANK_STEP } from "@/lib/note-ranks";
 import type { OutlineBackup } from "@/lib/notes-backup";
 import { prisma } from "@/lib/prisma";
 import type { BackupRestoreSummary } from "@/lib/backup-restore-types";
@@ -60,6 +62,7 @@ export async function restoreBackup(ownerId: string, backup: OutlineBackup, oper
   for (let attempt = 0; ; attempt++) {
     try {
       return await prisma.$transaction(async (tx) => {
+        await lockNoteOrder(tx, ownerId);
         const key = { ownerId, operationId };
         const receipt = await tx.backupRestore.findUnique({ where: { ownerId_operationId: key } });
         if (receipt) {
@@ -79,13 +82,16 @@ export async function restoreBackup(ownerId: string, backup: OutlineBackup, oper
 
         const targetId = (id: string) => backup.ownerId === ownerId && !plan.idOwners.has(id) ? id : randomUUID();
         const targetFolder = (id: string | null) => id ? (plan.folderIds.get(id) ?? null) : null;
-        const { _max } = await tx.note.aggregate({ where: { ownerId }, _max: { sortOrder: true } });
         const ordered = plan.notes.sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.getTime() - b.createdAt.getTime());
+        const firstRank = ordered.length ? await firstAppendRank(tx, ownerId, ordered.length) : 0;
         const active = ordered.map(({ id, folderId, ...note }, index) => ({
           ...note, ownerId, id: targetId(id), folderId: targetFolder(folderId),
-          sortOrder: Math.min((_max.sortOrder ?? -1) + index + 1, MAX_NOTE_SORT_ORDER),
+          sortOrder: firstRank + index * NOTE_RANK_STEP,
         }));
-        for (const data of batches(active, 100)) await tx.note.createMany({ data });
+        for (const data of batches(active, 100)) {
+          const created = await tx.note.createManyAndReturn({ data, select: { id: true, ownerId: true, body: true } });
+          for (const note of created) await replaceNoteLinks(tx, note);
+        }
 
         const trash = plan.trash.map(({ id, folderId, ...note }) => ({
           ...note, ownerId, noteId: targetId(id), folderId: targetFolder(folderId),
@@ -93,7 +99,7 @@ export async function restoreBackup(ownerId: string, backup: OutlineBackup, oper
         for (const data of batches(trash, 100)) await tx.noteTrash.createMany({ data });
 
         return { summary: plan.summary, settings: serializeSettings(profile) };
-      }, { isolationLevel: "Serializable", timeout: 45_000 });
+      }, { isolationLevel: "ReadCommitted", timeout: 45_000 });
     } catch (error) {
       // A concurrent restore or folder creation can change the plan. Read it again.
       if (attempt < 2 && error instanceof Prisma.PrismaClientKnownRequestError &&
