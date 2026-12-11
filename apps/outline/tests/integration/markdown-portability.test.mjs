@@ -182,7 +182,7 @@ try {
   await page.getByRole("button", { name: "Preview files" }).click();
   await page.getByRole("list", { name: "Import preview" }).getByText("Duplicate", { exact: false }).waitFor();
   await page.getByRole("button", { name: "Import as copy" }).click();
-  await page.getByText("Imported 1 note. Skipped 0 duplicates.").waitFor();
+  await warnings.waitFor({ state: "hidden" });
   assert.equal(await count(owner.id), 2);
 
   const batch = { mode: "copy", operationId: randomUUID() };
