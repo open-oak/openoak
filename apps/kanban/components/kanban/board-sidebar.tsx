@@ -1,6 +1,7 @@
 "use client";
 
 import { KanbanSquare, PanelLeft, Plus, Settings, Users } from "lucide-react";
+import { Button } from "@openoak/shared/ui/button";
 import type { Board, KanbanList } from "@/lib/kanban-data";
 import { cn } from "@/lib/utils";
 import type { SyncStatus } from "./constants";
@@ -59,30 +60,33 @@ export function BoardSidebar({
               <span />
             </div>
             {boards.map((board) => (
-              <button
+              <Button
                 key={board.id}
-                className={cn("icon-button rail-button", board.id === activeBoardId && "rail-button-active")}
+                type="button"
+                variant="ghost"
+                size="icon"
+                className={cn("rail-button", board.id === activeBoardId && "rail-button-active")}
                 onClick={() => onSelectBoard(board.id)}
                 aria-label={board.name}
                 aria-current={board.id === activeBoardId ? "true" : undefined}
                 title={board.name}
               >
                 {sharedBoards[board.id] ? <Users className="size-4" aria-label="Shared board" /> : <KanbanSquare className="size-4" aria-hidden="true" />}
-              </button>
+              </Button>
             ))}
-            <button className="icon-button rail-button" onClick={onCreateQuickBoard} aria-label="Create board" title="Create board">
+            <Button type="button" variant="ghost" size="icon" className="rail-button" onClick={onCreateQuickBoard} aria-label="Create board" title="Create board">
               <Plus className="size-4" aria-hidden="true" />
-            </button>
+            </Button>
           </nav>
         </div>
 
         <div className="rail-footer">
-          <button className="icon-button rail-button" onClick={onExpand} aria-label="Expand sidebar" title="Expand sidebar">
+          <Button type="button" variant="ghost" size="icon" className="rail-button" onClick={onExpand} aria-label="Expand sidebar" title="Expand sidebar">
             <PanelLeft className="size-4" aria-hidden="true" />
-          </button>
-          <button className="icon-button rail-button" onClick={onOpenSettings} aria-label="Settings" title="Settings">
+          </Button>
+          <Button type="button" variant="ghost" size="icon" className="rail-button" onClick={onOpenSettings} aria-label="Settings" title="Settings">
             <Settings className="size-4" aria-hidden="true" />
-          </button>
+          </Button>
         </div>
         </div>
 
@@ -113,9 +117,9 @@ export function BoardSidebar({
             <label className="sr-only" htmlFor="board-name">Board name</label>
             <div className="inline-create-row">
               <input id="board-name" value={newBoardName} onChange={(event) => onNewBoardNameChange(event.target.value)} placeholder="Board name" className="field" />
-              <button className="icon-button primary-icon-button" type="submit" aria-label="Create board">
+              <Button size="icon-touch" type="submit" aria-label="Create board">
                 <Plus className="size-4" aria-hidden="true" />
-              </button>
+              </Button>
             </div>
           </form>
 
@@ -139,7 +143,7 @@ export function BoardSidebar({
             </button>
           )}
           <div className="sidebar-sync-status">
-            <SyncBadge status={syncStatus} />
+            <SyncBadge status={syncStatus} compact={mobileOpen} />
           </div>
           <button className="nav-row" onClick={onOpenSettings}>
             <Settings className="size-4" aria-hidden="true" />
