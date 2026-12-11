@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { CheckCircle2, Loader2, XCircle } from "lucide-react";
+import { CheckCircle2, XCircle } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
-import { AuthCard, AuthPageShell } from "@/components/auth-components";
+import { Button } from "@openoak/shared/ui/button";
+import { AuthCard, AuthLoadingCard, AuthMessage, AuthPageShell } from "@/components/auth-components";
 
 function VerifyEmailContent() {
   const searchParams = useSearchParams();
@@ -49,35 +50,22 @@ function VerifyEmailContent() {
 
   const loginHref = redirectTo ? `/login?redirect=${encodeURIComponent(redirectTo)}` : "/login";
 
-  if (status === "loading") {
-    return (
-      <AuthCard className="flex h-72 items-center justify-center">
-        <Loader2 className="size-10 animate-spin text-primary motion-reduce:animate-none" />
-      </AuthCard>
-    );
-  }
+  if (status === "loading") return <AuthLoadingCard label="Verifying email…" />;
+
+  const verified = status === "success";
 
   return (
-    <AuthCard className="flex flex-col items-center text-center">
-      {status === "success" ? (
-        <>
-          <CheckCircle2 className="mb-5 size-12 text-green-600" />
-          <h1 className="mb-3 text-xl font-semibold">Verification successful</h1>
-          <p className="mb-6 text-sm leading-relaxed text-muted-foreground">Your OpenOak account is ready to use.</p>
-          <Link href={loginHref} className="inline-flex h-11 w-full items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground">
-            Sign in
-          </Link>
-        </>
-      ) : (
-        <>
-          <XCircle className="mb-5 size-12 text-destructive" />
-          <h1 className="mb-3 text-xl font-semibold">Verification failed</h1>
-          <p className="mb-6 text-sm leading-relaxed text-muted-foreground">{error}</p>
-          <Link href={loginHref} className="inline-flex h-11 w-full items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground">
-            Sign in
-          </Link>
-        </>
-      )}
+    <AuthCard className="space-y-4 text-center">
+      {verified
+        ? <CheckCircle2 className="mx-auto size-10 text-primary" aria-hidden />
+        : <XCircle className="mx-auto size-10 text-destructive" aria-hidden />}
+      <h1 className="text-2xl font-semibold">{verified ? "Verification successful" : "Verification failed"}</h1>
+      <AuthMessage tone={verified ? "info" : "error"}>
+        {verified ? "Your OpenOak account is ready to use." : error}
+      </AuthMessage>
+      <Button size="form" className="w-full" asChild>
+        <Link href={loginHref}>Sign in</Link>
+      </Button>
     </AuthCard>
   );
 }
@@ -85,7 +73,7 @@ function VerifyEmailContent() {
 export default function VerifyEmailPage() {
   return (
     <AuthPageShell>
-      <Suspense fallback={null}>
+      <Suspense fallback={<AuthLoadingCard label="Verifying email…" />}>
         <VerifyEmailContent />
       </Suspense>
     </AuthPageShell>

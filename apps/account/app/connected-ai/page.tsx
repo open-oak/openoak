@@ -1,3 +1,4 @@
+import { AccountHeader } from "@/components/account-header";
 import { suiteUrls } from "../../../../shared/suite-config";
 import Link from "next/link";
 import { headers } from "next/headers";
@@ -8,6 +9,8 @@ import { DisconnectForm } from "./disconnect-form";
 import { AiTabs } from "./ai-tabs";
 import { SetupInstructions } from "./setup-instructions";
 import styles from "./page.module.css";
+
+const signInHref = "/login?redirect=%2Fconnected-ai%3Ftab%3Dservices";
 
 const connectionDateFormat = new Intl.DateTimeFormat("en-GB", {
   day: "numeric", month: "short", year: "numeric",
@@ -32,10 +35,7 @@ export default async function ConnectedAiPage({ searchParams }: { searchParams: 
 
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <a className={styles.brand} href={urls.home}>OpenOak</a>
-        <Link href={session ? "/apps" : "/login?redirect=%2Fconnected-ai%3Ftab%3Dservices"}>{session ? "My apps" : "Sign in"}</Link>
-      </header>
+      <AccountHeader current="/connected-ai" signInHref={session ? undefined : signInHref} />
       <main className={styles.main}>
         <p className={styles.eyebrow}>Your OpenOak account</p>
         <h1>AI connections</h1>
@@ -47,7 +47,7 @@ export default async function ConnectedAiPage({ searchParams }: { searchParams: 
             <div className={styles.empty}>
               <h2>Sign in to see your connections</h2>
               <p>Your connected AI services and their access are available in your OpenOak account.</p>
-              <Link className={styles.primary} href="/login?redirect=%2Fconnected-ai%3Ftab%3Dservices">Sign in</Link>
+              <Link className={styles.primary} href={signInHref}>Sign in</Link>
             </div>
           ) : connections.length === 0 ? (
             <div className={styles.empty}>

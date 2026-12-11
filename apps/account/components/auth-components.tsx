@@ -1,137 +1,62 @@
-"use client";
-
 import Link from "next/link";
 import { LoaderCircle } from "lucide-react";
+import { AuthCard } from "@openoak/shared/chrome/auth/primitives";
 import { Logo } from "@/components/logo";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
+
+export { AuthCard, AuthField, AuthMessage, AuthSubmitButton } from "@openoak/shared/chrome/auth/primitives";
 
 export function AuthPageShell({ children, footer }: { children: React.ReactNode; footer?: React.ReactNode }) {
   return (
-    <main className="relative isolate flex min-h-dvh items-center overflow-hidden px-5 py-8 text-white sm:px-8">
-      <div aria-hidden className="app-wallpaper-backdrop account-auth-wallpaper" />
-      <div className="relative z-(--z-content) mx-auto grid w-full max-w-5xl items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]">
-        <section className="max-w-2xl">
-          <Logo className="text-4xl text-white sm:text-5xl" />
-          <p className="mt-5 max-w-xl text-3xl font-semibold leading-tight text-[#f2efe4] sm:text-5xl">
-            One account for every OpenOak app.
+    <main className="flex min-h-dvh items-center bg-background px-4 py-8 text-foreground sm:px-8">
+      <div className="mx-auto grid w-full max-w-5xl items-center gap-8 lg:grid-cols-[minmax(0,1fr)_26rem] lg:gap-12">
+        <AuthCard className="hidden bg-muted lg:block lg:p-8">
+          <Logo className="text-4xl" />
+          <p className="mt-5 max-w-sm text-3xl font-semibold leading-tight">
+            One account for every OpenOak app
           </p>
-          <p className="mt-5 max-w-md text-base leading-relaxed text-[#d8d0bd]">
-            Sign in once for OpenTodo, OpenOutline, OpenKanban, and the tools that join the ecosystem next.
+          <p className="mt-3 max-w-sm text-sm leading-relaxed text-muted-foreground">
+            Sign in once for OpenTodo, OpenOutline, and OpenKanban.
           </p>
-        </section>
+        </AuthCard>
 
-        <section className="w-full">
+        <div className="mx-auto w-full max-w-sm lg:max-w-none">
+          <Logo className="mb-5 text-2xl lg:hidden" />
           {children}
-          {footer}
-        </section>
+          <footer className="mt-5 space-y-3 text-center text-sm text-muted-foreground">
+            {footer}
+            <AuthLink href="https://openoak.org/legal/">Terms &amp; privacy</AuthLink>
+          </footer>
+        </div>
       </div>
     </main>
   );
 }
 
-export function AuthCard({ children, className }: { children: React.ReactNode; className?: string }) {
-  return (
-    <div
-      className={cn(
-        "app-panel-solid rounded-2xl p-6 shadow-overlay sm:p-7",
-        className
-      )}
-    >
-      {children}
-    </div>
-  );
-}
-
-export function AuthMessage({
-  children,
-  tone = "error",
-}: {
-  children: React.ReactNode;
-  tone?: "error" | "success" | "muted";
-}) {
-  return (
-    <div
-      role={tone === "error" ? "alert" : "status"}
-      className={cn(
-        "mb-4 rounded-lg px-4 py-3 text-sm",
-        tone === "error" && "bg-red-500/10 text-destructive",
-        tone === "success" && "border border-green-500/20 bg-green-500/10 text-green-700 dark:text-green-300",
-        tone === "muted" && "border border-border bg-muted/50 text-muted-foreground"
-      )}
-    >
-      {children}
-    </div>
-  );
-}
-
-export function AuthField({
-  id,
-  label,
-  action,
-  className,
-  ...props
-}: React.ComponentProps<"input"> & {
-  id: string;
-  label: string;
-  action?: React.ReactNode;
-}) {
-  return (
-    <div className={cn("flex flex-col gap-1.5", className)}>
-      <div className="flex items-center justify-between">
-        <label htmlFor={id} className="text-sm font-medium">
-          {label}
-        </label>
-        {action}
-      </div>
-      <Input size="form" id={id} {...props} />
-    </div>
-  );
-}
-
-export function AuthSubmitButton({
-  children,
-  className,
-  loading = false,
-  loadingLabel,
-  disabled,
-  ...props
-}: React.ComponentProps<typeof Button> & {
-  loading?: boolean;
-  loadingLabel?: string;
-}) {
-  return (
-    <Button
-      type="submit"
-      size="form"
-      aria-busy={loading || undefined}
-      disabled={disabled || loading}
-      className={cn("w-full gap-2 rounded-full hover:opacity-90", className)}
-      {...props}
-    >
-      {loading && <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />}
-      {loading ? (loadingLabel ?? children) : children}
-    </Button>
-  );
-}
-
 export function AuthFooter({ children }: { children: React.ReactNode }) {
-  return <p className="mt-6 text-center text-sm font-medium text-[#d8d0bd] [&_a]:text-white">{children}</p>;
+  return <p>{children}</p>;
 }
 
 export function AuthLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
-    <Link href={href} className="font-medium text-foreground hover:underline">
+    <Link href={href} className="rounded-sm font-medium text-foreground underline-offset-4 hover:underline">
       {children}
     </Link>
   );
 }
 
-export function AuthLoadingCard() {
+export function AuthLoadingCard({ label = "Loading…" }: { label?: string }) {
   return (
-    <AuthCard className="flex h-72 items-center justify-center">
-      <div className="size-8 animate-spin rounded-full border-2 border-primary border-b-transparent motion-reduce:animate-none" />
+    <AuthCard className="flex min-h-40 flex-col items-center justify-center gap-3">
+      <LoaderCircle className="size-5 animate-spin motion-reduce:animate-none" aria-hidden />
+      <p role="status" className="text-sm text-muted-foreground">{label}</p>
     </AuthCard>
+  );
+}
+
+export function AuthLoadingPage() {
+  return (
+    <AuthPageShell>
+      <AuthLoadingCard />
+    </AuthPageShell>
   );
 }
