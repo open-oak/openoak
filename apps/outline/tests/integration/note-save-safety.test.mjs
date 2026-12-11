@@ -159,8 +159,8 @@ try {
   await loser.getByRole("button", { name: "Copy my text" }).click();
   assert.equal(await loser.evaluate(() => navigator.clipboard.readText()), `Save safety\n\n${localText}`);
 
-  await loser.getByRole("button", { name: /Another note/ }).click();
-  await loser.getByRole("button", { name: /Save safety/ }).click();
+  await loser.getByRole("button", { name: /^Another note\b/ }).click();
+  await loser.getByRole("button", { name: /^Save safety\b/ }).click();
   await conflict(loser).waitFor();
   assert.equal(await body(loser).innerText(), localText);
   await loser.getByRole("button", { name: "Keep my version" }).click();
@@ -271,7 +271,7 @@ try {
   await openNoteOptions(loser);
   await loser.getByRole("menuitem", { name: "Delete note", exact: true }).click();
   await loser.getByRole("button", { name: "Delete", exact: true }).click();
-  await loser.getByRole("button", { name: /Another note/ }).waitFor({ state: "hidden" });
+  await loser.getByRole("button", { name: /^Another note\b/ }).waitFor({ state: "hidden" });
   const draftSnapshot = await prisma.noteTrash.findUniqueOrThrow({ where: { noteId: otherNote.id } });
   assert.equal(draftSnapshot.body, "Text kept for Trash");
   assert.equal(draftSnapshot.revision, otherNote.revision + 1);

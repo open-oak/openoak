@@ -105,9 +105,9 @@ try {
   assert.equal(await fold.getAttribute("aria-expanded"), "false");
   await editor.getByText("Review the weather report.").waitFor();
 
-  await page.getByRole("button", { name: /Weather log/ }).click();
+  await page.getByRole("button", { name: /^Weather log\b/ }).click();
   await editor.getByText("This section stays open.").waitFor();
-  await page.getByRole("button", { name: /Harbor log/ }).click();
+  await page.getByRole("button", { name: /^Harbor log\b/ }).click();
   await fold.waitFor();
   await paragraph.waitFor({ state: "hidden" });
   assert.equal(await fold.getAttribute("aria-expanded"), "false");
