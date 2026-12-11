@@ -290,7 +290,7 @@ function MainPanel({ isMobile, onShowLicenses, onShowTrash, onShowImport, onShow
         />
         {legalUrl && (
           <NavRow
-            label="Terms & Privacy"
+            label="Terms & privacy"
             sublabel="Legal information"
             onClick={() => window.open(legalUrl, "_blank")}
           />

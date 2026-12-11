@@ -52,12 +52,12 @@ function ResetPasswordForm() {
     <AuthPageShell
       footer={
         <AuthFooter>
-          <AuthLink href="/login">Back to login</AuthLink>
+          <AuthLink href="/login">Back to sign in</AuthLink>
         </AuthFooter>
       }
     >
       <AuthCard>
-        <h2 className="mb-2 text-xl font-semibold">Create new password</h2>
+        <h1 className="mb-2 text-xl font-semibold">Create new password</h1>
         <p className="mb-6 text-sm text-muted-foreground">Choose a strong password for your account.</p>
         {error && <AuthMessage>{error}</AuthMessage>}
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">

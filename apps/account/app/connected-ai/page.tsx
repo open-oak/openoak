@@ -90,7 +90,7 @@ export default async function ConnectedAiPage({ searchParams }: { searchParams: 
         {connections.length > 0 && <p className={styles.footnote}>Disconnecting ends an app’s access to OpenOak. Your notes, tasks and boards stay here. Information already copied into the AI app stays there.</p>}
         </>} />
       </main>
-      <footer className={styles.footer}><span>OpenOak</span><a href={`${urls.home}/legal/`}>Privacy &amp; terms</a></footer>
+      <footer className={styles.footer}><span>OpenOak</span><a href={`${urls.home}/legal/`}>Terms &amp; privacy</a></footer>
     </div>
   );
 }
