@@ -1,15 +1,15 @@
 "use client";
 
-import type { AccentColor } from "@/lib/types";
 import { wallpaperBackground } from "../../../../shared/appearance/catalogue";
 import { WallpaperLayers } from "../../../../shared/appearance/wallpaper-layers";
 
-export function Background({ theme, wallpaperImage }: { theme: AccentColor; wallpaperImage?: string }) {
+export function Background({ wallpaperImage }: { wallpaperImage?: string }) {
+  if (!wallpaperImage) return null;
+
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
-      <div className="notes-theme-background absolute inset-0" data-theme={theme} />
+    <div aria-hidden className="app-wallpaper-backdrop overflow-hidden">
       <WallpaperLayers
-        background={wallpaperImage ? wallpaperBackground(wallpaperImage) : null}
+        background={wallpaperBackground(wallpaperImage)}
         className="absolute inset-0"
       />
     </div>

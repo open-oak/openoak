@@ -174,7 +174,7 @@ try {
   await page.getByRole("list", { name: "Import preview" }).getByText("2 checklist items", { exact: false }).waitFor();
   assert.equal(await count(owner.id), 0);
   await page.getByRole("button", { name: "Import notes", exact: true }).click();
-  await page.getByText("Imported: 1. Skipped duplicates: 0.").waitFor();
+  await page.getByText("Imported 1 note. Skipped 0 duplicates.").waitFor();
   const note = (await db.pool.query('SELECT id, "folderId" FROM "Note" WHERE title = $1 AND "ownerId" = $2', ["Project plan", owner.id])).rows[0];
   assert.equal(note.folderId, folderId);
   const replay = await upload(owner.context.request, { folderId: null });
@@ -182,7 +182,7 @@ try {
   await page.getByRole("button", { name: "Preview files" }).click();
   await page.getByRole("list", { name: "Import preview" }).getByText("Duplicate", { exact: false }).waitFor();
   await page.getByRole("button", { name: "Import as copy" }).click();
-  await page.getByText("Imported: 1. Skipped duplicates: 0.").waitFor();
+  await page.getByText("Imported 1 note. Skipped 0 duplicates.").waitFor();
   assert.equal(await count(owner.id), 2);
 
   const batch = { mode: "copy", operationId: randomUUID() };

@@ -128,7 +128,7 @@ in one transaction. New and restored notes go at the end of the global order.
 - Drag a note onto another note on the same page. A line shows where it will
   land. Use **Move up**, **Move down**, or `Alt`+`Up`/`Down` on a focused
   note to move it one position, including onto the previous or next page.
-- Reorder in All Notes, Unsorted Notes, or a folder. A folder move places the
+- Reorder in All notes, Unsorted notes, or a folder. On a touch screen, hold a note before dragging it. A folder move places the
   note next to its visible neighbour in the global order. Clear search to
   reorder, and wait for a new note to appear in the sidebar before moving it.
 - Search: `Escape` clears it; results show a count; the empty state differs for

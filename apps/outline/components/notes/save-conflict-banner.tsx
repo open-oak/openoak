@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { notify } from "@openoak/shared/chrome/toaster";
+import { Button } from "@/components/ui/button";
 import { formatNoteMarkdown } from "@/lib/note-portability";
 
 export function SaveConflictBanner({ title, body, loadError, onLoad, onKeep }: {
@@ -10,14 +11,12 @@ export function SaveConflictBanner({ title, body, loadError, onLoad, onKeep }: {
   onLoad: () => void;
   onKeep: () => void;
 }) {
-  const [copyStatus, setCopyStatus] = useState("");
-
   async function copyDraft() {
     try {
       await navigator.clipboard.writeText(formatNoteMarkdown(title, body));
-      setCopyStatus("Draft copied.");
+      notify.success("Draft copied.");
     } catch {
-      setCopyStatus("Could not copy draft.");
+      notify.error("Could not copy draft.");
     }
   }
 
@@ -26,10 +25,9 @@ export function SaveConflictBanner({ title, body, loadError, onLoad, onKeep }: {
       <p role="alert">This note changed in another window.</p>
       {loadError && <p role="status">{loadError}</p>}
       <div className="mt-1 flex flex-wrap items-center gap-2">
-        <button type="button" className="notes-secondary-button" onClick={onLoad}>Load latest</button>
-        <button type="button" className="notes-secondary-button" onClick={onKeep}>Keep my version</button>
-        <button type="button" className="notes-secondary-button" onClick={copyDraft}>Copy my text</button>
-        <span role="status">{copyStatus}</span>
+        <Button type="button" variant="outline" size="form" onClick={onLoad}>Load latest</Button>
+        <Button type="button" variant="outline" size="form" onClick={onKeep}>Keep my version</Button>
+        <Button type="button" variant="outline" size="form" onClick={copyDraft}>Copy my text</Button>
       </div>
     </div>
   );

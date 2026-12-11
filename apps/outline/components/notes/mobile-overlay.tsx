@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 
 const CLOSE_ANIMATION_MS = 200;
@@ -15,6 +16,8 @@ export function MobileOverlay({
   focusSearch: boolean;
 }) {
   const [open, setOpen] = useState(true);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   const requestClose = useCallback(() => setOpen(false), []);
 
@@ -32,12 +35,13 @@ export function MobileOverlay({
   return (
     <Sheet open={open} onOpenChange={(nextOpen) => { if (!nextOpen) requestClose(); }}>
       <SheetContent
+        ref={contentRef}
         side="left"
         showCloseButton={false}
         aria-describedby={undefined}
         onOpenAutoFocus={(event) => {
-          const content = event.currentTarget as HTMLElement;
-          const target = content.querySelector<HTMLElement>(focusSearch ? 'input[type="search"]' : '[data-close-navigation]');
+          const search = focusSearch ? contentRef.current?.querySelector<HTMLInputElement>('input[type="search"]') : null;
+          const target = search ?? closeRef.current;
           if (target) {
             event.preventDefault();
             target.focus({ preventScroll: true });
@@ -48,9 +52,9 @@ export function MobileOverlay({
         className="notes-mobile-sheet !w-full !max-w-none border-0 bg-transparent shadow-none !duration-200 !ease-out data-[side=left]:data-open:slide-in-from-left-full data-[side=left]:data-closed:slide-out-to-left-full md:hidden"
       >
         <SheetTitle className="sr-only">OpenOutline navigation</SheetTitle>
-        <button type="button" data-close-navigation className="absolute right-2 top-2 z-10 min-h-11 rounded-xl px-2 text-sm hover:bg-muted" onClick={requestClose}>
+        <Button ref={closeRef} type="button" variant="ghost" size="form" className="absolute right-2 top-2 z-10" onClick={requestClose}>
           Close
-        </button>
+        </Button>
         <div className="min-h-0 flex-1 [&>*]:h-full">{children(requestClose)}</div>
       </SheetContent>
     </Sheet>

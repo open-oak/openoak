@@ -64,15 +64,17 @@ export function SettingsRow({
 
 type DataAction = RowText & { onClick: () => void; disabled?: boolean };
 
-export function DataSection({ recovery, importAction, exportAction }: {
+export function DataSection({ recovery, importAction, restoreAction, exportAction }: {
   recovery?: DataAction;
   importAction?: DataAction;
+  restoreAction?: DataAction;
   exportAction?: DataAction;
 }) {
   return (
     <SettingsSection title="Data">
       {recovery && <SettingsRow {...recovery} />}
       {importAction && <SettingsRow {...importAction} sublabel={importAction.sublabel ?? "Open a JSON backup"} icon={<Upload className="size-4" />} />}
+      {restoreAction && <SettingsRow {...restoreAction} />}
       {exportAction && <SettingsRow {...exportAction} sublabel={exportAction.sublabel ?? "Download a JSON backup"} icon={<Download className="size-4" />} />}
     </SettingsSection>
   );

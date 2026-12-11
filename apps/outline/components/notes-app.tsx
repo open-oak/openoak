@@ -15,6 +15,7 @@ import {
   updateNote,
   updateSettings,
 } from "@/app/actions";
+import { useColorMode } from "../../../shared/theme/use-color-mode";
 import { useVisualViewport } from "@/hooks/use-visual-viewport";
 import {
   dropEdgeFor,
@@ -186,23 +187,7 @@ export function NotesApp({
     activeNoteRef.current = activeNote;
   }, [activeNote]);
 
-  useEffect(() => {
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const apply = () => {
-      const dark = settings.colorMode === "dark" || (settings.colorMode === "auto" && media.matches);
-      document.documentElement.classList.toggle("dark", dark);
-      document.documentElement.classList.toggle("light", !dark);
-    };
-    apply();
-    // The pre-paint script in the root layout reads this on the next load.
-    try {
-      window.localStorage.setItem(COLOR_MODE_STORAGE_KEY, settings.colorMode);
-    } catch {
-      // Storage can be unavailable; the server setting still applies after hydration.
-    }
-    media.addEventListener("change", apply);
-    return () => media.removeEventListener("change", apply);
-  }, [settings.colorMode]);
+  useColorMode(settings.colorMode, COLOR_MODE_STORAGE_KEY);
 
   useEffect(() => {
     const currentTheme = settings.accentColor !== "default"
@@ -490,6 +475,11 @@ export function NotesApp({
   const noteSaveState = saveFailure ? "error"
     : selectedSave?.kind === "saving" || (deletingId && deletingId === selectedId) ? "saving"
     : saveState;
+
+  const displaySaveState = saveFailure?.conflict ? "needs-review"
+    : offline ? "offline"
+    : noteSaveState === "error" ? "not-saved"
+    : noteSaveState;
 
   const applyLocalNote = useCallback((note: NoteItem) => {
     draftsRef.current.set(note.id, note);
@@ -824,6 +814,7 @@ export function NotesApp({
         return;
       }
       await fetchNotesPage(pageCursors[pageIndex], pageIndex, "", selectedFolderId, false, true);
+      return true;
     } catch (error) {
       console.error("moveNote request failed:", error);
       if (request === pageRequestRef.current) setPageError("Could not reorder notes. Try again.");
@@ -833,27 +824,27 @@ export function NotesApp({
     }
   }, [fetchNotesPage, pageCache, pageCursors, pageIndex, reorderEnabled, selectedFolderId]);
 
-  const handleMove = useCallback((id: string, direction: -1 | 1) => {
+  const handleMove = useCallback(async (id: string, direction: -1 | 1) => {
     const current = notesRef.current;
     const index = current.findIndex((note) => note.id === id);
     if (index < 0) return;
     const edge = direction < 0 ? "before" : "after";
     const neighbour = current[index + direction];
+    let moved;
     if (neighbour) {
-      void persistMove(id, edge, neighbour.id);
+      moved = await persistMove(id, edge, neighbour.id);
     } else if (direction < 0 && pageIndex > 0) {
-      void persistMove(id, edge, undefined, { cursor: pageCursors[pageIndex - 1] });
+      moved = await persistMove(id, edge, undefined, { cursor: pageCursors[pageIndex - 1] });
     } else if (direction > 0 && nextCursor) {
-      void persistMove(id, edge, undefined, { cursor: nextCursor });
+      moved = await persistMove(id, edge, undefined, { cursor: nextCursor });
     }
-  }, [nextCursor, pageCursors, pageIndex, persistMove]);
+    if (moved) return { position: pageIndex * pageSize + index + direction + 1, total: totalCount };
+  }, [nextCursor, pageCursors, pageIndex, pageSize, persistMove, totalCount]);
 
-  const handleDropOnNote = useCallback((targetId: string) => {
-    if (!draggingId) return;
-    const edge = dropEdgeFor(notesRef.current, draggingId, targetId);
-    setDraggingId(null);
-    if (edge) void persistMove(draggingId, edge, targetId);
-  }, [draggingId, persistMove]);
+  const handleDropOnNote = useCallback((sourceId: string, targetId: string) => {
+    const edge = dropEdgeFor(notesRef.current, sourceId, targetId);
+    if (edge) void persistMove(sourceId, edge, targetId);
+  }, [persistMove]);
 
   const handleMoveNoteToFolder = useCallback(async (noteId: string, folderId: string | null) => {
     const local = activeNoteRef.current?.id === noteId
@@ -918,11 +909,6 @@ export function NotesApp({
     }
   }, [adjustFolderCount, fetchNotesPage, handleSelectFolder, pageCache, pageCursors, pageIndex, pageSize, query, selectedFolderId, setError, totalCount]);
 
-  const handleDropOnFolder = useCallback((folderId: string | null) => {
-    if (!draggingId) return;
-    void handleMoveNoteToFolder(draggingId, folderId);
-  }, [draggingId, handleMoveNoteToFolder]);
-
   const handleDeleteFolder = useCallback((folder: FolderItem) => {
     setFolderDeleteTarget(null);
     setSaveState("saving");
@@ -983,10 +969,7 @@ export function NotesApp({
 
   return (
     <main
-      className={cn(
-        "notes-root relative overflow-hidden text-foreground",
-        !settings.glassEnabled && "notes-no-glass"
-      )}
+      className="notes-root relative overflow-hidden"
       onKeyDown={(event) => {
         if (event.defaultPrevented || event.nativeEvent.isComposing || event.repeat ||
           !(event.ctrlKey || event.metaKey) || !event.altKey || event.shiftKey ||
@@ -1011,7 +994,7 @@ export function NotesApp({
       }}
       data-accent={settings.accentColor}
     >
-      <Background theme={settings.accentColor} wallpaperImage={wallpaperImage} />
+      <Background wallpaperImage={wallpaperImage} />
 
       <div
         ref={mainShellRef}
@@ -1057,7 +1040,7 @@ export function NotesApp({
             draggingId={draggingId}
             onDragStart={setDraggingId}
             onDropOnNote={handleDropOnNote}
-            onDropOnFolder={handleDropOnFolder}
+            onDropOnFolder={handleMoveNoteToFolder}
             onOpenSettings={() => { rememberOverlayTrigger(); setSettingsOpen(true); }}
             onToggleCollapsed={() => setSidebarCollapsed((current) => !current)}
           />
@@ -1067,8 +1050,8 @@ export function NotesApp({
           ref={editorPanelRef}
           inert={Boolean(deletingId && deletingId === selectedId)}
           className={cn(
-            "animate-surface-in flex min-h-0 w-full max-w-4xl justify-self-center flex-col overflow-hidden",
-            !selectedFolderIsEmpty && "notes-panel notes-editor-panel",
+            "motion-safe:animate-in motion-safe:fade-in motion-safe:duration-(--duration-surface) flex min-h-0 w-full max-w-4xl justify-self-center flex-col overflow-hidden",
+            !selectedFolderIsEmpty && "app-panel-solid notes-editor-panel",
           )}
         >
           <MobileTopBar
@@ -1077,7 +1060,7 @@ export function NotesApp({
             selectedNote={selectedNote}
             onDownload={noteLoading ? undefined : downloadNote}
             folders={folders}
-            saveState={noteSaveState}
+            saveState={displaySaveState}
             onOpenSidebar={(event) => {
               overlayReturnFocusRef.current = event.currentTarget;
               setFocusMobileSearch(false);
@@ -1112,6 +1095,7 @@ export function NotesApp({
             note={selectedNote}
             loading={noteLoading}
             saveState={noteSaveState}
+            displaySaveState={displaySaveState}
             message={saveFailure && !saveFailure.conflict ? saveFailure.error : message}
             autoFocusTitleFor={mobileSidebarOpen ? null : autoFocusTitleFor}
             onChange={patchNote}
@@ -1140,7 +1124,7 @@ export function NotesApp({
           <DesktopNoteActions
             {...noteMenuActions}
             onOpenAiEdits={noteLoading ? undefined : handleOpenAiEdits}
-            saveState={noteSaveState}
+            saveState={displaySaveState}
             showSaveStatus={Boolean(selectedNote)}
             note={selectedNote}
             onDownload={noteLoading ? undefined : downloadNote}
@@ -1209,7 +1193,7 @@ export function NotesApp({
               draggingId={draggingId}
               onDragStart={setDraggingId}
               onDropOnNote={handleDropOnNote}
-              onDropOnFolder={handleDropOnFolder}
+              onDropOnFolder={handleMoveNoteToFolder}
               onOpenSettings={() => {
                 rememberOverlayTrigger();
                 requestClose();
@@ -1260,7 +1244,8 @@ export function NotesApp({
             setBacklinksRefresh((current) => current + 1);
             void fetchNotesPage(undefined, 0, query, selectedFolderId, true);
           }}
-          onClose={() => { setSettingsOpen(false); restoreOverlayTrigger(); }}
+          onClose={() => setSettingsOpen(false)}
+          returnFocus={restoreOverlayTrigger}
         />
       )}
 

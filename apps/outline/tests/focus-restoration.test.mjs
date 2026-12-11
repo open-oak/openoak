@@ -14,8 +14,8 @@ test("desktop note actions hand off together when the floating controls reach th
 });
 
 test("desktop save status and note menu use the same corner radius", () => {
-  assert.match(desktopActions, /notes-action-surface inline-flex h-10 min-w-\[5\.625rem\][^\n]+rounded-xl/);
-  assert.match(desktopActions, /triggerClassName="notes-action-surface h-10 w-10 shrink-0 rounded-xl/);
+  assert.match(desktopActions, /<SaveStatus [^\n]+h-11 rounded-xl/);
+  assert.match(desktopActions, /triggerClassName="rounded-xl/);
 });
 
 test("Outline remembers the trigger before every menu, dialog, and mobile overlay", () => {
@@ -30,7 +30,7 @@ test("Outline remembers the trigger before every menu, dialog, and mobile overla
 test("Outline restores focus for every close path with a mobile-navigation fallback", () => {
   assert.match(app, /if \(target\?\.isConnected\) target\.focus\(\)/);
   assert.match(app, /\[aria-label="Open OpenOutline navigation"\]/);
-  assert.match(app, /onClose=\{\(\) => \{ setSettingsOpen\(false\); restoreOverlayTrigger\(\); \}\}/);
+  assert.match(app, /onClose=\{\(\) => setSettingsOpen\(false\)\}\s+returnFocus=\{restoreOverlayTrigger\}/);
   assert.match(app, /if \(!open\) restoreOverlayTrigger\(\)/);
   assert.match(app, /onCancel=\{\(\) => \{ setDeleteTarget\(null\); restoreOverlayTrigger\(\); \}\}/);
   assert.match(app, /onConfirm=\{async \(\) => \{ await handleDelete\(deleteTarget\); restoreOverlayTrigger\(\); \}\}/);

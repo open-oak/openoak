@@ -22,11 +22,11 @@ test("editor caret follows the readable foreground color in every theme", () => 
   );
 });
 
-test("text selection follows a visible foreground-derived color in every theme", () => {
-  assert.match(
-    globalStyles,
-    /\.notes-root ::selection\s*\{\s*background:\s*color-mix\(in oklab, var\(--foreground\) 24%, transparent\);/,
-  );
+test("text selection uses the shared neutral palette", () => {
+  const styles = new URL("../../../shared/styles/", import.meta.url);
+  assert.match(globalStyles, /@import "@openoak\/shared\/styles\/index.css"/);
+  assert.match(readFileSync(new URL("base.css", styles), "utf8"), /::selection\s*\{\s*background: var\(--selection\);/);
+  assert.match(readFileSync(new URL("tokens.css", styles), "utf8"), /--selection: color-mix\(in oklab, var\(--primary\) 22%, transparent\);/);
 });
 
 test("plain stored notes are loaded as markdown", () => {

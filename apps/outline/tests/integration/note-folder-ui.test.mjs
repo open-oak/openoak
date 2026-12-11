@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { chromium, devices } from 'playwright';
 import { createOutlineTestDatabase } from '../helpers/database.mjs';
-const db = await createOutlineTestDatabase(), port = 3427, origin = 'http://localhost:' + port;
+const db = await createOutlineTestDatabase(), port = Number(process.env.OUTLINE_TEST_PORT ?? 3427), origin = 'http://localhost:' + port;
 let browser, page, logs = '';
 const server = spawn(process.execPath, [createRequire(import.meta.url).resolve('next/dist/bin/next'), 'start', '-p', String(port)], { cwd: fileURLToPath(new URL('../../', import.meta.url)), env: { ...process.env, DATABASE_URL: db.url, OUTLINE_DATABASE_URL: db.url, OUTLINE_DIRECT_URL: db.url, DATABASE_SCHEMA: db.schema, OUTLINE_DATABASE_SCHEMA: db.schema, ACCOUNT_DATABASE_URL: '', ACCOUNT_DATABASE_SCHEMA: '', NEXT_PUBLIC_ACCOUNT_URL: '', AUTH_COOKIE_DOMAIN: '', BETTER_AUTH_URL: origin, BETTER_AUTH_SECRET: 'outline-test-secret-at-least-32-characters', NODE_ENV: 'production' }, stdio: ['ignore', 'pipe', 'pipe'] });
 server.stdout.on('data', d => logs += d);
@@ -99,7 +99,7 @@ try {
             } catch { return false; }
         });
         assert.equal(await page.getByRole('combobox', { name: 'Move note to folder', exact: true }).count(), 0);
-        await selectNoteOption('Unsorted Notes');
+        await selectNoteOption('Unsorted notes');
         await Promise.race([started, new Promise((_, reject) => setTimeout(() => reject(Error('Move was not intercepted')), 10000))]);
         await title.fill('Typed during move ' + device);
         await body.fill('Original text plus a newer draft during move');
@@ -116,7 +116,7 @@ try {
         assert.equal(row.folderId, null);
         assert.match(row.body, /newer draft during move/);
         await nav();
-        const unsorted = page.getByRole('region', { name: 'Notes in Unsorted Notes', exact: true }).filter({ visible: true });
+        const unsorted = page.getByRole('region', { name: 'Notes in Unsorted notes', exact: true }).filter({ visible: true });
         await unsorted.getByRole('button').filter({ hasText: 'Typed during move ' + device }).waitFor();
         assert.equal(await page.getByRole('region', { name: 'Notes in Research', exact: true }).filter({ visible: true }).count(), 0);
         await unsorted.getByRole('button').filter({ hasText: 'Typed during move ' + device }).click();
@@ -147,7 +147,7 @@ try {
             await route.fallback();
         };
         await page.route(origin + '/**', delayedPage);
-        const allNotes = page.getByRole('button', { name: 'All Notes', exact: true }).filter({ visible: true });
+        const allNotes = page.getByRole('button', { name: 'All notes', exact: true }).filter({ visible: true });
         await allNotes.click();
         assert.equal(await page.getByText('Loading notes…', { exact: true }).filter({ visible: true }).count(), 0, 'No immediate loading flash');
         await page.getByText('Loading notes…', { exact: true }).filter({ visible: true }).waitFor();
@@ -158,7 +158,7 @@ try {
         await page.getByRole('button').filter({ hasText: 'Welcome to Notes', visible: true }).waitFor();
         await researchButton.click();
         await research.getByRole('button').filter({ hasText: 'Typed during move ' + device }).waitFor();
-        assert.equal(pageRequests, 1, 'Cached folder and All Notes views must not request their summaries again');
+        assert.equal(pageRequests, 1, 'Cached folder and All notes views must not request their summaries again');
         assert.equal(await page.getByText('Loading notes…', { exact: true }).filter({ visible: true }).count(), 0);
         await page.unroute(origin + '/**', delayedPage);
         for (const theme of ['light', 'dark']) {
@@ -177,7 +177,7 @@ try {
                     const rgb = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3).map(v => v / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
                     return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722;
                 }
-                const style = getComputedStyle(el), line = luminance(style.color), panel = luminance(style.getPropertyValue('--notes-panel-solid'));
+                const style = getComputedStyle(el), line = luminance(style.color), panel = luminance(style.getPropertyValue('--card'));
                 return (Math.max(line, panel) + .05) / (Math.min(line, panel) + .05);
             });
             assert.ok(ratio >= 3, `${device} ${theme}: folder connector contrast ${ratio} must reach 3:1`);
@@ -194,8 +194,43 @@ try {
         await page.getByRole('dialog', { name: 'OpenOutline navigation' }).waitFor({ state: 'hidden' });
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         await page.screenshot({ path: '/tmp/openoak-note-folders-' + device + '.png', fullPage: true });
+        await nav();
+        await page.getByRole('button', { name: 'New note', exact: true }).filter({ visible: true }).click();
+        await title.fill('Reorder test ' + device);
+        await body.click();
+        await waitForSaved('Reorder test ' + device, '');
+        await nav();
+        const rows = research.locator('[data-drop-note]');
+        const first = rows.first();
+        const second = rows.nth(1);
+        await second.waitFor();
+        const firstId = await first.getAttribute('data-drop-note');
+        const secondId = await second.getAttribute('data-drop-note');
+        const firstNote = first.locator('[data-note-select]');
+        const secondNote = second.locator('[data-note-select]');
+        if (device === 'desktop') {
+            await firstNote.press('Alt+ArrowDown');
+            await page.getByText('Moved to position 2 of 2', { exact: true }).waitFor();
+        } else {
+            await firstNote.scrollIntoViewIfNeeded();
+            await secondNote.scrollIntoViewIfNeeded();
+            const from = await firstNote.boundingBox(), to = await secondNote.boundingBox();
+            const point = (rect) => ({ x: Math.round(rect.x + 20), y: Math.round(rect.y + rect.height / 2) });
+            const cdp = await context.newCDPSession(page);
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point(from)] });
+            await research.locator('[data-dragging]').waitFor();
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point(to)] });
+            await second.locator('xpath=self::*[@data-drop-edge="after"]').waitFor();
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            await cdp.detach();
+        }
+        await page.waitForFunction(({ firstId, secondId }) => {
+            const ids = [...document.querySelectorAll('[data-drop-note]')]
+                .filter(row => row.checkVisibility()).map(row => row.dataset.dropNote);
+            return ids.indexOf(secondId) >= 0 && ids.indexOf(firstId) > ids.indexOf(secondId);
+        }, { firstId, secondId });
         assert.deepEqual(errors, []);
-        console.log(device + ': clipboard Markdown, nested folders, keyboard expand/collapse, create/move, in-flight text, deep-link refresh and global search PASS');
+        console.log(device + ': clipboard Markdown, nested folders, keyboard expand/collapse, create/move, in-flight text, deep-link refresh, global search and note reordering PASS');
         await context.close();
     }
 }
