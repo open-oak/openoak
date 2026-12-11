@@ -5,7 +5,6 @@
   flex: 1;
   overflow-x: auto;
   overscroll-behavior-x: contain;
-  scrollbar-width: thin;
 }
 
 .add-list-panel {
@@ -17,7 +16,6 @@
   border-style: dashed;
   border-radius: 1.25rem;
   padding: var(--shell-gap);
-  box-shadow: 0 12px 32px hsl(var(--shadow-color) / 0.08);
 }
 
 .add-list-heading {
@@ -43,8 +41,8 @@
   min-height: 0;
   border-radius: var(--radius-xl);
   padding: var(--shell-gap);
-  animation: surface-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+  animation: surface-in var(--duration-surface) var(--emphasized-easing) backwards;
+  transition: border-color var(--duration-fast) ease, box-shadow var(--duration-fast) ease, opacity var(--duration-fast) ease, transform var(--duration-fast) ease;
 }
 
 .column-panel[data-list-color="blue"] {
@@ -74,13 +72,8 @@
 .column-drag-over {
   border-color: color-mix(in oklab, var(--primary) 80%, var(--border));
   box-shadow:
-    0 20px 55px hsl(var(--shadow-color) / 0.16),
+    var(--panel-shadow),
     inset 0 0 0 2px color-mix(in oklab, var(--primary) 28%, transparent);
-}
-
-.list-dragging {
-  opacity: 0.65;
-  transform: scale(0.99);
 }
 
 .column-header {
@@ -93,40 +86,13 @@
   border-bottom: 3px solid color-mix(in oklab, var(--list-accent, var(--primary)) 72%, transparent);
 }
 
-.column-icon,
 .list-icon-button {
-  width: 2.1rem;
-  height: 2.1rem;
-  border-radius: 0.75rem;
   background: var(--list-accent, var(--accent));
-}
-
-.list-icon-button {
-  border: 0;
-  color: var(--foreground);
 }
 
 .list-icon-wrap {
   position: relative;
   flex: 0 0 auto;
-}
-
-.list-popover {
-  position: absolute;
-  z-index: 12;
-  display: grid;
-  gap: 0.35rem;
-  border: 1px solid var(--border);
-  border-radius: 1rem;
-  background: var(--solid-card);
-  box-shadow: 0 18px 45px hsl(var(--shadow-color) / 0.18);
-  padding: 0.45rem;
-}
-
-.list-style-popover {
-  top: calc(100% + 0.45rem);
-  left: 0;
-  width: min(17rem, calc(100vw - 1rem));
 }
 
 .style-menu-section {
@@ -201,27 +167,6 @@
 .list-header-main {
   min-width: 0;
   flex: 1;
-}
-
-.list-style-delete {
-  display: flex;
-  min-height: 2.35rem;
-  align-items: center;
-  gap: 0.5rem;
-  margin-top: 0.15rem;
-  border: 0;
-  border-top: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
-  padding: 0.65rem 0.15rem 0.15rem;
-  color: var(--destructive);
-  background: transparent;
-  font-size: 0.84rem;
-  font-weight: 780;
-}
-
-.list-style-delete:disabled {
-  cursor: not-allowed;
-  color: var(--muted-foreground);
-  opacity: 0.62;
 }
 
 .column-header h2,

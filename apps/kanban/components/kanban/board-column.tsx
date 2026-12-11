@@ -3,6 +3,7 @@
 import { GripVertical, Layers3, Plus } from "lucide-react";
 import { EmptyState } from "@openoak/shared/chrome/empty-state";
 import { Button } from "@openoak/shared/ui/button";
+import { Input } from "@openoak/shared/ui/input";
 import type { DropPosition } from "@/lib/kanban-board";
 import type { KanbanList, Task } from "@/lib/kanban-data";
 import { cn } from "@/lib/utils";
@@ -39,7 +40,8 @@ export function BoardColumn({
   onAddTask,
   onCreateDetailedTask,
   onOpenTask,
-  onMoveTask,
+  onReorderTask,
+  onMoveTaskAcrossLists,
   onListDragStart,
   onListDragOver,
   onListDragLeave,
@@ -67,7 +69,8 @@ export function BoardColumn({
   onAddTask: (listId: string, event: React.FormEvent) => void;
   onCreateDetailedTask: (listId: string) => void;
   onOpenTask: (taskId: string) => void;
-  onMoveTask: (taskId: string, axis: "vertical" | "horizontal", offset: number) => void;
+  onReorderTask: (event: React.KeyboardEvent, taskId: string) => void;
+  onMoveTaskAcrossLists: (taskId: string, offset: number) => void;
   onListDragStart: (event: React.DragEvent<HTMLElement>, listId: string) => void;
   onListDragOver: (event: React.DragEvent<HTMLElement>, listId: string) => void;
   onListDragLeave: (event: React.DragEvent<HTMLElement>) => void;
@@ -81,7 +84,8 @@ export function BoardColumn({
       id={`list-${list.id}`}
       data-list-id={list.id}
       data-list-color={list.color}
-      className={cn("column-panel", dragOver && "column-drag-over", listDragging && "list-dragging", !glass && "solid-surface")}
+      className={cn("column-panel openoak-drag-item", dragOver && "column-drag-over", glass ? "app-panel-glass" : "app-panel-solid")}
+      data-dragging={listDragging || undefined}
       style={{ animationDelay: `${index * 55}ms` }}
       aria-labelledby={`${list.id}-title`}
       draggable
@@ -95,14 +99,16 @@ export function BoardColumn({
         <div className="list-icon-wrap">
           <Popover open={styleMenuOpen} onOpenChange={(open) => { if (open !== styleMenuOpen) onToggleStyleMenu(list.id); }}>
             <PopoverTrigger asChild>
-              <button
+              <Button
                 type="button"
-                className="column-icon list-icon-button"
+                size="icon-touch"
+                variant="ghost"
+                className="list-icon-button"
                 aria-label={`Style ${list.name}`}
                 title="Style list"
               >
                 <ListIcon icon={list.icon} />
-              </button>
+              </Button>
             </PopoverTrigger>
           {styleMenuOpen && (
             <ListStyleMenu
@@ -120,14 +126,14 @@ export function BoardColumn({
           <label className="sr-only" htmlFor={`${list.id}-title`}>
             List name
           </label>
-          <input id={`${list.id}-title`} value={list.name} onChange={(event) => onUpdateList(list.id, { name: event.target.value })} className="list-name-input" />
+          <Input id={`${list.id}-title`} value={list.name} onChange={(event) => onUpdateList(list.id, { name: event.target.value })} className="list-name-input" />
         </div>
         <span className="count-badge">{tasks.length}</span>
         <GripVertical className="size-4 list-drag-handle" aria-hidden="true" />
       </div>
 
       <div
-        className={cn("card-list", dropAtEnd && "card-list-drop-end")}
+        className="card-list"
         role={tasks.length ? "list" : "group"}
         aria-label={`${list.name} tasks`}
         onDragOver={(event) => onDropAtEnd(event, list.id)}
@@ -150,10 +156,11 @@ export function BoardColumn({
               total={tasks.length}
               listName={list.name}
               dragging={draggingTaskId === task.id}
-              dropIndicator={dropTarget?.taskId === task.id ? dropTarget.position : null}
+              dropIndicator={dropTarget?.taskId === task.id ? dropTarget.position : dropAtEnd && taskIndex === tasks.length - 1 ? "after" : null}
               drag={drag}
               onOpen={onOpenTask}
-              onMove={onMoveTask}
+              onReorder={onReorderTask}
+              onMoveAcrossLists={onMoveTaskAcrossLists}
             />
           ))
         )}
@@ -166,12 +173,12 @@ export function BoardColumn({
         <Button className="task-add-button" variant="ghost" size="icon-touch" type="submit" aria-label={`Add task to ${list.name}`}>
           <Plus className="size-4" aria-hidden="true" />
         </Button>
-        <input
+        <Input
           id={`new-task-${list.id}`}
           value={newTaskTitle}
           onChange={(event) => onNewTaskTitleChange(list.id, event.target.value)}
           placeholder="Add a task"
-          className="field"
+          className="flex-1 border-0 bg-transparent px-1 dark:bg-transparent"
           maxLength={255}
         />
       </form>

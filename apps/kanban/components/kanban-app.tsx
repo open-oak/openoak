@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, CloudOff, Download, Menu, MoreVertical, Pencil, Plus, Upload } from "lucide-react";
+import { AlertTriangle, CloudOff, Download, MoreVertical, Pencil, Plus, Upload } from "lucide-react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { CardArchiveDialog } from "./kanban/card-archive-dialog";
 import { ActionNotice } from "./kanban/action-notice";
@@ -21,7 +21,15 @@ import { activeBoardOf, boardReducer, type BoardState, type BoardAction } from "
 import { getBrowserStorage, readJsonStorage, readStorageChoice, readStorageValue, writeStorageValue } from "@/lib/kanban-storage";
 import { cn } from "@/lib/utils";
 import { useVisualViewport } from "@/hooks/use-visual-viewport";
-import { Popover, PopoverTrigger } from "@/components/ui/popover";
+import { ActionsMenuRoot, ActionsMenuTrigger } from "@openoak/shared/chrome/actions-menu";
+import { MobileHeader } from "@openoak/shared/chrome/mobile-header";
+import { MobileNav } from "@openoak/shared/chrome/mobile-nav";
+import { useIsMobile } from "@openoak/shared/chrome/use-mobile";
+import { reorderLiveRegionProps, useKeyboardReorder } from "@openoak/shared/hooks/use-keyboard-reorder";
+import { useSidebarShortcut } from "@openoak/shared/hooks/use-sidebar-shortcut";
+import { useTouchHold } from "@openoak/shared/hooks/use-touch-hold";
+import { Button } from "@openoak/shared/ui/button";
+import { Input } from "@openoak/shared/ui/input";
 import { BoardColumn, type ColumnDropTarget } from "./kanban/board-column";
 import { BoardBackground } from "./kanban/board-background";
 import { THEME_IDS, WALLPAPER_IDS } from "../../../shared/appearance/catalogue";
@@ -52,11 +60,6 @@ import { useModularSync } from "./kanban/use-modular-sync";
 
 const TASK_DRAG_TYPE = "application/open-kanban-task";
 const LIST_DRAG_TYPE = "application/open-kanban-list";
-/** Hold this long on a touch screen before a card starts dragging instead of scrolling. */
-const TOUCH_DRAG_HOLD_MS = 400;
-/** How long after a touch drop a synthesised click is ignored. */
-const CARD_CLICK_SUPPRESS_MS = 400;
-
 function createId() {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
     ? crypto.randomUUID()
@@ -83,6 +86,7 @@ export function KanbanApp({
   initialCardId?: string;
 }) {
   useVisualViewport();
+  const isMobile = useIsMobile();
   const [boardState, rawDispatch] = useReducer(boardReducer, undefined, initialBoardState);
   const [newBoardName, setNewBoardName] = useState("");
   const [newListName, setNewListName] = useState("");
@@ -117,13 +121,6 @@ export function KanbanApp({
   const [pendingImport, setPendingImport] = useState<{ boards: Board[]; activeBoardId: string; fileName: string } | null>(null);
   const [mobileVisibleListId, setMobileVisibleListId] = useState<string | null>(null);
   const [moveAnnouncement, setMoveAnnouncement] = useState("");
-  const pointerDragRef = useRef<{ taskId: string; startX: number; startY: number; dragging: boolean; holdTimer: number | null } | null>(null);
-  /**
-   * A touch drag ends with `pointerup`, and the browser then synthesises a
-   * `click` on the card that held the pointer capture. Without this, dropping a
-   * card immediately opens its detail dialog on top of the board.
-   */
-  const suppressCardClickUntilRef = useRef(0);
   const importInputRef = useRef<HTMLInputElement>(null);
   const boardGridRef = useRef<HTMLDivElement>(null);
   const mobileListTabsRef = useRef<HTMLElement>(null);
@@ -132,8 +129,25 @@ export function KanbanApp({
   const deepLinkRef = useRef({ boardId: initialBoardId, cardId: initialCardId });
   const deepLinkApplied = useRef(false);
   const skipBoardTitleCommitRef = useRef(false);
+  const navTriggerRef = useRef<HTMLButtonElement>(null);
   const mobileBoardMenuTriggerRef = useRef<HTMLButtonElement>(null);
   const desktopBoardMenuTriggerRef = useRef<HTMLButtonElement>(null);
+
+  useSidebarShortcut(() => {
+    if (settingsOpen || sharingOpen || archiveOpen || selectedTaskId || appearanceOpen ||
+        boardMenuOpen || openListStyleMenuId || deleteBoardDialogOpen || deleteListTargetId || pendingImport) return;
+    if (isMobile) setMobileMenuOpen((open) => !open);
+    else setSidebarCollapsed((collapsed) => !collapsed);
+  });
+
+  // Close the sheet when the layout switches to desktop.
+  useEffect(() => {
+    function closeHiddenNav() {
+      if (navTriggerRef.current?.getClientRects().length === 0) setMobileMenuOpen(false);
+    }
+    window.addEventListener("resize", closeHiddenNav);
+    return () => window.removeEventListener("resize", closeHiddenNav);
+  }, []);
 
   const boards = boardState.boards;
   const activeBoard = useMemo(() => activeBoardOf(boardState), [boardState]);
@@ -291,14 +305,6 @@ export function KanbanApp({
     };
   }, [activeBoard.id, boards, glass, mode, mounted, sidebarCollapsed, modular]);
 
-  useEffect(() => {
-    document.body.toggleAttribute("data-card-dragging", draggingTaskId !== null);
-  }, [draggingTaskId]);
-
-  function announceMove(message: string) {
-    setMoveAnnouncement(message);
-  }
-
   function deleteActiveBoard() {
     dispatch({ type: "deleteActiveBoard", replacementId: createId() });
     setSelectedTaskId(null);
@@ -366,20 +372,44 @@ export function KanbanApp({
     setSelectedTaskId(id);
   }
 
-  /** Keyboard reordering: Alt+Up/Down within a list, Alt+Left/Right across lists. */
-  function moveTaskByKeyboard(taskId: string, axis: "vertical" | "horizontal", offset: number) {
-    const next = axis === "vertical" ? shiftTaskWithinList(activeBoard, taskId, offset) : shiftTaskAcrossLists(activeBoard, taskId, offset);
+  function reorderTask(taskId: string, offset: number) {
+    const next = shiftTaskWithinList(activeBoard, taskId, offset);
     if (next === activeBoard) {
-      announceMove(axis === "vertical" ? "Already at the end of the list" : "No list in that direction");
+      setMoveAnnouncement("Already at the end of the list");
       return;
     }
-
-    dispatch(axis === "vertical" ? { type: "shiftTaskWithinList", taskId, offset } : { type: "shiftTaskAcrossLists", taskId, offset });
-    announceMove(`Moved ${describeTaskPosition(next, taskId)}`);
+    if (!dispatch({ type: "shiftTaskWithinList", taskId, offset })) return;
+    setMoveAnnouncement("");
+    const position = taskPosition(next, taskId);
+    if (position) return { position: position.index + 1, total: position.total };
   }
 
+  const keyboardReorder = useKeyboardReorder<string>((taskId, offset, event) => {
+    const result = reorderTask(taskId, offset);
+    const card = event.currentTarget;
+    if (result && card instanceof HTMLElement) {
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body) card.focus({ preventScroll: true });
+      });
+    }
+    return result;
+  });
+
   function moveSelectedTaskWithinList(taskId: string, offset: number) {
-    moveTaskByKeyboard(taskId, "vertical", offset);
+    reorderTask(taskId, offset);
+  }
+
+  function moveTaskAcrossLists(taskId: string, offset: number) {
+    const next = shiftTaskAcrossLists(activeBoard, taskId, offset);
+    if (next === activeBoard) {
+      setMoveAnnouncement("No list in that direction");
+      return;
+    }
+    if (!dispatch({ type: "shiftTaskAcrossLists", taskId, offset })) return;
+    setMoveAnnouncement(`Moved ${describeTaskPosition(next, taskId)}`);
+    requestAnimationFrame(() => {
+      boardGridRef.current?.querySelector<HTMLElement>(`[data-task-id="${CSS.escape(taskId)}"]`)?.focus();
+    });
   }
 
   async function exportBoards(boardId?: string) {
@@ -599,125 +629,39 @@ export function KanbanApp({
     clearDragState();
   }
 
-  function cancelPointerHold() {
-    const pointerDrag = pointerDragRef.current;
-    if (pointerDrag?.holdTimer !== null && pointerDrag?.holdTimer !== undefined) {
-      window.clearTimeout(pointerDrag.holdTimer);
-      pointerDrag.holdTimer = null;
-    }
-  }
-
-  /**
-   * Pen and touch dragging. Touch needs a hold before the drag starts so a
-   * normal swipe still scrolls the board; pen starts as soon as it moves.
-   */
-  function onTaskPointerDown(event: React.PointerEvent<HTMLElement>, taskId: string) {
-    if (event.pointerType !== "pen" && event.pointerType !== "touch") return;
-    const target = event.target as HTMLElement;
-    if (target.closest("button, input, select, textarea")) return;
-
-    const pointerDrag = { taskId, startX: event.clientX, startY: event.clientY, dragging: false, holdTimer: null as number | null };
-    pointerDragRef.current = pointerDrag;
-
-    if (event.pointerType === "touch") {
-      const element = event.currentTarget;
-      pointerDrag.holdTimer = window.setTimeout(() => {
-        pointerDrag.holdTimer = null;
-        if (pointerDragRef.current !== pointerDrag) return;
-        pointerDrag.dragging = true;
-        setDraggingTaskId(taskId);
-        try {
-          element.setPointerCapture(event.pointerId);
-        } catch {
-          // Capture can fail if the pointer already ended; the drag then no-ops.
-        }
-      }, TOUCH_DRAG_HOLD_MS);
-      return;
-    }
-
-    event.currentTarget.setPointerCapture(event.pointerId);
-  }
-
-  function onTaskPointerMove(event: React.PointerEvent<HTMLElement>) {
-    const pointerDrag = pointerDragRef.current;
-    if (!pointerDrag) return;
-
-    const distance = Math.hypot(event.clientX - pointerDrag.startX, event.clientY - pointerDrag.startY);
-
-    if (!pointerDrag.dragging) {
-      // Movement before the hold completes is a scroll, not a drag.
-      if (event.pointerType === "touch") {
-        if (distance > 12) {
-          cancelPointerHold();
-          pointerDragRef.current = null;
-        }
-        return;
-      }
-      if (distance < 8) return;
-      pointerDrag.dragging = true;
-      setDraggingTaskId(pointerDrag.taskId);
-    }
-
-    const under = pointerTargetsAt(event.clientX, event.clientY);
-    setDragOverListId(under.listId);
-    setDropTarget(
-      resolveDropTarget({
-        draggedTaskId: pointerDrag.taskId,
-        overTaskId: under.taskId,
-        overListId: under.listId,
-        rect: under.rect,
-        clientY: event.clientY,
-      })
-    );
-  }
-
-  /** What sits under a pointer: the card and list it is over, if any. */
-  function pointerTargetsAt(clientX: number, clientY: number) {
+  function touchDropTarget(taskId: string, { clientX, clientY }: { clientX: number; clientY: number }) {
     const element = document.elementFromPoint(clientX, clientY);
     const card = element?.closest<HTMLElement>("[data-task-id]");
     const list = element?.closest<HTMLElement>("[data-list-id]");
-    return {
-      taskId: card?.dataset.taskId || null,
-      listId: list?.dataset.listId || null,
-      rect: card ? card.getBoundingClientRect() : null,
-    };
-  }
-
-  function onTaskPointerUp(event: React.PointerEvent<HTMLElement>) {
-    const pointerDrag = pointerDragRef.current;
-    cancelPointerHold();
-    pointerDragRef.current = null;
-    if (!pointerDrag) return;
-
-    if (!pointerDrag.dragging) {
-      // Let the synthesized click open the task after the touch gesture has
-      // fully completed. Opening here mounts the dialog before that click,
-      // which can make it activate the date or list control under the finger.
-      return;
-    }
-
-    const under = pointerTargetsAt(event.clientX, event.clientY);
-    const target = resolveDropTarget({
-      draggedTaskId: pointerDrag.taskId,
-      overTaskId: under.taskId,
-      overListId: under.listId,
-      rect: under.rect,
-      clientY: event.clientY,
+    return resolveDropTarget({
+      draggedTaskId: taskId,
+      overTaskId: card?.dataset.taskId || null,
+      overListId: list?.dataset.listId || null,
+      rect: card?.getBoundingClientRect() ?? null,
+      clientY,
     });
-
-    if (target?.taskId) {
-      dispatch({ type: "moveTaskRelativeToTask", taskId: pointerDrag.taskId, targetTaskId: target.taskId, position: target.position });
-    } else if (target) {
-      dispatch({ type: "moveTaskToList", taskId: pointerDrag.taskId, listId: target.listId });
-    }
-
-    suppressCardClickUntilRef.current = Date.now() + CARD_CLICK_SUPPRESS_MS;
-    clearDragState();
   }
 
-  /** Opens a task, unless the click is the tail end of a touch drag. */
+  const bindTouchHold = useTouchHold<string>({
+    onActivate: setDraggingTaskId,
+    onMove: (taskId, point) => {
+      const target = touchDropTarget(taskId, point);
+      setDragOverListId(target?.listId ?? null);
+      setDropTarget(target);
+    },
+    onDrop: (taskId, point) => {
+      const target = touchDropTarget(taskId, point);
+      if (target?.taskId) {
+        dispatch({ type: "moveTaskRelativeToTask", taskId, targetTaskId: target.taskId, position: target.position });
+      } else if (target) {
+        dispatch({ type: "moveTaskToList", taskId, listId: target.listId });
+      }
+      clearDragState();
+    },
+    onCancel: clearDragState,
+  });
+
   function openTaskFromClick(taskId: string) {
-    if (Date.now() < suppressCardClickUntilRef.current) return;
     if (document.activeElement instanceof HTMLElement) taskReturnFocusRef.current = document.activeElement;
     setSelectedTaskId(taskId);
   }
@@ -733,14 +677,8 @@ export function KanbanApp({
     });
   }
 
-  function onTaskPointerCancel() {
-    cancelPointerHold();
-    pointerDragRef.current = null;
-    clearDragState();
-  }
-
   function onBoardGridScroll() {
-    if (typeof window === "undefined" || window.innerWidth > 900 || mobileScrollFrameRef.current !== null) return;
+    if (!isMobile || mobileScrollFrameRef.current !== null) return;
 
     mobileScrollFrameRef.current = window.requestAnimationFrame(() => {
       mobileScrollFrameRef.current = null;
@@ -761,7 +699,7 @@ export function KanbanApp({
   }
 
   useEffect(() => {
-    if (!mobileActiveListId || typeof window === "undefined" || window.innerWidth > 900) return;
+    if (!mobileActiveListId || !isMobile) return;
 
     const tabs = mobileListTabsRef.current;
     const activeTab = Array.from(tabs?.querySelectorAll<HTMLElement>("[data-list-tab-id]") || []).find(
@@ -771,35 +709,41 @@ export function KanbanApp({
 
     const centeredLeft = activeTab.offsetLeft - (tabs.clientWidth - activeTab.offsetWidth) / 2;
     tabs.scrollTo({ left: Math.max(0, centeredLeft), behavior: "smooth" });
-  }, [mobileActiveListId]);
+  }, [isMobile, mobileActiveListId]);
 
   const taskDragHandlers: TaskDragHandlers = {
     onDragStart: onTaskDragStart,
     onDragEnd: clearDragState,
     onDragOverCard,
     onDropOnCard,
-    onPointerDown: onTaskPointerDown,
-    onPointerMove: onTaskPointerMove,
-    onPointerUp: onTaskPointerUp,
-    onPointerCancel: onTaskPointerCancel,
+    bindTouchHold,
   };
 
-  const boardToolbar = (iconSize: string, location: "mobile" | "desktop") => (
-    <Popover open={boardMenuOpen === location} onOpenChange={(open) => setBoardMenuOpen(open ? location : null)}>
-      <PopoverTrigger asChild>
-        <button
+  const openArchive = modular && activeSummary ? () => {
+    setBoardMenuOpen(null);
+    setSettingsOpen(false);
+    setArchiveOpen(true);
+  } : undefined;
+
+  const boardToolbar = (location: "mobile" | "desktop") => (
+    <ActionsMenuRoot open={boardMenuOpen === location} onOpenChange={(open) => setBoardMenuOpen(open ? location : null)}>
+      <ActionsMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-touch"
           ref={location === "mobile" ? mobileBoardMenuTriggerRef : desktopBoardMenuTriggerRef}
-          className="icon-button toolbar-icon-button"
+          className={location === "desktop" ? (glass ? "bg-surface-glass" : "bg-card") : undefined}
           aria-label="Board actions"
         >
-          <MoreVertical className={iconSize} aria-hidden="true" />
-        </button>
-      </PopoverTrigger>
+          <MoreVertical aria-hidden="true" />
+        </Button>
+      </ActionsMenuTrigger>
       <BoardMenu
         boardCount={ownedBoardCount}
         canDelete={canDeleteBoard}
         onShare={modular && activeSummary ? () => { setBoardMenuOpen(null); setSharingOpen(true); } : undefined}
-        onArchive={modular && activeSummary ? () => { setBoardMenuOpen(null); setArchiveOpen(true); } : undefined}
+        onArchive={openArchive}
         onExport={modular ? () => { setBoardMenuOpen(null); void exportBoards(activeBoard.id); } : undefined}
         onAppearance={() => {
           const trigger = location === "mobile" ? mobileBoardMenuTriggerRef.current : desktopBoardMenuTriggerRef.current;
@@ -814,7 +758,33 @@ export function KanbanApp({
           setSettingsOpen(true);
         }}
       />
-    </Popover>
+    </ActionsMenuRoot>
+  );
+
+  const sidebar = (
+    <BoardSidebar
+      sharedBoards={Object.fromEntries(modularSync.summaries.map((board) => [board.id, !!board.shared]))}
+      boards={boards}
+      activeBoardId={activeBoard.id}
+      lists={activeBoard.lists}
+      boardCounts={modular ? modularSync.counts : boardCounts}
+      listCounts={listCounts}
+      glass={glass}
+      collapsed={sidebarCollapsed}
+      mobile={isMobile}
+      newBoardName={newBoardName}
+      onNewBoardNameChange={setNewBoardName}
+      onCreateBoard={createBoard}
+      onCreateQuickBoard={createQuickBoard}
+      onSelectBoard={selectBoard}
+      onJumpToList={jumpToList}
+      onToggleCollapsed={() => setSidebarCollapsed((value) => !value)}
+      onExpand={() => setSidebarCollapsed(false)}
+      onOpenSettings={() => {
+        setMobileMenuOpen(false);
+        setSettingsOpen(true);
+      }}
+    />
   );
 
   const deleteListTarget = activeBoard.lists.find((list) => list.id === deleteListTargetId) || null;
@@ -839,66 +809,56 @@ export function KanbanApp({
         wallpaperBlur={activeBoard.wallpaperBlur}
       />
 
-      <div className={cn("app-frame", archiveOpen && "archive-is-open", mobileMenuOpen && "mobile-sidebar-is-open")}>
-        <div className={cn("mobile-sidebar-backdrop", mobileMenuOpen && "visible")} onClick={() => setMobileMenuOpen(false)} />
-
-        <BoardSidebar
-        sharedBoards={Object.fromEntries(modularSync.summaries.map((board) => [board.id, !!board.shared]))}
-          boards={boards}
-          activeBoardId={activeBoard.id}
-          lists={activeBoard.lists}
-          boardCounts={modular ? modularSync.counts : boardCounts}
-          listCounts={listCounts}
-          syncStatus={sync.status}
-          glass={glass}
-          collapsed={sidebarCollapsed}
-          mobileOpen={mobileMenuOpen}
-          newBoardName={newBoardName}
-          onNewBoardNameChange={setNewBoardName}
-          onCreateBoard={createBoard}
-          onCreateQuickBoard={createQuickBoard}
-          onSelectBoard={selectBoard}
-          onJumpToList={jumpToList}
-          onToggleCollapsed={() => setSidebarCollapsed((value) => !value)}
-          onExpand={() => setSidebarCollapsed(false)}
-          onOpenSettings={() => {
-            setMobileMenuOpen(false);
-            setSettingsOpen(true);
-          }}
-        />
+      <div className={cn("app-frame", archiveOpen && "archive-is-open")}>
+        {isMobile ? (
+          <MobileNav
+            title="OpenKanban"
+            open={mobileMenuOpen}
+            onOpenChange={setMobileMenuOpen}
+            triggerRef={navTriggerRef}
+          >
+            {sidebar}
+          </MobileNav>
+        ) : sidebar}
 
         <section className="workspace" aria-label={`${activeBoard.name} kanban board`}>
-          <header className={cn("mobile-topbar", !glass && "solid-surface")}>
-            <button className="icon-button" onClick={() => setMobileMenuOpen(true)} aria-label="Open menu">
-              <Menu className="size-5" aria-hidden="true" />
-            </button>
-            <div className="mobile-topbar-title">
-              {editingBoardTitle ? (
-                <input
-                  className="mobile-board-title-input"
-                  value={boardTitleDraft}
-                  onChange={(event) => setBoardTitleDraft(event.target.value)}
-                  onBlur={commitBoardTitleEdit}
-                  onFocus={(event) => event.currentTarget.select()}
-                  onKeyDown={onBoardTitleKeyDown}
-                  aria-label="Board name"
-                  maxLength={120}
-                  autoFocus
-                />
-              ) : (
-                <button
-                  type="button"
-                  className="mobile-topbar-title-button"
-                  onClick={beginBoardTitleEdit}
-                  aria-label={`Rename ${activeBoard.name}`}
-                  title="Rename board"
-                >
-                  <span>{activeBoard.name}</span>
-                </button>
-              )}
-            </div>
-            <div className="mobile-topbar-actions">{doneProgress}{boardToolbar("size-4", "mobile")}</div>
-          </header>
+          <MobileHeader
+            className={glass ? undefined : "bg-card"}
+            menuButtonRef={navTriggerRef}
+            onOpenMenu={() => setMobileMenuOpen(true)}
+            menuOpen={mobileMenuOpen}
+            title={editingBoardTitle ? (
+              <Input
+                size="form"
+                className="bg-card px-2 font-semibold dark:bg-card"
+                value={boardTitleDraft}
+                onChange={(event) => setBoardTitleDraft(event.target.value)}
+                onBlur={commitBoardTitleEdit}
+                onFocus={(event) => event.currentTarget.select()}
+                onKeyDown={onBoardTitleKeyDown}
+                aria-label="Board name"
+                maxLength={120}
+                autoFocus={isMobile}
+              />
+            ) : (
+              <Button
+                type="button"
+                variant="ghost"
+                size="form"
+                className="w-full min-w-0 justify-start px-1"
+                onClick={beginBoardTitleEdit}
+                aria-label={`Rename ${activeBoard.name}`}
+                title="Rename board"
+              >
+                <span className="truncate">{activeBoard.name}</span>
+              </Button>
+            )}
+            trailing={<>
+              {doneProgress}
+              <SyncBadge status={sync.status} compact />
+              {boardToolbar("mobile")}
+            </>}
+          />
 
           <nav ref={mobileListTabsRef} className="mobile-list-tabs" aria-label="Board lists">
             {activeBoard.lists.map((list) => (
@@ -922,10 +882,10 @@ export function KanbanApp({
               <AlertTriangle className="size-5" aria-hidden="true" />
               <span><strong>{modularSync.reloadRequired ? "Update OpenKanban" : modularSync.status === "offline" ? "Working offline" : "Sync paused"}</strong><small>{modularSync.message}</small></span>
               <div className="data-banner-actions">
-                <button type="button" className="toolbar-button" onClick={modularSync.exportRecovery}>Download unsent edits</button>
-                {modularSync.reloadRequired && <button type="button" className="toolbar-button" onClick={() => window.location.reload()}>Reload OpenKanban</button>}
-                {!modularSync.reloadRequired && modularSync.status !== "synced" && <button type="button" className="toolbar-button" onClick={() => void modularSync.pullLatest()}>Retry</button>}
-                {modularSync.canDiscard && <button type="button" className="toolbar-button" onClick={modularSync.useCloudVersion}>Discard this edit</button>}
+                <Button type="button" variant="outline" onClick={modularSync.exportRecovery}>Download unsent edits</Button>
+                {modularSync.reloadRequired && <Button type="button" variant="outline" onClick={() => window.location.reload()}>Reload OpenKanban</Button>}
+                {!modularSync.reloadRequired && modularSync.status !== "synced" && <Button type="button" variant="outline" onClick={() => void modularSync.pullLatest()}>Retry</Button>}
+                {modularSync.canDiscard && <Button type="button" variant="outline" onClick={modularSync.useCloudVersion}>Discard this edit</Button>}
               </div>
             </div>
           )}
@@ -937,12 +897,12 @@ export function KanbanApp({
                 <small>Choose which version to keep. Nothing will be overwritten until you decide.</small>
               </span>
               <div className="data-banner-actions">
-                <button type="button" className="toolbar-button" onClick={sync.useCloudVersion}>
+                <Button type="button" variant="outline" onClick={sync.useCloudVersion}>
                   Use cloud
-                </button>
-                <button type="button" className="primary-button" onClick={sync.keepDeviceVersion}>
+                </Button>
+                <Button type="button" size="form" onClick={sync.keepDeviceVersion}>
                   Keep this device
-                </button>
+                </Button>
               </div>
             </div>
           )}
@@ -954,9 +914,9 @@ export function KanbanApp({
                 <strong>Cloud sync is temporarily offline</strong>
                 <small>Your changes are safe on this device and will retry automatically.</small>
               </span>
-              <button type="button" className="toolbar-button" onClick={() => void sync.pullLatest()}>
+              <Button type="button" variant="outline" className="max-md:ml-8" onClick={() => void sync.pullLatest()}>
                 Retry
-              </button>
+              </Button>
             </div>
           )}
 
@@ -967,10 +927,10 @@ export function KanbanApp({
                 <strong>Changes are not being saved</strong>
                 <small>Browser storage is unavailable. Export a backup before closing this tab.</small>
               </span>
-              <button type="button" className="toolbar-button" onClick={() => void exportBoards()}>
+              <Button type="button" variant="outline" className="max-md:ml-8" onClick={() => void exportBoards()}>
                 <Download className="size-4" aria-hidden="true" />
                 Export
-              </button>
+              </Button>
             </div>
           )}
 
@@ -989,8 +949,8 @@ export function KanbanApp({
           <div className="board-header">
             <div className="board-title-row">
               {editingBoardTitle ? (
-                <div className="board-title board-title-editing">
-                  <input
+                <div className={cn("board-title board-title-editing", glass ? "app-panel-glass" : "app-panel-solid")}>
+                  <Input
                     className="board-title-input"
                     value={boardTitleDraft}
                     onChange={(event) => setBoardTitleDraft(event.target.value)}
@@ -999,7 +959,7 @@ export function KanbanApp({
                     onKeyDown={onBoardTitleKeyDown}
                     aria-label="Board name"
                     maxLength={120}
-                    autoFocus
+                    autoFocus={!isMobile}
                   />
                 </div>
               ) : (
@@ -1007,7 +967,7 @@ export function KanbanApp({
                   <h1>
                     <button
                       type="button"
-                      className="board-title board-title-button"
+                      className={cn("board-title board-title-button", glass ? "app-panel-glass" : "app-panel-solid")}
                       onClick={beginBoardTitleEdit}
                       aria-label={`Rename ${activeBoard.name}`}
                       title="Rename board"
@@ -1015,22 +975,24 @@ export function KanbanApp({
                       {activeBoard.name}
                     </button>
                   </h1>
-                  <button
+                  <Button
                     type="button"
-                    className="icon-button board-title-edit-button"
+                    variant="ghost"
+                    size="icon-touch"
+                    className="board-title-edit-button"
                     onClick={beginBoardTitleEdit}
                     aria-label={`Rename ${activeBoard.name}`}
                     title="Rename board"
                   >
-                    <Pencil className="size-4" aria-hidden="true" />
-                  </button>
+                    <Pencil aria-hidden="true" />
+                  </Button>
                 </>
               )}
             </div>
             <div className="board-actions">
               {doneProgress}
-              <SyncBadge status={sync.status} />
-              {boardToolbar("size-4", "desktop")}
+              <SyncBadge status={sync.status} className={glass ? "bg-surface-glass" : "bg-card"} />
+              {boardToolbar("desktop")}
             </div>
           </div>
 
@@ -1067,7 +1029,8 @@ export function KanbanApp({
                 onAddTask={addTask}
                 onCreateDetailedTask={createDetailedTask}
                 onOpenTask={openTaskFromClick}
-                onMoveTask={moveTaskByKeyboard}
+                onReorderTask={keyboardReorder.onKeyDown}
+                onMoveTaskAcrossLists={moveTaskAcrossLists}
                 onListDragStart={onListDragStart}
                 onListDragOver={onListDragOver}
                 onListDragLeave={onListDragLeave}
@@ -1075,7 +1038,7 @@ export function KanbanApp({
                 onDropAtEnd={onDragOverListBody}
               />
             ))}
-            <form id="add-list-panel" className={cn("add-list-panel", !glass && "solid-surface")} onSubmit={createList}>
+            <form id="add-list-panel" className={cn("add-list-panel", glass ? "app-panel-glass" : "app-panel-solid")} onSubmit={createList}>
               <div className="add-list-heading">
                 <Plus className="size-4" aria-hidden="true" />
                 <span>Add list</span>
@@ -1084,19 +1047,20 @@ export function KanbanApp({
                 List name
               </label>
               <div className="add-list-form">
-                <input id="list-name" value={newListName} onChange={(event) => setNewListName(event.target.value)} placeholder="List name" className="field" />
-                <button className="icon-button primary-icon-button" type="submit" aria-label="Create list">
-                  <Plus className="size-4" aria-hidden="true" />
-                </button>
+                <Input id="list-name" value={newListName} onChange={(event) => setNewListName(event.target.value)} placeholder="List name" className="h-10" />
+                <Button size="icon-touch" type="submit" aria-label="Create list">
+                  <Plus aria-hidden="true" />
+                </Button>
               </div>
             </form>
           </div>
         </section>
       </div>
 
-      <p className="sr-only" role="status" aria-live="polite">
-        {moveAnnouncement}
+      <p className="sr-only" {...reorderLiveRegionProps}>
+        <span key={keyboardReorder.announcement.revision}>{keyboardReorder.announcement.text}</span>
       </p>
+      <p className="sr-only" role="status">{moveAnnouncement}</p>
 
       <SettingsPanel
         open={settingsOpen}
@@ -1109,6 +1073,7 @@ export function KanbanApp({
         onExportBoards={() => void exportBoards()}
         canDeleteBoard={canDeleteBoard}
         onImportBoards={() => importInputRef.current?.click()}
+        onOpenArchive={openArchive}
       />
 
       {modular && activeSummary && <CardArchiveDialog key={activeSummary.boardKey} accountId={accountId} boardKey={activeSummary.boardKey} boardName={activeBoard.name} lists={activeBoard.lists} open={archiveOpen} canPurge={canDeleteBoard} onOpenChange={(open) => { setArchiveOpen(open); dismissNotice(); }} onReturnFocus={() => { [mobileBoardMenuTriggerRef.current, desktopBoardMenuTriggerRef.current].find((button) => button?.offsetParent)?.focus(); }} onPurgeAll={(revision) => modularSync.purgeArchive(activeBoard.id, revision)} onRecover={(id, deletionId, permanent, destinationListId) => modularSync.recoverCard(activeBoard.id, id, deletionId, permanent, destinationListId)} />}

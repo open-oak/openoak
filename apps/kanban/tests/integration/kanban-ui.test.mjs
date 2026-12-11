@@ -51,6 +51,32 @@ try {
     await page.goto(origin);
     await page.locator('[data-task-id="1"]').waitFor();
     await page.evaluate(async () => { await Promise.race([navigator.serviceWorker.ready, new Promise((_, reject) => setTimeout(() => reject(new Error("Offline shell failed to install")), 15000))]); });
+    if (device === "mobile") {
+      const openMenu = page.getByRole("button", { name: "Open menu", exact: true });
+      const mobileNav = page.getByRole("dialog", { name: "OpenKanban", exact: true });
+      assert.equal(await page.getByRole("navigation", { name: "Boards", exact: true }).count(), 0);
+      await openMenu.focus();
+      await page.keyboard.press("Control+b");
+      await mobileNav.waitFor();
+      const closeNav = mobileNav.getByRole("button", { name: "Close navigation", exact: true });
+      await closeNav.evaluate((button) => Promise.all(button.getAnimations().map((animation) => animation.finished)));
+      assert.equal(await closeNav.evaluate((button) => button === document.activeElement), true);
+      await page.keyboard.press("Shift+Tab");
+      assert.equal(await mobileNav.getByRole("button", { name: "Settings", exact: true }).evaluate((button) => button === document.activeElement), true);
+      await page.keyboard.press("Tab");
+      assert.equal(await closeNav.evaluate((button) => button === document.activeElement), true);
+      await page.keyboard.press("Escape");
+      await mobileNav.waitFor({ state: "hidden" });
+      await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Open menu");
+      assert.equal(await page.getByRole("navigation", { name: "Boards", exact: true }).count(), 0);
+      console.log("mobile: sidebar shortcut, initial button focus, Tab loop, Escape and focus return: PASS");
+    } else {
+      await page.keyboard.press("Control+b");
+      await page.getByRole("button", { name: "Expand sidebar", exact: true }).waitFor();
+      await page.keyboard.press("Control+b");
+      await page.getByRole("button", { name: "Collapse sidebar", exact: true }).waitFor();
+      console.log("desktop: sidebar shortcut: PASS");
+    }
     await page.locator('[data-task-id="1"]').click();
     const checklist = page.getByRole("region", { name: "Checklist" });
     for (const text of ["First step", "Second step"]) {
@@ -83,23 +109,36 @@ try {
     await boardActions.getByRole(actionRole, { name: "Settings", exact: true }).click();
     await page.getByRole("combobox", { name: "Done list" }).selectOption("doing");
     await page.getByRole("button", { name: "Close settings", exact: true }).click();
+    await page.locator('[data-save-status="saved"]').filter({ visible: true }).waitFor();
     const card = page.locator('[data-task-id="1"]');
     await card.focus();
     await page.keyboard.press("Alt+ArrowRight");
     await page.getByText("2 of 3 done", { exact: true }).filter({ visible: true }).waitFor();
     assert.match(await card.getAttribute("aria-label"), /Done\./);
     assert.match(await progress.innerText(), /1\/1$/);
+    await page.locator('[data-save-status="saved"]').filter({ visible: true }).waitFor();
+    await card.press("Alt+ArrowDown");
+    await page.getByText("Moved to position 2 of 2", { exact: true }).waitFor({ state: "attached" });
+    assert.match(await card.getAttribute("aria-label"), /2 of 2 in Doing/);
+    await page.waitForFunction(() => document.activeElement?.getAttribute("data-task-id") === "1");
+    await page.locator('[data-save-status="saved"]').filter({ visible: true }).waitFor();
+    await page.keyboard.press("Alt+ArrowUp");
+    await page.getByText("Moved to position 1 of 2", { exact: true }).waitFor({ state: "attached" });
+    assert.match(await card.getAttribute("aria-label"), /1 of 2 in Doing/);
+    await page.locator('[data-save-status="saved"]').filter({ visible: true }).waitFor();
+    console.log(device + ": card keyboard reorder, focus and announcements: PASS");
     await card.focus();
     await page.keyboard.press("Alt+ArrowLeft");
     await page.getByText("1 of 3 done", { exact: true }).filter({ visible: true }).waitFor();
     assert.match(await progress.innerText(), /0\/1$/);
     const listMenu = page.getByRole("button", { name: "Style To do", exact: true });
     await listMenu.click();
-    await page.getByRole("button", { name: "Mark as Done list", exact: true }).click();
+    await page.getByRole("button", { name: "Mark as done list", exact: true }).click();
     assert.match(await card.getAttribute("aria-label"), /Done\./);
     await listMenu.click();
-    await page.getByRole("button", { name: "Unmark as Done list", exact: true }).click();
+    await page.getByRole("button", { name: "Unmark as done list", exact: true }).click();
     await page.getByText("0 of 3 done", { exact: true }).filter({ visible: true }).waitFor();
+    await page.locator('[data-save-status="saved"]').filter({ visible: true }).waitFor();
     console.log(device + ": Done list settings, list menu, counts and reversible card completion: PASS");
     if (process.env.KANBAN_UI_CHECKLIST_ONLY === "1") {
       assert.deepEqual(errors, []);
@@ -109,7 +148,7 @@ try {
     await page.locator('[data-task-id="1"]').click();
     const notes = page.getByPlaceholder("Add notes, links, or context");
     await notes.fill("Draft survives remote refresh");
-    await page.locator('[data-save-status="saved"]').first().waitFor({ state: "attached" });
+    await page.locator('[data-save-status="saved"]').filter({ visible: true }).waitFor();
     // A second independent session writes through the same public HTTP route.
     const second = await browser.newContext();
     const signIn = await second.request.post(origin + "/api/auth/sign-in/email", { data: { email, password: "test-password-only" }, headers: { origin } });
@@ -123,7 +162,7 @@ try {
     await context.setOffline(true);
     await notes.fill("Offline work retained " + device);
     await page.waitForFunction(() => Object.keys(localStorage).some((key) => key.startsWith("open-kanban-modular:") && localStorage.getItem(key).includes("Offline work retained")));
-    await page.locator('.sync-badge-offline').filter({ visible: true }).waitFor();
+    await page.locator('[data-save-status="offline"]').filter({ visible: true }).waitFor();
     const offlineCalls = calls.length;
     await new Promise(resolve => setTimeout(resolve, 2300));
     assert.ok(calls.length - offlineCalls <= 1, "Offline failures must not start a 650ms retry loop");
@@ -155,6 +194,13 @@ try {
     const moved = (await database.pool.query('SELECT "listId" FROM "KanbanCard" WHERE "boardKey"=$1 AND "id"=$2', [board.boardKey, "1"])).rows[0];
     assert.equal(moved.listId, "doing");
     const synced = () => page.waitForFunction(() => Object.keys(localStorage).some(key => key.startsWith("open-kanban-modular:") && JSON.parse(localStorage.getItem(key)).queue.length === 0));
+    await toolbar.click();
+    await boardActions.getByRole(actionRole, { name: "Settings", exact: true }).click();
+    await page.getByRole("dialog", { name: "Settings", exact: true }).getByRole("button", { name: /^Archive/ }).click();
+    await page.getByRole("dialog", { name: "Archived cards", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Close archive", exact: true }).click();
+    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Board actions");
+    console.log(device + ": Settings Data opens Archive and returns focus: PASS");
     const archiveCard = async () => {
       const toolbar = page.getByRole("button", { name: "Board actions", exact: true }).filter({ visible: true });
       const before = await toolbar.boundingBox();

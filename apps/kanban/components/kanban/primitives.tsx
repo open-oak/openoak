@@ -23,69 +23,14 @@ const saveStates: Record<SyncStatus, SaveState> = {
   offline: "offline",
 };
 
-export function SyncBadge({ status, compact }: { status: SyncStatus; compact?: boolean }) {
+export function SyncBadge({ status, compact, className }: { status: SyncStatus; compact?: boolean; className?: string }) {
   return (
     <SaveStatus
       state={saveStates[status]}
       variant={compact ? "compact" : "full"}
-      className={cn("sync-badge", `sync-badge-${status}`)}
+      className={cn(!compact && "h-10 rounded-xl", className)}
       title={status === "offline" ? "Offline: changes are saved on this device" : undefined}
     />
-  );
-}
-
-export function Toggle({ checked }: { checked: boolean }) {
-  return (
-    <span className={cn("toggle-shell", checked && "toggle-shell-on")} aria-hidden="true">
-      <span />
-    </span>
-  );
-}
-
-export function SettingsSection({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="settings-section">
-      <p className="section-label">{title}</p>
-      <div className="settings-row-group">{children}</div>
-    </section>
-  );
-}
-
-export function ActionRow({
-  icon,
-  label,
-  sublabel,
-  trailing,
-  onClick,
-  destructive,
-  children,
-}: {
-  icon?: React.ReactNode;
-  label: React.ReactNode;
-  sublabel?: React.ReactNode;
-  trailing?: React.ReactNode;
-  onClick?: () => void;
-  destructive?: boolean;
-  children?: React.ReactNode;
-}) {
-  const content = (
-    <>
-      {icon && <span className="action-row-icon">{icon}</span>}
-      <span className="action-row-text">
-        <strong>{label}</strong>
-        {sublabel && <small>{sublabel}</small>}
-      </span>
-      {children}
-      {trailing && <span className="action-row-trailing">{trailing}</span>}
-    </>
-  );
-
-  const className = cn("action-row", destructive && "destructive-row", !onClick && "static-row");
-  if (!onClick) return <div className={className}>{content}</div>;
-  return (
-    <button type="button" className={className} onClick={onClick}>
-      {content}
-    </button>
   );
 }
 

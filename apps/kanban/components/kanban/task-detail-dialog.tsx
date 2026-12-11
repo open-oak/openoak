@@ -75,12 +75,12 @@ export function TaskDetailDialog({
         <DialogContent
           showCloseButton={false}
           onCloseAutoFocus={(event) => { event.preventDefault(); archived?.returnFocus(); }}
-          className="kanban-mobile-viewport-dialog inset-0 m-0 flex h-dvh w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 bg-[var(--solid-card)] p-0 ring-0 sm:inset-auto sm:left-1/2 sm:top-1/2 sm:m-auto sm:h-auto sm:min-h-[480px] sm:max-h-[85vh] sm:max-w-md sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl sm:border sm:ring-1 sm:ring-foreground/10"
+          className="kanban-mobile-viewport-dialog inset-0 m-0 flex h-dvh w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 bg-card p-0 ring-0 md:inset-auto md:left-1/2 md:top-1/2 md:m-auto md:h-auto md:min-h-[480px] md:max-h-[85vh] md:max-w-md md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-xl md:border md:ring-1 md:ring-foreground/10"
         >
           <DialogHeader className="kanban-mobile-dialog-header flex-row items-center justify-between gap-3 border-b bg-card p-4 text-left">
             <DialogTitle className="text-base font-semibold">{archived ? "Archived card" : "Edit task details"}</DialogTitle>
             <DialogDescription className="sr-only">{archived ? "View this archived card, restore it, or delete it permanently." : "Edit the title, notes, due date, list, and priority."}</DialogDescription>
-            <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close task details" className="kanban-mobile-icon-target shrink-0">
+            <Button variant="ghost" size="icon-touch" onClick={onClose} aria-label="Close task details">
               <X className="size-5 text-muted-foreground" aria-hidden="true" />
             </Button>
           </DialogHeader>
@@ -94,7 +94,7 @@ export function TaskDetailDialog({
                 readOnly={Boolean(archived)}
                 value={task.title}
                 onChange={(event) => onUpdate(task.id, { title: event.target.value })}
-                className="h-11 text-base font-semibold normal-case tracking-normal sm:text-sm"
+                className="h-11 text-base font-semibold normal-case tracking-normal md:text-sm"
                 placeholder="Task title"
                 maxLength={255}
               />
@@ -106,7 +106,7 @@ export function TaskDetailDialog({
                 readOnly={Boolean(archived)}
                 value={task.description}
                 onChange={(event) => onUpdate(task.id, { description: event.target.value })}
-                className="min-h-36 text-base font-normal normal-case tracking-normal sm:text-sm"
+                className="min-h-36 text-base font-normal normal-case tracking-normal md:text-sm"
                 placeholder="Add notes, links, or context"
               />
             </label>
@@ -115,7 +115,7 @@ export function TaskDetailDialog({
               <CardChecklist key={task.id} done={done} items={task.checklist ?? []} onChange={onChecklistChange && ((items) => onChecklistChange(task.id, items))} />
             )}
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 md:grid-cols-2">
               <label className="grid gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Due date
                 <Input
@@ -123,13 +123,13 @@ export function TaskDetailDialog({
                   readOnly={Boolean(archived)}
                   value={task.dueDate}
                   onChange={(event) => onUpdate(task.id, { dueDate: event.target.value })}
-                  className="h-11 text-base font-normal normal-case tracking-normal sm:text-sm"
+                  className="h-11 text-base font-normal normal-case tracking-normal md:text-sm"
                 />
               </label>
               <div className="grid gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 List
                 {archived ? <p className="py-3 text-sm font-normal normal-case tracking-normal">{lists.find((list) => list.id === task.listId)?.name ?? "Original list removed"}</p> : <Select value={task.listId} onValueChange={(listId) => onUpdate(task.id, { listId })}>
-                  <SelectTrigger className="task-list-select h-11 w-full text-base font-normal normal-case tracking-normal sm:text-sm">
+                  <SelectTrigger className="task-list-select h-11 w-full text-base font-normal normal-case tracking-normal md:text-sm">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -142,14 +142,13 @@ export function TaskDetailDialog({
             </div>
 
             {!archived && position && (
-              <div className="task-position-control grid gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <div className="hidden max-md:grid gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Position
                 <div className="flex items-center gap-2 rounded-lg border p-2 normal-case tracking-normal">
                   <Button
                     type="button"
                     variant="ghost"
-                    size="icon-lg"
-                    className="kanban-mobile-icon-target"
+                    size="icon-touch"
                     onClick={() => onMoveWithinList(task.id, -1)}
                     disabled={position.index === 0}
                     aria-label={`Move ${task.title.trim() || "Untitled task"} up in ${position.listName}`}
@@ -162,8 +161,7 @@ export function TaskDetailDialog({
                   <Button
                     type="button"
                     variant="ghost"
-                    size="icon-lg"
-                    className="kanban-mobile-icon-target"
+                    size="icon-touch"
                     onClick={() => onMoveWithinList(task.id, 1)}
                     disabled={position.index >= position.total - 1}
                     aria-label={`Move ${task.title.trim() || "Untitled task"} down in ${position.listName}`}
@@ -193,7 +191,7 @@ export function TaskDetailDialog({
               </div>}
             </div>
 
-            {archived ? <div className="flex flex-wrap gap-2"><Button disabled={archived.busy} onClick={archived.onRestore}>Restore to board</Button>{archived.onDelete && <Button variant="ghost" disabled={archived.busy} onClick={archived.onDelete}>Delete</Button>}</div> : <Button type="button" variant={recoverable ? "outline" : "destructive"} className="h-11 w-full" onClick={() => { if (recoverable) { onDelete(task.id); onClose(); } else setDeleteOpen(true); }}>
+            {archived ? <div className="flex flex-wrap gap-2"><Button disabled={archived.busy} onClick={archived.onRestore}>Restore to board</Button>{archived.onDelete && <Button variant="destructive" disabled={archived.busy} onClick={archived.onDelete}>Delete</Button>}</div> : <Button type="button" variant={recoverable ? "outline" : "destructive"} className="h-11 w-full" onClick={() => { if (recoverable) { onDelete(task.id); onClose(); } else setDeleteOpen(true); }}>
               {recoverable ? <Archive className="size-4" aria-hidden="true" /> : <Trash2 className="size-4" aria-hidden="true" />}
               {recoverable ? "Archive" : "Delete task"}
             </Button>}

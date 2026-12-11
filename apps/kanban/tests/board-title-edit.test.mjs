@@ -8,7 +8,7 @@ const workspace = readFileSync(new URL("../app/styles/workspace.css", import.met
 test("the desktop board title owns the rename action without sizing the card around the edit icon", () => {
   assert.match(
     app,
-    /<h1>[\s\S]*?className="board-title board-title-button"[\s\S]*?onClick=\{beginBoardTitleEdit\}[\s\S]*?\{activeBoard\.name\}[\s\S]*?<\/h1>[\s\S]*?className="icon-button board-title-edit-button"/,
+    /<h1>[\s\S]*?className=\{cn\("board-title board-title-button"[\s\S]*?onClick=\{beginBoardTitleEdit\}[\s\S]*?\{activeBoard\.name\}[\s\S]*?<\/h1>[\s\S]*?className="board-title-edit-button"/,
   );
   assert.match(workspace, /\.board-title \{[^}]*width: fit-content;[^}]*min-width: 0;/s);
   assert.match(workspace, /\.board-title-button \{[^}]*cursor: pointer;/s);

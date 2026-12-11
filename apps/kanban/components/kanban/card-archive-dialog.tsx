@@ -7,6 +7,7 @@ import type { KanbanList, TaskColorId } from "@/lib/kanban-data";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useIsMobile } from "@openoak/shared/chrome/use-mobile";
 import { ConfirmDialog } from "@openoak/shared/chrome/confirm-dialog";
 import { TaskDetailDialog } from "./task-detail-dialog";
 
@@ -36,17 +37,11 @@ export function CardArchiveDialog({ accountId, boardKey, boardName, lists, open,
   const [confirm, setConfirm] = useState<Confirmation | null>(null), [destination, setDestination] = useState<Entry | null>(null);
   const [destinationListId, setDestinationListId] = useState("");
   const [detail, setDetail] = useState<Detail | null>(null), [detailEntry, setDetailEntry] = useState<Entry | null>(null);
-  const [announcement, setAnnouncement] = useState(""), [mobile, setMobile] = useState(true);
+  const [announcement, setAnnouncement] = useState("");
+  const mobile = useIsMobile();
   const generation = useRef(0), detailGeneration = useRef(0), loadedCount = useRef(50);
   const searchRef = useRef<HTMLInputElement>(null), scrollRef = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    const media = window.matchMedia("(max-width: 900px)");
-    const update = () => setMobile(media.matches);
-    update(); media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
 
   useEffect(() => {
     const current = ++generation.current;
@@ -149,7 +144,7 @@ export function CardArchiveDialog({ accountId, boardKey, boardName, lists, open,
       <DialogContent showCloseButton={false} className="kanban-archive-panel translate-x-0 translate-y-0" onInteractOutside={(event) => { if (!mobile) event.preventDefault(); }} onEscapeKeyDown={(event) => { if (detailEntry || confirm) event.preventDefault(); }} onCloseAutoFocus={(event) => { event.preventDefault(); onReturnFocus(); }}>
         <DialogHeader className="flex-row items-center justify-between gap-3 px-4 pb-3 pt-4 text-left">
           <DialogTitle className="text-base">Archived cards</DialogTitle><DialogDescription className="sr-only">Archived cards in {boardName}</DialogDescription>
-          <Button variant="ghost" size="icon" aria-label="Close archive" disabled={working !== null} onClick={() => changeOpen(false)}><X className="size-5" aria-hidden="true" /></Button>
+          <Button variant="ghost" size="icon-touch" aria-label="Close archive" disabled={working !== null} onClick={() => changeOpen(false)}><X className="size-5" aria-hidden="true" /></Button>
         </DialogHeader>
         <div className="px-4 pb-1"><Input ref={searchRef} aria-label="Search archived cards" placeholder="Search archived cards…" maxLength={200} value={query} onChange={(event) => { setQuery(event.target.value); loadedCount.current = 50; closeDetail(); if (scrollRef.current) scrollRef.current.scrollTop = 0; }} /></div>
         <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
@@ -163,9 +158,9 @@ export function CardArchiveDialog({ accountId, boardKey, boardName, lists, open,
                 <span className="archive-card-title">{card.title || "Untitled card"}</span>
                 <span className="text-xs text-muted-foreground">{lists.find((list) => list.id === card.listId)?.name ?? "Original list removed"}</span>
               </button>
-              <div className="archive-card-actions">
-                <button type="button" disabled={working !== null} onClick={() => restore(card)} aria-label={`Restore ${card.title || "untitled card"}`}>{working === card.id ? "Saving…" : "Restore"}</button>
-                {canPurge && <button type="button" disabled={working !== null} onClick={() => setConfirm({ kind: "card", card })} aria-label={`Delete ${card.title || "untitled card"}`}>Delete</button>}
+              <div className="flex gap-1 pt-0.5">
+                <Button type="button" variant="ghost" className="max-md:h-11" disabled={working !== null} onClick={() => restore(card)} aria-label={`Restore ${card.title || "untitled card"}`}>{working === card.id ? "Saving…" : "Restore"}</Button>
+                {canPurge && <Button type="button" variant="destructive" className="max-md:h-11" disabled={working !== null} onClick={() => setConfirm({ kind: "card", card })} aria-label={`Delete ${card.title || "untitled card"}`}>Delete</Button>}
               </div>
               {destination?.id === card.id && <div className="my-2 space-y-3 rounded-lg border p-3">
                 <label className="grid gap-2 text-sm">Original list removed. Restore to<select className="h-10 min-w-0 rounded border bg-background px-2" aria-label="Restore to list" value={destinationListId} onChange={(event) => setDestinationListId(event.target.value)}>{lists.map((list) => <option key={list.id} value={list.id}>{list.name}</option>)}</select></label>
@@ -176,7 +171,7 @@ export function CardArchiveDialog({ accountId, boardKey, boardName, lists, open,
         </div>
         <div className="border-t px-4 py-2">
           {announcement && <p role="status" className="py-1 text-xs text-muted-foreground">{announcement}</p>}
-          {canPurge && <Button variant="ghost" size="sm" className="text-muted-foreground" disabled={working !== null || (!query && !items.length && !error)} onClick={() => void prepareDeleteAll()}>{working === "all" ? "Please wait…" : "Delete all archived cards"}</Button>}
+          {canPurge && <Button variant="destructive" size="sm" disabled={working !== null || (!query && !items.length && !error)} onClick={() => void prepareDeleteAll()}>{working === "all" ? "Please wait…" : "Delete all archived cards"}</Button>}
         </div>
       </DialogContent>
     </Dialog>
