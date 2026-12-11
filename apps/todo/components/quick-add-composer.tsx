@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { toast } from "sonner";
+import { notify } from "@openoak/shared/chrome/toaster";
 import { addTask } from "@/app/actions";
 import { Button } from "@/components/ui/button";
 import {
@@ -77,7 +77,7 @@ function QuickAddDialog({ draft, defaultListId, onClose }: {
         setError("Could not add the task. Check list access and try again.");
         return;
       }
-      toast.success(`Task added to ${listName}`);
+      notify.success(`Task added to ${listName}`);
       router.push(listId === defaultListId ? "/tasks" : `/lists/${encodeURIComponent(listId)}`);
       onClose();
     } catch {

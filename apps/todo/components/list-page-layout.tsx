@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react";
 import { List as ListIcon } from "lucide-react";
+import { EmptyState } from "@openoak/shared/chrome/empty-state";
 import AddTaskBar from "@/components/add-task-bar";
 import TaskListView from "@/components/task-list-view";
 import ListPageHeader from "@/components/list-page-header";
@@ -131,15 +132,13 @@ export default function ListPageLayout({
                   selectedIds={selectedIds}
                   onToggleSelect={toggleSelect}
                   emptyState={
-                    <div className="flex flex-col items-center justify-center py-20 gap-4">
-                      <div className="w-16 h-16 rounded-2xl bg-muted flex items-center justify-center">
-                        <ListIcon className="w-8 h-8 opacity-30" />
-                      </div>
-                      <div className="flex flex-col items-center gap-1 px-6 py-3 rounded-xl bg-background/95 md:bg-background/80 text-foreground">
-                        <p className="text-base font-semibold">This list is empty</p>
-                        <p className="text-sm text-muted-foreground">Add a task to get started</p>
-                      </div>
-                    </div>
+                    <EmptyState
+                      className="mx-auto my-12 w-fit"
+                      icon={<ListIcon />}
+                      title="This list is empty"
+                      description="Add a task to get started."
+                      action={{ label: "Add a task", onClick: () => window.dispatchEvent(new Event("create-new-task")) }}
+                    />
                   }
                 />
               </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { Sun, Star, Calendar, Home, type LucideIcon, CheckSquare2, Square, X, ListChecks, CircleCheck } from "lucide-react";
+import { EmptyState } from "@openoak/shared/chrome/empty-state";
 import AddTaskBar from "@/components/add-task-bar";
 import TaskListView from "@/components/task-list-view";
 import HeaderActionsMenu from "@/components/header-actions-menu";
@@ -228,17 +229,16 @@ export default function SmartListPage({
                   selectedIds={selectedIds}
                   onToggleSelect={toggleSelect}
                   emptyState={
-                    <div className={cn("flex flex-col items-center justify-center gap-4", today ? "pt-12 pb-20" : "py-20")}>
-                      <div className="w-16 h-16 rounded-2xl bg-muted flex items-center justify-center">
-                        <Icon className="w-8 h-8 opacity-30" />
-                      </div>
-                      <div className="flex flex-col items-center gap-1 px-6 py-3 rounded-xl bg-background/95 md:bg-background/80 text-foreground">
-                        <p className="text-base font-semibold">{emptyTitle}</p>
-                        {emptySubtitle && (
-                          <p className="text-sm text-muted-foreground text-center">{emptySubtitle}</p>
-                        )}
-                      </div>
-                    </div>
+                    <EmptyState
+                      className={cn("mx-auto w-fit", today ? "my-8" : "my-12")}
+                      icon={<Icon />}
+                      title={emptyTitle}
+                      description={emptySubtitle}
+                      action={smartListType !== "completed" ? {
+                        label: "Add a task",
+                        onClick: () => window.dispatchEvent(new Event("create-new-task")),
+                      } : undefined}
+                    />
                   }
                 />
               </div>
