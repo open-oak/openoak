@@ -327,27 +327,28 @@ async function captureTodo(page, shot, mobile) {
   await button(page, "Settings").click();
   const settings = page.getByRole("dialog", { name: "Settings" });
   await shot("settings", settings.getByText(identity.email, { exact: true }));
-  await button(page, "Close").click();
+  await settings.getByRole("button", { name: "Close settings", exact: true }).click();
   await button(page, "List options").click();
-  if (mobile) await button(page, "Theme").click();
+  if (mobile) await button(page, "Theme & background").click();
   else await page.getByRole("menuitem", { name: "Theme & background" }).click();
   await shot("appearance", button(page, "Wallpaper 1"));
 }
 
 async function captureKanban(page, shot) {
   await visit(page, "/", page.getByText(kanbanCards[0], { exact: true }));
-  await page.getByText("Synced", { exact: true }).first().waitFor({ state: "attached" });
+  await page.locator('[data-save-status="saved"]').filter({ visible: true }).waitFor();
   const openMenu = button(page, "Open menu");
   const mobile = await openMenu.isVisible();
   await shot("board");
   await button(page, "Board actions").click();
-  await shot("board-menu", page.getByRole("menu", { name: "Board actions" }));
-  await page.getByRole("menuitem", { name: "Settings" }).click();
+  const actions = page.getByRole(mobile ? "dialog" : "menu", { name: "Board actions", exact: true });
+  await shot("board-menu", actions);
+  await actions.getByRole(mobile ? "button" : "menuitem", { name: "Settings", exact: true }).click();
   await shot("settings", page.getByRole("dialog", { name: "Settings" }));
   if (mobile) {
     await button(page, "Close settings").click();
     await openMenu.click();
-    await shot("mobile-sidebar", page.locator(".mobile-sidebar-is-open").getByRole("navigation", { name: "Boards" }));
+    await shot("mobile-sidebar", page.getByRole("dialog", { name: "OpenKanban" }).getByRole("navigation", { name: "Boards" }));
   }
 }
 
@@ -437,7 +438,7 @@ async function captureApp(browser, app, origin, server, pool, schema, out) {
               await shot("forgot-password");
             }
           } else if (account) {
-            await visit(page, "/apps", button(page, "Log out"));
+            await visit(page, "/apps", button(page, "Sign out"));
             await shot("apps");
             await visit(page, "/settings", heading(page, "Account settings"));
             await shot("settings");
