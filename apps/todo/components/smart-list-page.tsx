@@ -214,7 +214,7 @@ export default function SmartListPage({
         <div className="relative flex-1 min-h-0">
           <div
             ref={scrollContainerRef}
-            className="h-full overflow-y-auto"
+            className="app-scroll-region h-full overflow-y-auto"
           >
             <div className={cn("px-4 md:px-8 pb-28", contentTopPaddingClass)}>
               <div className="max-w-4xl mx-auto w-full flex flex-col min-h-full">

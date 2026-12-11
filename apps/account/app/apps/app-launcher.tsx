@@ -40,18 +40,18 @@ export function AppLauncher({ apps }: { apps: AppItem[] }) {
               href={app.href}
               aria-busy={isLaunching || undefined}
               onClick={(event) => handleLaunch(event, app)}
-              className="group flex w-full max-w-44 flex-col items-center gap-4 text-center text-white outline-none"
+              className="group flex w-full max-w-44 flex-col items-center gap-4 text-center text-foreground"
             >
               <span className="inline-flex size-20 items-center justify-center transition-transform duration-200 group-hover:-translate-y-1 group-hover:scale-[1.04] motion-reduce:transform-none motion-reduce:transition-none sm:size-24">
                 {isLaunching ? (
-                  <LoaderCircle className="size-10 animate-spin text-[#f6f3ee] motion-reduce:animate-none sm:size-12" strokeWidth={1.8} aria-hidden />
+                  <LoaderCircle className="size-10 animate-spin text-foreground motion-reduce:animate-none sm:size-12" strokeWidth={1.8} aria-hidden />
                 ) : (
                   <span className="text-5xl leading-none sm:text-7xl" aria-hidden>
                     {app.icon}
                   </span>
                 )}
               </span>
-              <span className="text-base font-semibold tracking-normal text-[#f6f3ee] drop-shadow-[0_2px_12px_rgba(0,0,0,0.45)] group-focus-visible:underline sm:text-xl">
+              <span className="text-base font-semibold tracking-normal text-foreground group-focus-visible:underline sm:text-xl">
                 {app.name}
               </span>
             </a>
@@ -60,7 +60,7 @@ export function AppLauncher({ apps }: { apps: AppItem[] }) {
       </div>
 
       {launchingApp && (
-        <div className="fixed inset-x-4 bottom-6 z-20 mx-auto flex max-w-sm items-center justify-center gap-3 rounded-full border border-white/16 bg-[#101815]/94 px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_70px_rgba(0,0,0,0.36)]" role="status" aria-live="polite">
+        <div className="fixed inset-x-4 bottom-6 z-20 mx-auto flex max-w-sm items-center justify-center gap-3 rounded-full border border-border bg-card px-5 py-3 text-sm font-semibold text-card-foreground shadow-overlay" role="status" aria-live="polite">
           <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />
           Opening {launchingApp}
         </div>

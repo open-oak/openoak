@@ -121,7 +121,7 @@ export default function ListPageLayout({
         </div>
 
         <div className="relative flex-1 min-h-0">
-          <div ref={scrollContainerRef} className="h-full overflow-y-auto">
+          <div ref={scrollContainerRef} className="app-scroll-region h-full overflow-y-auto">
             <div className="px-4 pt-32 pb-28 md:px-8 md:pt-32">
               <div className="max-w-4xl mx-auto w-full flex flex-col min-h-full">
                 <TaskListView
