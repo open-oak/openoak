@@ -48,7 +48,12 @@ try {
         await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
         await page.getByRole('button', { name: 'Bold', exact: true }).filter({ visible: true }).click();
         await page.keyboard.insertText('Original text');
-        await page.getByRole('button', { name: 'Copy note', exact: true }).filter({ visible: true }).click();
+        const selectNoteOption = async name => {
+            await page.getByRole('button', { name: 'Note options', exact: true }).filter({ visible: true }).click();
+            await page.getByRole(device === 'mobile' ? 'dialog' : 'menu').filter({ visible: true })
+                .getByRole(device === 'mobile' ? 'button' : 'menuitem', { name, exact: true }).click();
+        };
+        await selectNoteOption('Copy note');
         await page.getByText('Note copied.', { exact: true }).waitFor();
         assert.equal(await page.evaluate(() => navigator.clipboard.readText()), `Folder workflow ${device}\n\n**Original text**`);
         await body.fill('Original text and https://openoak.org link');
@@ -93,13 +98,8 @@ try {
                 return input && Object.hasOwn(input, 'cursor') && input.folderId === null;
             } catch { return false; }
         });
-        const moveFromMenu = async name => {
-            await page.getByRole('button', { name: 'Note options', exact: true }).filter({ visible: true }).click();
-            await page.getByRole(device === 'mobile' ? 'dialog' : 'menu').filter({ visible: true })
-                .getByRole(device === 'mobile' ? 'button' : 'menuitem', { name, exact: true }).click();
-        };
         assert.equal(await page.getByRole('combobox', { name: 'Move note to folder', exact: true }).count(), 0);
-        await moveFromMenu('Unsorted Notes');
+        await selectNoteOption('Unsorted Notes');
         await Promise.race([started, new Promise((_, reject) => setTimeout(() => reject(Error('Move was not intercepted')), 10000))]);
         await title.fill('Typed during move ' + device);
         await body.fill('Original text plus a newer draft during move');
@@ -121,7 +121,7 @@ try {
         assert.equal(await page.getByRole('region', { name: 'Notes in Research', exact: true }).filter({ visible: true }).count(), 0);
         await unsorted.getByRole('button').filter({ hasText: 'Typed during move ' + device }).click();
         // Move back through the note options menu, then find the same note after refresh.
-        await moveFromMenu('Research');
+        await selectNoteOption('Research');
         for (let i = 0; i < 100; i++) {
             row = (await db.pool.query('SELECT * FROM "Note" WHERE id=$1', [note.id])).rows[0];
             if (row.folderId === note.folderId)
