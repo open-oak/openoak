@@ -45,6 +45,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { getDeviceTimeZone, getMyDayDates } from "@/lib/todo-day";
 import { Button } from "@/components/ui/button";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { notify } from "@openoak/shared/chrome/toaster";
 import { toast } from "sonner";
 import ActionRow from "@/components/action-row";
 import { TaskReminderControl } from "@/components/task-reminder-control";
@@ -593,7 +594,7 @@ export default function TaskDetailPanel() {
         const myDayDate = getMyDayDates(getDeviceTimeZone()).tomorrow.toISOString().slice(0, 10);
         setMyDayPlanDate(myDayDate);
         useAppStore.getState().updateTaskInStore(task.id, { isMyDay: false, myDayDate });
-        toast.success("Planned for tomorrow");
+        notify.success("Planned for tomorrow");
         router.refresh();
       } catch {
         toast.error("Couldn’t plan this task for tomorrow.");

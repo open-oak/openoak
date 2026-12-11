@@ -3,7 +3,7 @@
 import { Bell, Keyboard } from "lucide-react";
 import { useEffect, useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { notify } from "@openoak/shared/chrome/toaster";
 import { RecoveryPanel } from "@openoak/shared/chrome/recovery-panel";
 import { SettingsDialog } from "@openoak/shared/chrome/settings-dialog";
 import {
@@ -80,9 +80,9 @@ function MainPanel({ isMobile, accountUrl, onView, onClose }: {
 
     try {
       await downloadTodoExport("/api/export", "opentodo-export.json");
-      toast.success("OpenTodo data exported.");
+      notify.success("OpenTodo data exported.");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not export your OpenTodo data.");
+      notify.error(error instanceof Error ? error.message : "Could not export your OpenTodo data.");
     } finally {
       setIsExporting(false);
     }
@@ -95,10 +95,10 @@ function MainPanel({ isMobile, accountUrl, onView, onClose }: {
     startSmartListUpdate(async () => {
       try {
         const result = await setSmartListVisibility(list, visible);
-        if (result?.error) { toast.error(result.error); return; }
+        if (result?.error) { notify.error(result.error); return; }
         router.refresh();
       } catch {
-        toast.error("Couldn’t update smart list settings.");
+        notify.error("Couldn’t update smart list settings.");
       }
     });
   };

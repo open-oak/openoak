@@ -1,6 +1,7 @@
 "use client";
 
-import { Check } from "lucide-react";
+import { SaveStatus } from "@openoak/shared/chrome/save-status";
+import { useIsMobile } from "@openoak/shared/chrome/use-mobile";
 import { useLayoutEffect, useRef, useState } from "react";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { useAppStore } from "@/store/app-store";
@@ -29,6 +30,7 @@ export default function PageHeader({
   const hasWallpaper = Boolean(bgImage) && bgImage !== "none";
   const isDefaultTheme = !currentTheme || currentTheme === "default";
   const glassEnabled = useAppStore((s) => s.glassEnabled);
+  const mobile = useIsMobile();
   const isSaving = useAppStore((s) => Object.keys(s.pendingTaskMutations).length > 0);
   const [actionsInside, setActionsInside] = useState(false);
   const headerContentRef = useRef<HTMLDivElement>(null);
@@ -96,7 +98,11 @@ export default function PageHeader({
 
   const renderActionCluster = () => (
     <>
-      <SaveIndicator isSaving={isSaving} className={actionSurfaceClass} />
+      <SaveStatus
+        state={isSaving ? "saving" : "saved"}
+        variant={mobile ? "compact" : "full"}
+        className={cn(actionSurfaceClass, "h-8 md:h-10")}
+      />
       {renderActions(buttonClass)}
     </>
   );
@@ -154,22 +160,5 @@ export default function PageHeader({
         </div>
       )}
     </>
-  );
-}
-
-function SaveIndicator({ isSaving, className }: { isSaving: boolean; className: string }) {
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      className={cn(className, "hidden min-w-[5.625rem] gap-2 px-3 text-xs font-semibold text-muted-foreground md:inline-flex")}
-    >
-      {isSaving ? (
-        <span className="size-2 animate-pulse rounded-full bg-primary" />
-      ) : (
-        <Check className="size-3.5" />
-      )}
-      {isSaving ? "Saving" : "Saved"}
-    </div>
   );
 }

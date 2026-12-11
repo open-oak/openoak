@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { notify } from "@openoak/shared/chrome/toaster";
 import { toast } from "sonner";
 import { todoSyncRequestKey, todoSyncSearchParams, type TodoSyncSnapshot } from "@/lib/todo-sync";
 import { useAppStore } from "@/store/app-store";
@@ -68,7 +69,7 @@ export function CollaborationSync() {
             ? polledListId
             : null;
         oldState.reconcileSync(snapshot, requestKey);
-        for (const notice of useAppStore.getState().drainSyncNotices()) toast.info(notice);
+        for (const notice of useAppStore.getState().drainSyncNotices()) notify.info(notice);
         if (removedListId) {
           toast.error("Access to this shared list was removed.");
           router.push("/tasks");

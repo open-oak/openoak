@@ -9,6 +9,7 @@ import { playTaskCompleteSound } from "@/lib/sounds";
 import type { Task } from "@/lib/types";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useAppStore } from "@/store/app-store";
+import { notify } from "@openoak/shared/chrome/toaster";
 import { toast } from "sonner";
 import { taskItemClass } from "@/components/task-card-style";
 import { getDeviceTimeZone, getTaskDueDay, UTC } from "@/lib/todo-day";
@@ -86,7 +87,7 @@ export default function TaskItem({
       }
       if (result.repeatAdvanced) {
         useAppStore.getState().updateTaskInStore(task.id, { repeatAdvanced: true });
-        if (!newCompleted) toast.info("A next occurrence was already created.");
+        if (!newCompleted) notify.info("A next occurrence was already created.");
       }
       finishTaskMutation(task.id, !result?.error, mutationVersion);
       router.refresh();
