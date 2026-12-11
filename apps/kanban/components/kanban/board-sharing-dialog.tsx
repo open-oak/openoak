@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@openoak/shared/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@openoak/shared/ui/dialog";
 
 type Person = { id: string; name: string };
 type Sharing = { accessLevel: "owner" | "editor"; owner: Person; members: Person[]; invitePath: string | null; nextMember: string | null };

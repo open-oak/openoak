@@ -1,5 +1,7 @@
 "use client";
 
+import { authCopy } from "@openoak/shared/copy";
+
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { authClient, signUp } from "@/lib/auth-client";
@@ -88,7 +90,7 @@ function SignupFormInner() {
     <AuthPageShell
       footer={
         <AuthFooter>
-          Already have an account? <AuthLink href={loginHref}>Sign in</AuthLink>
+          {authCopy.haveAccount} <AuthLink href={loginHref}>{authCopy.signIn}</AuthLink>
         </AuthFooter>
       }
     >
@@ -112,7 +114,7 @@ function SignupFormInner() {
           </div>
         ) : (
           <>
-            <h1 className="mb-6 text-2xl font-semibold">Create account</h1>
+            <h1 className="mb-6 text-2xl font-semibold">{authCopy.createAccount}</h1>
             {error && <AuthMessage className="mb-4">{error}</AuthMessage>}
             <form onSubmit={handleSubmit} className="flex flex-col gap-4">
               <div className="absolute size-0 overflow-hidden opacity-0" aria-hidden="true">
@@ -125,7 +127,7 @@ function SignupFormInner() {
                 <AuthField id="password" label="Password" type="password" required minLength={8} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Letters and numbers, 8+ chars" />
               </fieldset>
               <AuthSubmitButton loading={loading} loadingLabel="Creating account…">
-                Create account
+                {authCopy.createAccount}
               </AuthSubmitButton>
             </form>
           </>

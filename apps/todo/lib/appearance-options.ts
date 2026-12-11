@@ -1,5 +1,5 @@
 import { THEMES, WALLPAPERS, wallpaperBackground } from "../../../shared/appearance/catalogue";
-import { parseBackground } from "./utils";
+import { parseBackground } from "./wallpaper-background";
 
 export type AppearancePatch = {
   themeColor?: string;

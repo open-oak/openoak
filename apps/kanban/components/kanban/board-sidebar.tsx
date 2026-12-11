@@ -5,7 +5,7 @@ import { useId } from "react";
 import { Button } from "@openoak/shared/ui/button";
 import { Input } from "@openoak/shared/ui/input";
 import type { Board, KanbanList } from "@/lib/kanban-data";
-import { cn } from "@/lib/utils";
+import { cn } from "@openoak/shared/lib/utils";
 import { ListIcon } from "./primitives";
 
 export function BoardSidebar({

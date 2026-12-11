@@ -3,14 +3,14 @@
 import * as React from "react"
 import { Command as CommandPrimitive } from "cmdk"
 
-import { cn } from "@/lib/utils"
+import { cn } from "@openoak/shared/lib/utils"
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog"
+} from "@openoak/shared/ui/dialog"
 import {
   InputGroup,
   InputGroupAddon,
@@ -34,7 +34,7 @@ function Command({
 }
 
 function CommandDialog({
-  title = "Command Palette",
+  title = "Command palette",
   description = "Search for a command to run...",
   children,
   className,

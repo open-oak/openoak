@@ -1,7 +1,7 @@
 "use client";
 
 import { useAppStore } from "@/store/app-store";
-import { useColorMode } from "../../../shared/theme/use-color-mode";
+import { useColorMode } from "@openoak/shared/theme/use-color-mode";
 
 export function ThemeObserver() {
   const colorMode = useAppStore((state) => state.colorMode);

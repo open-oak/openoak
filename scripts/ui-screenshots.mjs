@@ -321,7 +321,7 @@ async function captureTodo(page, shot, mobile) {
   for (const title of todoTasks.slice(1)) await page.getByText(title, { exact: true }).waitFor();
   await shot("list");
   if (mobile) {
-    await button(page, "Toggle Sidebar").click();
+    await button(page, "Toggle sidebar").click();
     await shot("mobile-sidebar", button(page, "Settings"));
   }
   await button(page, "Settings").click();

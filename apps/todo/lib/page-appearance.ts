@@ -1,5 +1,5 @@
 import type { ListItem, UserSettings } from "./types";
-import { getBackgroundWithStaticBlur, parseBackground } from "./utils";
+import { getBackgroundWithStaticBlur, parseBackground } from "./wallpaper-background";
 
 export type PageAppearance = { wallpaper: string | null; theme: string | null };
 

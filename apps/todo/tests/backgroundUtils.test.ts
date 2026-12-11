@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { encodeBackground, getBackgroundWithStaticBlur, parseBackground } from "@/lib/utils";
+import { encodeBackground, getBackgroundWithStaticBlur, parseBackground } from "@/lib/wallpaper-background";
 
 describe("wallpaper background utilities", () => {
   it("stores blur without adding unrelated wallpaper settings", () => {

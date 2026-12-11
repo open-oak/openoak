@@ -6,7 +6,7 @@ import { Button } from "@openoak/shared/ui/button";
 import { Input } from "@openoak/shared/ui/input";
 import type { DropPosition } from "@/lib/kanban-board";
 import type { KanbanList, Task } from "@/lib/kanban-data";
-import { cn } from "@/lib/utils";
+import { cn } from "@openoak/shared/lib/utils";
 import { Popover, PopoverTrigger } from "@openoak/shared/ui/popover";
 import { ListStyleMenu } from "./list-style-menu";
 import { ListIcon } from "./primitives";

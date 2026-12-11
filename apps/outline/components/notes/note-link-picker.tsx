@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { searchNoteTitles } from "@/app/actions";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@openoak/shared/ui/dialog";
+import { Input } from "@openoak/shared/ui/input";
 
 type Choice = { id: string; title: string };
 

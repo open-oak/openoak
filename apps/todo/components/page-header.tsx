@@ -5,7 +5,8 @@ import { useIsMobile } from "@openoak/shared/chrome/use-mobile";
 import { useLayoutEffect, useRef, useState } from "react";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { useAppStore } from "@/store/app-store";
-import { cn, parseBackground } from "@/lib/utils";
+import { cn } from "@openoak/shared/lib/utils";
+import { parseBackground } from "@/lib/wallpaper-background";
 
 interface PageHeaderProps {
   title: React.ReactNode;

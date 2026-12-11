@@ -9,9 +9,9 @@ import {
   type AppearanceSelection,
 } from "@/lib/appearance-options";
 import { toast } from "sonner";
-import { parseBackground, encodeBackground, getBackgroundWithStaticBlur } from "@/lib/utils";
+import { parseBackground, encodeBackground, getBackgroundWithStaticBlur } from "@/lib/wallpaper-background";
 import type { SmartListType } from "@/lib/types";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle } from "@openoak/shared/ui/sheet";
 import { SheetHandle, SheetMenuScrollArea, bottomSheetContentClass } from "@/components/sheet-menu";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useAppStore } from "@/store/app-store";

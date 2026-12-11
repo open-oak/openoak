@@ -1,7 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@openoak/shared/ui/button";
 import type { TaskPageControls as TaskPageControlsProps } from "@/hooks/use-paginated-tasks";
 
 export default function TaskPageControls(props: TaskPageControlsProps) {
@@ -19,7 +18,6 @@ export default function TaskPageControls(props: TaskPageControlsProps) {
         onClick={props.onPrevious}
         disabled={!props.hasPrevious || props.isLoading}
       >
-        <ChevronLeft className="size-4" />
         Previous
       </Button>
       <span className="text-xs font-medium tabular-nums text-muted-foreground" aria-live="polite">
@@ -33,7 +31,6 @@ export default function TaskPageControls(props: TaskPageControlsProps) {
         disabled={!props.hasNext || props.isLoading}
       >
         Next
-        <ChevronRight className="size-4" />
       </Button>
     </nav>
   );

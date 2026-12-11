@@ -15,7 +15,7 @@ import {
   updateNote,
   updateSettings,
 } from "@/app/actions";
-import { useColorMode } from "../../../shared/theme/use-color-mode";
+import { useColorMode } from "@openoak/shared/theme/use-color-mode";
 import { useVisualViewport } from "@/hooks/use-visual-viewport";
 import {
   dropEdgeFor,
@@ -26,7 +26,7 @@ import {
   type SavePatch,
   type SaveState,
 } from "@/lib/notes-view";
-import { cn } from "@/lib/utils";
+import { cn } from "@openoak/shared/lib/utils";
 import { folderMoveRemainsVisible } from "@/lib/folder-view";
 import { folderNameKey } from "@/lib/folder-validation";
 import type { NoteMove } from "@/lib/note-order";

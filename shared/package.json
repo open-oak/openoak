@@ -14,7 +14,10 @@
     "./pwa/headers": "./pwa/headers.ts",
     "./pwa/metadata": "./pwa/metadata.ts",
     "./pwa/pwa-controls": "./pwa/pwa-controls.tsx",
-    "./pwa/*": "./pwa/*"
+    "./pwa/*": "./pwa/*",
+    "./copy": "./copy.ts",
+    "./theme/use-color-mode": "./theme/use-color-mode.ts",
+    "./theme/*": "./theme/*.tsx"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.0",

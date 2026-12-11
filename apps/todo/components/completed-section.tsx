@@ -3,7 +3,7 @@
 import { ChevronDown, CheckCircle2 } from "lucide-react";
 import { useState } from "react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { cn } from "@/lib/utils";
+import { cn } from "@openoak/shared/lib/utils";
 import { useAppStore } from "@/store/app-store";
 import { completedSectionTriggerClass } from "@/components/task-card-style";
 
@@ -25,6 +25,7 @@ export default function CompletedSection({
         className={completedSectionTriggerClass(glassEnabled)}
       >
         <ChevronDown
+          aria-hidden="true"
           className={cn(
             "w-4 h-4 text-muted-foreground transition-transform duration-200 group-hover:text-foreground",
             !isOpen && "-rotate-90"

@@ -62,7 +62,7 @@ export async function testRecoveryUi({ schemas, databaseUrl, account, todo, outl
       await page.getByRole("button", { name: "Delete task", exact: true }).click();
       await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click();
       await eventually(async () => Boolean(await todo.taskTrash.findUnique({ where: { taskId: task.id } })), "Task was not placed in recovery");
-      if (mode === "mobile") await page.getByRole("button", { name: "Toggle Sidebar", exact: true }).filter({ visible: true }).first().click();
+      if (mode === "mobile") await page.getByRole("button", { name: "Toggle sidebar", exact: true }).filter({ visible: true }).first().click();
       await page.getByRole("button", { name: "Settings", exact: true }).filter({ visible: true }).click();
       const recoveryRoute = (url) => url.origin === urls.todo;
       const failLoad = async (route) => {

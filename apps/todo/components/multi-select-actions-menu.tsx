@@ -6,14 +6,14 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
   DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent,
   DropdownMenuSubTrigger, DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+} from "@openoak/shared/ui/dropdown-menu";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+} from "@openoak/shared/ui/alert-dialog";
+import { Sheet, SheetContent, SheetTitle } from "@openoak/shared/ui/sheet";
+import { Button } from "@openoak/shared/ui/button";
+import { cn } from "@openoak/shared/lib/utils";
 import { useAppStore } from "@/store/app-store";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -129,9 +129,10 @@ export default function MultiSelectActionsMenu({
       variant="ghost"
       size="icon"
       className={cn("h-9 w-9 relative", triggerClassName)}
+      aria-label={`Actions for ${count} selected tasks`}
       onClick={onClick}
     >
-      <ChevronDown className="w-4 h-4" />
+      <ChevronDown aria-hidden="true" className="w-4 h-4" />
       <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center leading-none">
         {count}
       </span>
@@ -165,7 +166,7 @@ export default function MultiSelectActionsMenu({
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <FolderInput className="w-4 h-4" />
-                Move to List
+                Move to list
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent className="max-h-64 overflow-y-auto">
                 {lists.map((list) => (
@@ -178,7 +179,7 @@ export default function MultiSelectActionsMenu({
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <Copy className="w-4 h-4" />
-                Copy to List
+                Copy to list
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent className="max-h-64 overflow-y-auto">
                 {lists.map((list) => (
@@ -231,13 +232,13 @@ export default function MultiSelectActionsMenu({
                   <SheetDivider />
                   <SheetMenuItem
                     icon={<FolderInput className="w-5 h-5" />}
-                    label="Move to List"
+                    label="Move to list"
                     chevron
                     onClick={() => setSheetView("move")}
                   />
                   <SheetMenuItem
                     icon={<Copy className="w-5 h-5" />}
-                    label="Copy to List"
+                    label="Copy to list"
                     chevron
                     onClick={() => setSheetView("copy")}
                   />
@@ -253,7 +254,7 @@ export default function MultiSelectActionsMenu({
 
               {sheetView === "move" && (
                 <>
-                  <SheetBackHeader label="Move to List" onBack={() => setSheetView("main")} />
+                  <SheetBackHeader label="Move to list" onBack={() => setSheetView("main")} />
                   {lists.map((list) => (
                     <SheetMenuItem
                       key={list.id}
@@ -267,7 +268,7 @@ export default function MultiSelectActionsMenu({
 
               {sheetView === "copy" && (
                 <>
-                  <SheetBackHeader label="Copy to List" onBack={() => setSheetView("main")} />
+                  <SheetBackHeader label="Copy to list" onBack={() => setSheetView("main")} />
                   {lists.map((list) => (
                     <SheetMenuItem
                       key={list.id}

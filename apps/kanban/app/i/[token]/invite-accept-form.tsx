@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@openoak/shared/ui/button";
 
 export function InviteAcceptForm({ token, accountId }: { token: string; accountId: string }) {
   const router = useRouter();

@@ -7,7 +7,7 @@ import { chromium, devices } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
 import { hashPassword } from 'better-auth/crypto';
 import { createAccountTestDatabase } from '../helpers/database.mjs';
-const db = await createAccountTestDatabase(), port = 3428, origin = 'http://localhost:' + port;
+const db = await createAccountTestDatabase(), port = Number(process.env.ACCOUNT_UI_TEST_PORT ?? 3428), origin = 'http://localhost:' + port;
 let browser, page, logs = '';
 const server = spawn(process.execPath, [createRequire(import.meta.url).resolve('next/dist/bin/next'), 'start', '-p', String(port)], { cwd: fileURLToPath(new URL('../../', import.meta.url)), env: { ...process.env, DATABASE_URL: db.url, ACCOUNT_DATABASE_URL: db.url, DATABASE_SCHEMA: db.schema, AUTH_COOKIE_DOMAIN: '', BETTER_AUTH_URL: origin, BETTER_AUTH_SECRET: 'account-test-secret-at-least-32-characters', RESEND_API_KEY: '', NODE_ENV: 'production' }, stdio: ['ignore', 'pipe', 'pipe'] });
 server.stdout.on('data', d => logs += d);

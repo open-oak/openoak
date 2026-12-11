@@ -13,8 +13,8 @@ import type { SmartListType, SortOption, SortDirection } from "@/lib/types";
 import { ActionsMenu, type ActionsMenuGroup } from "@openoak/shared/chrome/actions-menu";
 import { notify } from "@openoak/shared/chrome/toaster";
 import { ConfirmDialog } from "@openoak/shared/chrome/confirm-dialog";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { Button } from "@openoak/shared/ui/button";
+import { cn } from "@openoak/shared/lib/utils";
 import { ListSharingDialog } from "@/components/list-sharing-dialog";
 
 const DEFAULT_DIR: Record<SortOption, SortDirection> = {

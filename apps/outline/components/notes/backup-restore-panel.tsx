@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { notify } from "@openoak/shared/chrome/toaster";
-import { Button } from "@/components/ui/button";
+import { Button } from "@openoak/shared/ui/button";
 import { BACKUP_TOO_LARGE, MAX_BACKUP_BYTES, type BackupRestoreSummary } from "@/lib/backup-restore-types";
 import type { NotesSettings } from "@/lib/types";
 

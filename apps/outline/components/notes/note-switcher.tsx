@@ -2,11 +2,11 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { loadNoteSwitchOptions } from "@/app/actions";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@openoak/shared/ui/dialog";
 import { MAX_NOTE_SEARCH_LENGTH } from "@/lib/note-pagination";
 import { displayTitle } from "@/lib/notes-view";
 import type { NoteSwitchOption } from "@/lib/types";
-import { cn } from "@/lib/utils";
+import { cn } from "@openoak/shared/lib/utils";
 
 export function readRecentNotes(storageKey: string): string[] {
   try {

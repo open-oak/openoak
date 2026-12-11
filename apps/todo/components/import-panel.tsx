@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { cn } from "@/lib/utils";
+import { cn } from "@openoak/shared/lib/utils";
 import { MAX_IMPORT_BYTES } from "@/lib/todo-validation";
 import { getDeviceTimeZone } from "@/lib/todo-day";
 import type { ImportSummary } from "@/lib/todo-import-server";

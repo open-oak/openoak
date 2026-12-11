@@ -24,9 +24,9 @@ import {
 import { ActionsMenu } from "@openoak/shared/chrome/actions-menu";
 import { reorderLiveRegionProps, useKeyboardReorder } from "@openoak/shared/hooks/use-keyboard-reorder";
 import { useTouchHold } from "@openoak/shared/hooks/use-touch-hold";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
+import { Button } from "@openoak/shared/ui/button";
+import { Input } from "@openoak/shared/ui/input";
+import { cn } from "@openoak/shared/lib/utils";
 import { displayTitle, dropEdgeFor, isTempNote, noteExcerpt } from "@/lib/notes-view";
 import type { FolderItem, NoteItem } from "@/lib/types";
 
@@ -455,7 +455,7 @@ export function NotesSidebar({
                     data-drop-note={note.id}
                     data-dragging={draggingId === note.id || undefined}
                     data-drop-edge={edge ?? undefined}
-                    className={cn("openoak-drag-item openoak-drop-anchor", nested ? "notes-folder-child" : "rounded-2xl")}
+                    className={cn("group/note openoak-drag-item openoak-drop-anchor", nested ? "notes-folder-child" : "rounded-2xl")}
                   >
                     {nested && <span className="notes-folder-connector" aria-hidden="true">
                       <svg viewBox="0 0 16 8" fill="none" focusable="false">
@@ -470,7 +470,7 @@ export function NotesSidebar({
                           <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{displayTitle(note)}</span><span className={cn("mt-1 block text-xs leading-5", filtering ? "line-clamp-2 break-words" : "truncate", active ? "text-current/76" : "text-muted-foreground")}>{filtering && note.folderName ? `${note.folderName} · ` : null}{excerpt}</span></span>
                         </Button>
                         {reorderEnabled && !isTempNote(note.id) && (
-                          <div className="flex shrink-0 flex-col justify-center pr-1">
+                          <div className="pointer-events-none flex shrink-0 flex-col justify-center pr-1 opacity-0 group-hover/note:pointer-events-auto group-hover/note:opacity-100 group-focus-within/note:pointer-events-auto group-focus-within/note:opacity-100">
                             <Button type="button" size="sm" variant="ghost" className="aria-disabled:opacity-50 max-md:h-11 hover:text-current" aria-label={`Move up: ${displayTitle(note)}`} aria-disabled={reordering || !canMoveUp} onClick={() => canMoveUp && moveByStep(note.id, -1)}>Move up</Button>
                             <Button type="button" size="sm" variant="ghost" className="aria-disabled:opacity-50 max-md:h-11 hover:text-current" aria-label={`Move down: ${displayTitle(note)}`} aria-disabled={reordering || !canMoveDown} onClick={() => canMoveDown && moveByStep(note.id, 1)}>Move down</Button>
                           </div>

@@ -21,14 +21,14 @@ import {
   updateMyDayPlan,
 } from "@/app/actions";
 import { useAppStore } from "@/store/app-store";
-import { cn } from "@/lib/utils";
+import { cn } from "@openoak/shared/lib/utils";
 import { playTaskCompleteSound, playSubtaskCompleteSound } from "@/lib/sounds";
 import type { Task } from "@/lib/types";
 import {
   Dialog,
   DialogContent,
   DialogTitle,
-} from "@/components/ui/dialog";
+} from "@openoak/shared/ui/dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -38,12 +38,12 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+} from "@openoak/shared/ui/alert-dialog";
 import { Calendar as CalendarPicker } from "@/components/ui/calendar";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@openoak/shared/ui/popover";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@openoak/shared/ui/dropdown-menu";
 import { getDeviceTimeZone, getMyDayDates } from "@/lib/todo-day";
-import { Button } from "@/components/ui/button";
+import { Button } from "@openoak/shared/ui/button";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { notify } from "@openoak/shared/chrome/toaster";
 import { toast } from "sonner";
@@ -706,7 +706,7 @@ export default function TaskDetailPanel() {
           }}
           className="todo-handset-viewport-overlay inset-0 max-w-none w-full h-dvh m-0 rounded-none border-0 ring-0 p-0 flex flex-col gap-0 overflow-hidden translate-x-0 translate-y-0 sm:inset-auto sm:top-1/2 sm:left-1/2 md:left-[var(--task-detail-center,50%)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:h-auto sm:min-h-[480px] sm:max-h-[85vh] sm:max-w-md sm:rounded-xl sm:border sm:ring-1 sm:ring-foreground/10 sm:m-auto bg-[var(--solid-card)]"
         >
-          <DialogTitle className="sr-only">Task Details</DialogTitle>
+          <DialogTitle className="sr-only">Task details</DialogTitle>
           {isLoading && !task ? (
             <div className="flex-1 flex items-center justify-center">
               <div className="animate-pulse text-muted-foreground">Loading...</div>
@@ -900,9 +900,9 @@ export default function TaskDetailPanel() {
                   />
                 </div>
 
-                {/* Due Date */}
+                {/* Due date */}
                 <div className="space-y-2">
-                  <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider px-1">Due Date</h3>
+                  <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider px-1">Due date</h3>
                   <div className="space-y-2">
                     <Popover open={datePickerOpen} onOpenChange={setDatePickerOpen}>
                       <div className="relative">

@@ -29,7 +29,7 @@
     "check:sites": "node scripts/generate-landing-assets.mjs --check && node scripts/check-product-site-parity.mjs",
     "check:security": "node scripts/check-security-baseline.mjs",
     "lint": "npm run lint --workspaces --if-present -- --max-warnings=0",
-    "test": "npm run check:wallpapers && node --test scripts/suite-config.test.mjs scripts/auth-secret.test.mjs scripts/redirect-handlers.test.mjs scripts/kanban-modular-contract.test.mjs scripts/pwa.test.mjs && npm run test --workspaces --if-present",
+    "test": "npm run check:ui-parity && npm run check:wallpapers && node --test scripts/suite-config.test.mjs scripts/auth-secret.test.mjs scripts/redirect-handlers.test.mjs scripts/kanban-modular-contract.test.mjs scripts/pwa.test.mjs && npm run test --workspaces --if-present",
     "test:kanban-contract": "node --test scripts/kanban-modular-contract.test.mjs",
     "test:a11y": "node --test scripts/a11y.test.mjs",
     "ui:screenshots": "node scripts/ui-screenshots.mjs",
@@ -40,7 +40,8 @@
     "dev:outline": "npm run dev --workspace=@openoak/outline",
     "test:recovery": "node --import tsx scripts/test-data-recovery.mjs",
     "privacy:install-links": "node --import tsx scripts/install-suite-account-links.mjs",
-    "privacy:delete": "node --import tsx scripts/delete-suite-account.mjs"
+    "privacy:delete": "node --import tsx scripts/delete-suite-account.mjs",
+    "check:ui-parity": "node scripts/check-ui-parity.mjs"
   },
   "overrides": {
     "deepmerge-ts": "8.0.0",
@@ -57,6 +58,8 @@
     "mysql2": "3.24.6",
     "playwright": "1.62.1",
     "pg": "^8.16.3",
-    "tsx": "^4.20.6"
+    "tsx": "^4.20.6",
+    "postcss": "^8.5.32",
+    "typescript": "^5.9.3"
   }
 }

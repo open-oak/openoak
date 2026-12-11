@@ -1,4 +1,4 @@
-import { cn } from "@/lib/utils";
+import { cn } from "@openoak/shared/lib/utils";
 
 export function Logo({ className }: { className?: string }) {
   return (

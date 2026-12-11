@@ -1,4 +1,4 @@
-import { createManifest } from "../../../shared/pwa/metadata";
+import { createManifest } from "@openoak/shared/pwa/metadata";
 
 export default function manifest() {
   return createManifest("kanban");

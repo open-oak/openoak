@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "@openoak/shared/ui/button";
+import { Input } from "@openoak/shared/ui/input";
 import { MAX_CHECKLIST_ITEMS, MAX_CHECKLIST_TEXT_LENGTH, checklistSchema, type ChecklistItem } from "@/lib/kanban-checklist";
 
 export function CardChecklist({ items, done, onChange }: {

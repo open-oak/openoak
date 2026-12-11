@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState, useSyncExternalStore } from "react";
-import { readColorMode, useColorMode, type ColorMode } from "../../../shared/theme/use-color-mode";
+import { readColorMode, useColorMode, type ColorMode } from "@openoak/shared/theme/use-color-mode";
 import { ACCOUNT_MODE_KEY } from "@/lib/color-mode";
 
 const subscribe = () => () => {};

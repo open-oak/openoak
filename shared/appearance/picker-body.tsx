@@ -161,7 +161,7 @@ export function AppearancePickerBody({
 
       <div className="mt-4 flex flex-col gap-3 border-t border-border/50 pt-4">
         {hasWallpaper && (
-          <Toggle label="Wallpaper Blur" checked={wallpaperBlur} onChange={onWallpaperBlurChange} />
+          <Toggle label="Wallpaper blur" checked={wallpaperBlur} onChange={onWallpaperBlurChange} />
         )}
         <Toggle label="Transparent UI" checked={glass} onChange={onGlassChange} />
       </div>
