@@ -78,7 +78,6 @@ export function HeaderActionsMenu({
 
   const [info, setInfo] = useState<"Details" | "Keyboard shortcuts" | null>(null);
   const items = [
-    ...(note && onOpenAiEdits ? [{ label: "AI edits", run: openAiEdits }] : []),
     ...(note && onCopy ? [{ label: "Copy note", run: onCopy }] : []),
     ...(note ? [{ label: "Details", run: () => setInfo("Details") }] : []),
     { label: "Keyboard shortcuts", run: () => setInfo("Keyboard shortcuts") },
@@ -134,6 +133,11 @@ export function HeaderActionsMenu({
                 <Paintbrush className="h-4 w-4" />
                 Theme &amp; background
               </button>
+              {note && onOpenAiEdits && (
+                <button type="button" className="flex min-h-11 w-full px-6 py-3 text-left text-sm font-medium hover:bg-accent" onClick={openAiEdits}>
+                  AI edits
+                </button>
+              )}
               {items.map(({ label, run }) => (
                 <button key={label} type="button" className="flex min-h-11 w-full px-6 py-3 text-left text-sm font-medium hover:bg-accent" onClick={() => { setSheetOpen(false); run(); }}>
                   {label}
@@ -179,6 +183,9 @@ export function HeaderActionsMenu({
             <Paintbrush className="h-4 w-4" />
             Theme &amp; background
           </DropdownMenuItem>
+          {note && onOpenAiEdits && (
+            <DropdownMenuItem onSelect={openAiEdits}>AI edits</DropdownMenuItem>
+          )}
           {items.map(({ label, run }) => (
             <DropdownMenuItem key={label} onSelect={run}>{label}</DropdownMenuItem>
           ))}
