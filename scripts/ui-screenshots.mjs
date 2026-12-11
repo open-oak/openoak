@@ -331,7 +331,7 @@ async function captureTodo(page, shot, mobile) {
   await button(page, "List options").click();
   if (mobile) await button(page, "Theme & background").click();
   else await page.getByRole("menuitem", { name: "Theme & background" }).click();
-  await shot("appearance", button(page, "Wallpaper 1"));
+  await shot("appearance", page.getByRole("button", { name: / wallpaper$/ }).first());
 }
 
 async function captureKanban(page, shot) {
