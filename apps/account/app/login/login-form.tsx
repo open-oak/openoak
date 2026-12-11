@@ -11,7 +11,7 @@ import {
   AuthField,
   AuthFooter,
   AuthLink,
-  AuthLoadingCard,
+  AuthLoadingPage,
   AuthMessage,
   AuthPageShell,
   AuthSubmitButton,
@@ -69,16 +69,15 @@ function LoginFormInner() {
     <AuthPageShell
       footer={
         <AuthFooter>
-          Do not have an account? <AuthLink href={signupHref}>Sign up</AuthLink>
+          Do not have an account? <AuthLink href={signupHref}>Create account</AuthLink>
         </AuthFooter>
       }
     >
       <AuthCard>
-        <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">OpenOak account</p>
         <h1 className="mb-6 text-2xl font-semibold">Sign in</h1>
-        {resetSuccess && <AuthMessage tone="success">Password reset successfully. You can now sign in.</AuthMessage>}
-        {verificationSuccess && <AuthMessage tone="success">Email verified. You can now sign in.</AuthMessage>}
-        {error && <AuthMessage>{error}</AuthMessage>}
+        {resetSuccess && <AuthMessage className="mb-4" tone="info">Password reset successfully. You can now sign in.</AuthMessage>}
+        {verificationSuccess && <AuthMessage className="mb-4" tone="info">Email verified. You can now sign in.</AuthMessage>}
+        {error && <AuthMessage className="mb-4">{error}</AuthMessage>}
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div className="absolute size-0 overflow-hidden opacity-0" aria-hidden="true">
@@ -103,14 +102,9 @@ function LoginFormInner() {
               }
             />
           </fieldset>
-          <AuthSubmitButton loading={loading} loadingLabel="Signing in...">
+          <AuthSubmitButton loading={loading} loadingLabel="Signing in…">
             Sign in
           </AuthSubmitButton>
-          {loading && (
-            <p className="text-center text-xs leading-relaxed text-muted-foreground" aria-live="polite">
-              Checking your account and preparing your OpenOak session.
-            </p>
-          )}
         </form>
       </AuthCard>
     </AuthPageShell>
@@ -119,7 +113,7 @@ function LoginFormInner() {
 
 export function LoginForm() {
   return (
-    <Suspense fallback={<AuthLoadingCard />}>
+    <Suspense fallback={<AuthLoadingPage />}>
       <LoginFormInner />
     </Suspense>
   );

@@ -9,7 +9,7 @@ import {
   AuthField,
   AuthFooter,
   AuthLink,
-  AuthLoadingCard,
+  AuthLoadingPage,
   AuthMessage,
   AuthPageShell,
   AuthSubmitButton,
@@ -51,7 +51,7 @@ function SignupFormInner() {
     });
 
     if (error) {
-      setError(error.message ?? "Sign up failed. Please try again.");
+      setError(error.message ?? "Account creation failed. Please try again.");
       setLoading(false);
       return;
     }
@@ -95,19 +95,16 @@ function SignupFormInner() {
       <AuthCard>
         {sent ? (
           <div className="flex flex-col items-center gap-3 py-2 text-center">
-            <div className="flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">@</div>
             <h1 className="text-2xl font-semibold">Verify your email</h1>
             <p className="text-sm leading-relaxed text-muted-foreground">
               Check <span className="font-medium text-foreground">{email}</span> for a verification link.
             </p>
-            <div className="mt-2 w-full text-left" aria-live="polite">
-              {resendError && <AuthMessage>{resendError}</AuthMessage>}
-              {resendMessage && <AuthMessage tone="success">{resendMessage}</AuthMessage>}
-            </div>
+            {resendError && <AuthMessage className="w-full">{resendError}</AuthMessage>}
+            {resendMessage && <AuthMessage tone="info" className="w-full">{resendMessage}</AuthMessage>}
             <AuthSubmitButton
               type="button"
               loading={resendLoading}
-              loadingLabel="Sending verification email..."
+              loadingLabel="Sending verification email…"
               onClick={handleResend}
             >
               Resend verification email
@@ -115,9 +112,8 @@ function SignupFormInner() {
           </div>
         ) : (
           <>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">OpenOak account</p>
             <h1 className="mb-6 text-2xl font-semibold">Create account</h1>
-            {error && <AuthMessage>{error}</AuthMessage>}
+            {error && <AuthMessage className="mb-4">{error}</AuthMessage>}
             <form onSubmit={handleSubmit} className="flex flex-col gap-4">
               <div className="absolute size-0 overflow-hidden opacity-0" aria-hidden="true">
                 <label htmlFor="website">Website</label>
@@ -128,14 +124,9 @@ function SignupFormInner() {
                 <AuthField id="email" label="Email" type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" />
                 <AuthField id="password" label="Password" type="password" required minLength={8} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Letters and numbers, 8+ chars" />
               </fieldset>
-              <AuthSubmitButton loading={loading} loadingLabel="Creating account...">
+              <AuthSubmitButton loading={loading} loadingLabel="Creating account…">
                 Create account
               </AuthSubmitButton>
-              {loading && (
-                <p className="text-center text-xs leading-relaxed text-muted-foreground" aria-live="polite">
-                  Creating your account and sending the verification email.
-                </p>
-              )}
             </form>
           </>
         )}
@@ -146,7 +137,7 @@ function SignupFormInner() {
 
 export function SignupForm() {
   return (
-    <Suspense fallback={<AuthLoadingCard />}>
+    <Suspense fallback={<AuthLoadingPage />}>
       <SignupFormInner />
     </Suspense>
   );

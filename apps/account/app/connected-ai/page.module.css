@@ -2,11 +2,9 @@
   min-height: 100dvh;
   line-height: 1.55;
 }
-.page a { color: var(--foreground); text-decoration: underline; text-underline-offset: .2em; }
-.page a:hover { color: var(--muted-foreground); }
-.header, .main, .footer { width: min(calc(100% - 40px), 760px); margin-inline: auto; }
-.header { display: flex; min-height: 88px; align-items: center; justify-content: space-between; }
-.header .brand { color: var(--foreground); font-size: 1.65rem; font-weight: 850; text-decoration: none; letter-spacing: -.04em; }
+:is(.main, .footer) a { color: var(--foreground); text-decoration: underline; text-underline-offset: .2em; }
+:is(.main, .footer) a:hover { color: var(--muted-foreground); }
+.main, .footer { width: min(calc(100% - 40px), 760px); margin-inline: auto; }
 .main { padding: clamp(30px, 6vw, 56px) 0 56px; }
 .eyebrow { margin: 0 0 12px; color: var(--foreground); font-size: .75rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
 .main h1 { margin: 0 0 18px; font-size: clamp(2.7rem, 9vw, 4.25rem); letter-spacing: -.05em; line-height: 1.05; font-weight: 700; }

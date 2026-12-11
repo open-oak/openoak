@@ -3,7 +3,7 @@
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
-import { AuthCard, AuthField, AuthFooter, AuthLink, AuthLoadingCard, AuthMessage, AuthPageShell, AuthSubmitButton } from "@/components/auth-components";
+import { AuthCard, AuthField, AuthFooter, AuthLink, AuthLoadingPage, AuthMessage, AuthPageShell, AuthSubmitButton } from "@/components/auth-components";
 import { passwordPolicyError } from "@/lib/password-policy";
 
 
@@ -57,13 +57,13 @@ function ResetPasswordForm() {
       }
     >
       <AuthCard>
-        <h1 className="mb-2 text-xl font-semibold">Create new password</h1>
+        <h1 className="mb-2 text-2xl font-semibold">Create new password</h1>
         <p className="mb-6 text-sm text-muted-foreground">Choose a strong password for your account.</p>
-        {error && <AuthMessage>{error}</AuthMessage>}
+        {error && <AuthMessage className="mb-4">{error}</AuthMessage>}
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <AuthField id="password" label="New password" type="password" required minLength={8} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Letters and numbers, 8+ chars" />
           <AuthField id="confirm" label="Confirm password" type="password" required autoComplete="new-password" value={confirm} onChange={(event) => setConfirm(event.target.value)} placeholder="Repeat your password" />
-          <AuthSubmitButton disabled={loading}>{loading ? "Saving..." : "Set new password"}</AuthSubmitButton>
+          <AuthSubmitButton loading={loading} loadingLabel="Saving…">Set new password</AuthSubmitButton>
         </form>
       </AuthCard>
     </AuthPageShell>
@@ -72,7 +72,7 @@ function ResetPasswordForm() {
 
 export default function ResetPasswordPage() {
   return (
-    <Suspense fallback={<AuthLoadingCard />}>
+    <Suspense fallback={<AuthLoadingPage />}>
       <ResetPasswordForm />
     </Suspense>
   );
