@@ -52,7 +52,7 @@ function VerifyEmailContent() {
   if (status === "loading") {
     return (
       <AuthCard className="flex h-72 items-center justify-center">
-        <Loader2 className="size-10 animate-spin text-primary" />
+        <Loader2 className="size-10 animate-spin text-primary motion-reduce:animate-none" />
       </AuthCard>
     );
   }
@@ -62,19 +62,19 @@ function VerifyEmailContent() {
       {status === "success" ? (
         <>
           <CheckCircle2 className="mb-5 size-12 text-green-600" />
-          <h2 className="mb-3 text-xl font-semibold">Verification successful</h2>
+          <h1 className="mb-3 text-xl font-semibold">Verification successful</h1>
           <p className="mb-6 text-sm leading-relaxed text-muted-foreground">Your OpenOak account is ready to use.</p>
           <Link href={loginHref} className="inline-flex h-11 w-full items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground">
-            Log in
+            Sign in
           </Link>
         </>
       ) : (
         <>
           <XCircle className="mb-5 size-12 text-destructive" />
-          <h2 className="mb-3 text-xl font-semibold">Verification failed</h2>
+          <h1 className="mb-3 text-xl font-semibold">Verification failed</h1>
           <p className="mb-6 text-sm leading-relaxed text-muted-foreground">{error}</p>
           <Link href={loginHref} className="inline-flex h-11 w-full items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground">
-            Go to login
+            Sign in
           </Link>
         </>
       )}

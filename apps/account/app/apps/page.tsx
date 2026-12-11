@@ -30,7 +30,7 @@ export default async function AppsPage() {
                 type="submit"
                 className="inline-flex h-10 items-center justify-center rounded-full border border-border bg-card px-4 text-sm font-semibold transition-colors hover:bg-accent motion-reduce:transition-none"
               >
-                Log out
+                Sign out
               </button>
             </form>
           </div>
