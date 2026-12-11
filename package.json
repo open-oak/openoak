@@ -28,6 +28,7 @@
     "test": "node --test scripts/suite-config.test.mjs scripts/auth-secret.test.mjs scripts/redirect-handlers.test.mjs scripts/kanban-modular-contract.test.mjs scripts/pwa.test.mjs && npm run test --workspaces --if-present",
     "test:kanban-contract": "node --test scripts/kanban-modular-contract.test.mjs",
     "test:a11y": "node --test scripts/a11y.test.mjs",
+    "ui:screenshots": "node scripts/ui-screenshots.mjs",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "dev:account": "npm run dev --workspace=@openoak/account",
     "dev:todo": "npm run dev --workspace=@openoak/todo",
