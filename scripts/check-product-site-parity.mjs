@@ -103,14 +103,14 @@ for (const pair of pairs) {
         /class="[^"]*feature-summary[^"]*\breveal\b[^"]*"/,
         "OpenOutline feature summary must not animate into view",
       );
-    } else {
-      for (const [target, label] of [["privacy", "Privacy"], ["terms", "Terms"]]) {
-        assert.ok(
-          html.includes(`class="footer-action" href="https://www.openoak.org/legal/#${target}">${label}</a>`),
-          `${pair.name} must link to the OpenOak ${label} page`,
-        );
-      }
     }
+    for (const [target, label] of [["privacy", "Privacy"], ["terms", "Terms"]]) {
+      assert.ok(
+        html.includes(`class="footer-action" href="https://www.openoak.org/legal/#${target}">${label}</a>`),
+        `${pair.name} must link to the OpenOak ${label} page`,
+      );
+    }
+    assert.doesNotMatch(html, /fonts\.(?:googleapis|gstatic)\.com/, `${pair.name} must use bundled fonts`);
   }
 }
 
@@ -187,7 +187,7 @@ assert.match(legalHtml, /Last updated November 30, 2026/, "OpenOak legal copy mu
 assert.match(legalHtml, /OpenOutline stores the outlines/, "Privacy Policy must cover live OpenOutline data");
 assert.match(legalHtml, /OpenKanban stores the boards/, "Privacy Policy must cover live OpenKanban data");
 assert.doesNotMatch(legalHtml, /Open(?:Outline|Kanban)[\s\S]{0,80}\bplanned\b/i, "Live apps must not be described as planned");
-for (const infrastructureTerm of ["Vercel", "Neon", "Resend", "Proton", "Google Fonts", "Frankfurt", "fra1", "eu-central-1"]) {
+for (const infrastructureTerm of ["Vercel", "Neon", "Resend", "Proton", "Frankfurt", "fra1", "eu-central-1"]) {
   assert.match(legalHtml, new RegExp(infrastructureTerm), `Legal copy must identify ${infrastructureTerm}`);
 }
 
