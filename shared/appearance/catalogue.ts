@@ -11,16 +11,16 @@ export type ThemeId = (typeof THEMES)[number]["id"];
 export const THEME_IDS = THEMES.map(({ id }) => id);
 
 const wallpaperNames = {
-  "1": "Misty Mountains",
+  "1": "Misty mountains",
   "2": "Palms",
-  "3": "Mountain Range",
+  "3": "Mountain range",
   "4": "Canyon",
   "5": "Ferns",
-  "6": "Sunlit Hillside",
-  "7": "Forest Lake",
-  "8": "Mountain Lake",
-  "9": "Foggy Mountain",
-  "10": "Painted Cats",
+  "6": "Sunlit hillside",
+  "7": "Forest lake",
+  "8": "Mountain lake",
+  "9": "Foggy mountain",
+  "10": "Painted cats",
 } as const;
 
 export type WallpaperImageId = keyof typeof wallpaperNames;
