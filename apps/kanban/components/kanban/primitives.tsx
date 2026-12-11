@@ -6,40 +6,31 @@ import {
   CheckCircle2,
   Circle,
   Clock3,
-  Cloud,
-  CloudOff,
   Flag,
   ListTodo,
-  LoaderCircle,
   Star,
 } from "lucide-react";
 import type { ListIconId } from "@/lib/kanban-data";
 import { cn } from "@/lib/utils";
 import type { SyncStatus } from "./constants";
+import { SaveStatus, type SaveState } from "@openoak/shared/chrome/save-status";
 
-export function SyncBadge({ status }: { status: SyncStatus }) {
-  const label =
-    status === "loading"
-      ? "Connecting"
-      : status === "saving"
-        ? "Saving"
-        : status === "synced"
-          ? "Synced"
-          : status === "conflict"
-            ? "Needs review"
-            : "Offline";
+const saveStates: Record<SyncStatus, SaveState> = {
+  loading: "syncing",
+  saving: "saving",
+  synced: "saved",
+  conflict: "needs-review",
+  offline: "offline",
+};
 
+export function SyncBadge({ status, compact }: { status: SyncStatus; compact?: boolean }) {
   return (
-    <span className={cn("sync-badge", `sync-badge-${status}`)} role="status" aria-live={status === "offline" || status === "conflict" ? "polite" : "off"} title={status === "offline" ? "Offline: changes are saved on this device" : `Cloud sync: ${label}`}>
-      {status === "loading" || status === "saving" ? (
-        <LoaderCircle className="size-3.5 sync-spinner" aria-hidden="true" />
-      ) : status === "synced" ? (
-        <Cloud className="size-3.5" aria-hidden="true" />
-      ) : (
-        <CloudOff className="size-3.5" aria-hidden="true" />
-      )}
-      <span>{label}</span>
-    </span>
+    <SaveStatus
+      state={saveStates[status]}
+      variant={compact ? "compact" : "full"}
+      className={cn("sync-badge", `sync-badge-${status}`)}
+      title={status === "offline" ? "Offline: changes are saved on this device" : undefined}
+    />
   );
 }
 

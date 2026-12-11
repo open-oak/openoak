@@ -1,10 +1,12 @@
 "use client";
 
 import { GripVertical, Layers3, Plus } from "lucide-react";
+import { EmptyState } from "@openoak/shared/chrome/empty-state";
+import { Button } from "@openoak/shared/ui/button";
 import type { DropPosition } from "@/lib/kanban-board";
 import type { KanbanList, Task } from "@/lib/kanban-data";
 import { cn } from "@/lib/utils";
-import { Popover, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverTrigger } from "@openoak/shared/ui/popover";
 import { ListStyleMenu } from "./list-style-menu";
 import { ListIcon } from "./primitives";
 import { TaskCard, type TaskDragHandlers } from "./task-card";
@@ -126,16 +128,18 @@ export function BoardColumn({
 
       <div
         className={cn("card-list", dropAtEnd && "card-list-drop-end")}
-        role="list"
+        role={tasks.length ? "list" : "group"}
         aria-label={`${list.name} tasks`}
         onDragOver={(event) => onDropAtEnd(event, list.id)}
       >
         {tasks.length === 0 ? (
-          <button type="button" className="empty-state" onClick={() => onCreateDetailedTask(list.id)} aria-label={`Create a task in ${list.name}`}>
-            <Layers3 className="size-5" aria-hidden="true" />
-            <p>No tasks yet</p>
-            <small>Click to add one, or move a task here.</small>
-          </button>
+          <EmptyState
+            className="border border-border/80 bg-card/70"
+            icon={<Layers3 />}
+            title="No tasks yet"
+            description="Add a task or move one here."
+            action={{ label: "Add a task", onClick: () => onCreateDetailedTask(list.id) }}
+          />
         ) : (
           tasks.map((task, taskIndex) => (
             <TaskCard
@@ -159,9 +163,9 @@ export function BoardColumn({
         <label className="sr-only" htmlFor={`new-task-${list.id}`}>
           Add task to {list.name}
         </label>
-        <button className="icon-button task-add-button" type="submit" aria-label={`Add task to ${list.name}`}>
+        <Button className="task-add-button" variant="ghost" size="icon-touch" type="submit" aria-label={`Add task to ${list.name}`}>
           <Plus className="size-4" aria-hidden="true" />
-        </button>
+        </Button>
         <input
           id={`new-task-${list.id}`}
           value={newTaskTitle}

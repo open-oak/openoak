@@ -153,7 +153,7 @@
     padding: 0.5rem;
   }
 
-  .mobile-topbar .icon-button {
+  .mobile-topbar .icon-button:not([data-size="icon-touch"]) {
     width: 2.75rem;
     height: 2.75rem;
   }
@@ -490,15 +490,6 @@
     width: calc(100dvw - 1rem);
     max-width: calc(100dvw - 1rem);
   }
-
-  .mobile-topbar .board-menu-popover {
-    left: 0.5rem;
-    right: auto;
-    width: calc(100vw - 1rem);
-    width: calc(100dvw - 1rem);
-    max-width: calc(100dvw - 1rem);
-  }
-
 }
 
 @media (prefers-reduced-motion: reduce) {

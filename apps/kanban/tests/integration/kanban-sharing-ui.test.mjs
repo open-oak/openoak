@@ -59,7 +59,7 @@ try {
     const errors = []; const calls = [];
     for (const surface of [ownerPage,page]) { surface.on("pageerror", error => errors.push(error.message)); surface.on("request", request => { if(request.url().includes("/api/")) calls.push(request.url()); }); }
     await ownerPage.goto(origin);
-    await ownerPage.waitForFunction(() => document.body.textContent.includes("Synced"));
+    await ownerPage.locator('[data-save-status="saved"]').first().waitFor({ state: "attached" });
     const board = (await database.pool.query('SELECT * FROM "KanbanBoard" WHERE "ownerId"=$1',[ownUser.id])).rows[0];
     const write = async (context, actor, operation) => {
       const response = await context.request.post(origin + "/api/kanban/v2/operations", { headers: { origin, "x-openkanban-account": actor.id }, data: { contractVersion: 2, epoch: 1, operationId: randomUUID(), boardKey: board.boardKey, ...operation } });
@@ -87,8 +87,11 @@ try {
     await page.locator('[data-task-id="shared-test"]').waitFor();
     await page.evaluate(async () => { await Promise.race([navigator.serviceWorker.ready, new Promise((_, reject) => setTimeout(() => reject(new Error("Offline shell failed to install")), 15000))]); });
     await page.getByRole("button",{name:"Board actions",exact:true}).filter({visible:true}).click();
-    assert.equal(await page.getByRole("menuitem",{name:/Delete board|Reset board/}).count(),0);
-    await page.getByRole("menuitem",{name:"Share board",exact:true}).click();
+    const boardActions = page.getByRole(device === "mobile" ? "dialog" : "menu", { name: "Board actions", exact: true });
+    const actionRole = device === "mobile" ? "button" : "menuitem";
+    await boardActions.waitFor();
+    assert.equal(await boardActions.getByRole(actionRole, { name: /Delete board|Reset board/ }).count(), 0);
+    await boardActions.getByRole(actionRole, { name: "Share board", exact: true }).click();
     await page.getByRole("button",{name:"Leave board",exact:true}).waitFor();
     assert.equal(await page.getByRole("button",{name:"Create invite link",exact:true}).count(),0);
     await page.screenshot({path:"/tmp/openkanban-sharing-"+device+".png",fullPage:true,animations:"disabled"});

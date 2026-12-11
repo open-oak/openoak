@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Toaster } from "@openoak/shared/chrome/toaster";
 import { headers } from "next/headers";
 import { ColorModeScript } from "../../../shared/theme/color-mode-script";
 import { ThemeColorSync } from "../../../shared/theme/theme-color-sync";
@@ -58,6 +59,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           ? <SettingsAccountProvider accountUrl={suiteUrls().account}>{children}</SettingsAccountProvider>
           : children}
         <PwaControls app="kanban" />
+        <Toaster />
       </body>
     </html>
   );

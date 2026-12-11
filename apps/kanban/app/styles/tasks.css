@@ -11,8 +11,7 @@
   flex: 1;
 }
 
-.task-card,
-.empty-state {
+.task-card {
   border: 1px solid color-mix(in oklab, var(--border) 82%, transparent);
   border-radius: 1rem;
   background: color-mix(in oklab, var(--solid-card) 68%, transparent);
@@ -203,44 +202,6 @@ body[data-card-dragging] .task-card {
   background: var(--task-accent, transparent);
 }
 
-.empty-state {
-  display: grid;
-  width: 100%;
-  min-height: 8rem;
-  place-items: center;
-  align-content: center;
-  gap: 0.45rem;
-  padding: 1rem;
-  color: var(--muted-foreground);
-  font: inherit;
-  text-align: inherit;
-  cursor: pointer;
-  transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
-}
-
-.empty-state:hover {
-  border-color: var(--border);
-  background: color-mix(in oklab, var(--muted) 52%, transparent);
-  box-shadow: 0 8px 22px hsl(var(--shadow-color) / 0.08);
-}
-
-.empty-state:focus-visible {
-  outline: 3px solid color-mix(in oklab, var(--ring) 42%, transparent);
-  outline-offset: 2px;
-}
-
-.empty-state p {
-  margin: 0;
-  font-size: 0.88rem;
-}
-
-.empty-state small {
-  max-width: 14rem;
-  text-align: center;
-  font-size: 0.75rem;
-  opacity: 0.8;
-}
-
 .column-add-form {
   display: flex;
   min-height: 4.25rem;
@@ -277,8 +238,6 @@ body[data-card-dragging] .task-card {
 }
 
 .column-add-form .task-add-button {
-  width: 2rem;
-  height: 2rem;
   margin-right: 0.5rem;
   color: var(--foreground);
   background: transparent;
