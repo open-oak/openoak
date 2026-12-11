@@ -13,6 +13,7 @@
   },
   "workspaces": [
     "apps/*",
+    "shared",
     "websites/*"
   ],
   "scripts": {

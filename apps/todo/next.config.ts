@@ -4,6 +4,7 @@ import packageJson from "./package.json";
 import { pwaHeaders } from "../../shared/pwa/headers";
 
 const nextConfig: NextConfig = {
+  transpilePackages: ["@openoak/shared"],
   ...(process.env.OPENOAK_TODO_STANDALONE === "1" && {
     output: "standalone",
     outputFileTracingRoot: path.resolve(process.cwd(), "../.."),
