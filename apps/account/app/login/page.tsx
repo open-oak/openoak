@@ -18,5 +18,5 @@ export default async function LoginPage({
     redirect("/apps");
   }
 
-  return <>{query.deleted === "1" && <p role="status" className="mx-auto max-w-md p-5 text-center text-white">Your account and data have been deleted.</p>}<LoginForm /></>;
+  return <>{query.deleted === "1" && <p role="status" className="mx-auto max-w-md p-5 text-center text-foreground">Your account and data have been deleted.</p>}<LoginForm /></>;
 }

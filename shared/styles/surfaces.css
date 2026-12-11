@@ -1,0 +1,38 @@
+@layer components {
+  .app-panel-glass,
+  .app-panel-solid {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-panel);
+    color: var(--card-foreground);
+  }
+
+  .app-panel-glass {
+    background-color: var(--surface-glass);
+  }
+
+  .app-panel-solid {
+    background-color: var(--card);
+  }
+
+  .app-wallpaper-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-backdrop);
+    pointer-events: none;
+    background-position: center;
+    background-size: cover;
+    background-repeat: no-repeat;
+  }
+}
+
+/* Set --theme-dark-base, the three glows and the three ribbon stops on the backdrop. */
+@utility theme-backdrop-dark {
+  background-color: var(--theme-dark-base);
+  background-image:
+    radial-gradient(130% 96% at 6% 4%, color-mix(in oklab, var(--theme-dark-glow-a) 58%, var(--theme-dark-base)), transparent 56%),
+    radial-gradient(112% 88% at 96% 6%, color-mix(in oklab, var(--theme-dark-glow-b) 50%, var(--theme-dark-base)), transparent 58%),
+    radial-gradient(120% 92% at 52% 110%, color-mix(in oklab, var(--theme-dark-glow-c) 50%, var(--theme-dark-base)), transparent 62%),
+    linear-gradient(146deg, var(--theme-dark-ribbon-1) 0%, var(--theme-dark-ribbon-2) 52%, var(--theme-dark-ribbon-3) 100%),
+    linear-gradient(112deg, rgb(255 255 255 / 0.06) 0%, transparent 44%, rgb(0 0 0 / 0.025) 100%);
+}
