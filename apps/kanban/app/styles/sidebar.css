@@ -120,9 +120,7 @@
 
 /* Bare icons, the way OpenTodo's collapsed rail reads: no resting fill, and
    only the active board carries a soft tint. Filling every button turns the
-   rail into a column of grey blocks and shrinks the glyph inside each one.
-   Scoped to the collapsed panel because workspace.css is imported after this
-   file and its .icon-button rules would otherwise win on source order. */
+   rail into a column of grey blocks and shrinks the glyph inside each one. */
 .app-sidebar-collapsed .rail-button {
   width: 2rem;
   height: 2rem;

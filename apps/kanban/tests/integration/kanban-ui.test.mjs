@@ -78,7 +78,9 @@ try {
     assert.match(await progress.innerText(), /0\/1$/);
     const toolbar = page.getByRole("button", { name: "Board actions", exact: true }).filter({ visible: true });
     await toolbar.click();
-    await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+    const boardActions = page.getByRole(device === "mobile" ? "dialog" : "menu", { name: "Board actions", exact: true });
+    const actionRole = device === "mobile" ? "button" : "menuitem";
+    await boardActions.getByRole(actionRole, { name: "Settings", exact: true }).click();
     await page.getByRole("combobox", { name: "Done list" }).selectOption("doing");
     await page.getByRole("button", { name: "Close", exact: true }).click();
     const card = page.locator('[data-task-id="1"]');
@@ -107,7 +109,7 @@ try {
     await page.locator('[data-task-id="1"]').click();
     const notes = page.getByPlaceholder("Add notes, links, or context");
     await notes.fill("Draft survives remote refresh");
-    await page.waitForFunction(() => document.body.textContent.includes("Synced"));
+    await page.locator('[data-save-status="saved"]').first().waitFor({ state: "attached" });
     // A second independent session writes through the same public HTTP route.
     const second = await browser.newContext();
     const signIn = await second.request.post(origin + "/api/auth/sign-in/email", { data: { email, password: "test-password-only" }, headers: { origin } });
@@ -161,15 +163,15 @@ try {
       await synced();
       assert.equal(await page.locator('[data-task-id="1"]').count(), 0);
       assert.equal(await page.locator('.data-banner-sync-conflict').count(), 0, "Ordinary archiving must not raise a sync alert");
-      assert.equal(await page.locator('.action-notice').count(), 1);
+      await page.locator("[data-sonner-toast]").getByText("Card archived", { exact: true }).waitFor();
       assert.equal((await toolbar.boundingBox()).y, before.y, "Feedback must not shift the board");
       await page.screenshot({ path: "/tmp/openkanban-archive-notice-" + device + ".png", fullPage: true });
       assert.equal(await page.getByRole("alertdialog").count(), 0, "Archiving needs no confirmation");
     };
     const openArchive = async () => {
       await page.getByRole("button", { name: "Board actions", exact: true }).filter({ visible: true }).click();
-      await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
-      await page.getByRole("menu", { name: "Board actions", exact: true }).waitFor({ state: "hidden" });
+      await boardActions.getByRole(actionRole, { name: "Archive", exact: true }).click();
+      await boardActions.waitFor({ state: "hidden" });
       await page.getByRole("dialog", { name: "Archived cards", exact: true }).evaluate(async (element) => { await Promise.all(element.getAnimations().map((animation) => animation.finished)); });
       await page.getByRole("button", { name: /^Restore / }).first().waitFor();
     };
@@ -258,7 +260,7 @@ try {
     console.log(device + ": Archive, Undo, search, inspect, restore destination, in-place actions, explicit deletion and accessibility: PASS");
     await page.getByRole("button", { name: "Board actions", exact: true }).filter({ visible: true }).click();
     const downloaded = page.waitForEvent("download");
-    await page.getByRole("menuitem", { name: "Export this board", exact: true }).click();
+    await boardActions.getByRole(actionRole, { name: "Export this board", exact: true }).click();
     const archive = await readFile(await (await downloaded).path());
     const parsed = parseKanbanBackup(archive.toString());
     assert.equal(parsed.boards.length, 1);

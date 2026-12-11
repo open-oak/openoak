@@ -1,7 +1,7 @@
 "use client";
 
 import { Archive, Download, Paintbrush, Settings, Trash2, Users } from "lucide-react";
-import { PopoverContent } from "@/components/ui/popover";
+import { ActionsMenuContent, type ActionsMenuGroup, type ActionsMenuItem } from "@openoak/shared/chrome/actions-menu";
 
 export function BoardMenu({
   boardCount, canDelete = true, onShare, onExport, onArchive,
@@ -14,27 +14,31 @@ export function BoardMenu({
   onDeleteBoard: () => void;
   onSettings: () => void;
 }) {
-  return (
-    <PopoverContent align="end" className="board-menu-popover" role="menu" aria-label="Board actions" onMouseDown={(event) => event.stopPropagation()}>
-      <p className="board-menu-label">Appearance</p>
-      <button type="button" className="menu-action" role="menuitem" onClick={onAppearance}>
-        <Paintbrush className="size-4" aria-hidden="true" />
-        <span>Theme &amp; background</span>
-      </button>
-      <div className="board-menu-separator" role="separator" />
-      <p className="board-menu-label">Board</p>
-      {onShare && <button type="button" className="menu-action" role="menuitem" onClick={onShare}><Users className="size-4" aria-hidden="true" /><span>Share board</span></button>}
-      {onArchive && <button type="button" className="menu-action" role="menuitem" onClick={onArchive}><Archive className="size-4" aria-hidden="true" /><span>Archive</span></button>}
-      {onExport && <button type="button" className="menu-action" role="menuitem" onClick={onExport}><Download className="size-4" aria-hidden="true" /><span>Export this board</span></button>}
-      <button type="button" className="menu-action" role="menuitem" onClick={onSettings}>
-        <Settings className="size-4" aria-hidden="true" />
-        <span>Settings</span>
-      </button>
-      <div className="board-menu-separator" role="separator" />
-      {canDelete && <button type="button" className="menu-action destructive-menu-action" role="menuitem" onClick={onDeleteBoard}>
-        <Trash2 className="size-4" aria-hidden="true" />
-        <span>{boardCount > 1 ? "Delete board" : "Reset board"}</span>
-      </button>}
-    </PopoverContent>
-  );
+  const boardItems: ActionsMenuItem[] = [];
+  if (onShare) boardItems.push({ label: "Share board", icon: <Users />, onSelect: onShare });
+  if (onArchive) boardItems.push({ label: "Archive", icon: <Archive />, onSelect: onArchive });
+  if (onExport) boardItems.push({ label: "Export this board", icon: <Download />, onSelect: onExport });
+  boardItems.push({ label: "Settings", icon: <Settings />, onSelect: onSettings });
+
+  const groups: ActionsMenuGroup[] = [
+    {
+      id: "appearance",
+      label: "Appearance",
+      items: [{ label: "Theme & background", icon: <Paintbrush />, onSelect: onAppearance }],
+    },
+    { id: "board", label: "Board", items: boardItems },
+  ];
+  if (canDelete) {
+    groups.push({
+      id: "delete",
+      items: [{
+        label: boardCount > 1 ? "Delete board" : "Reset board",
+        icon: <Trash2 />,
+        destructive: true,
+        onSelect: onDeleteBoard,
+      }],
+    });
+  }
+
+  return <ActionsMenuContent label="Board actions" groups={groups} />;
 }
