@@ -13,7 +13,7 @@ import { Switch } from "@openoak/shared/ui/switch";
 import { loadDeletedTasks, restoreDeletedTask, purgeDeletedTask, setSmartListVisibility } from "@/app/actions";
 import { ImportPanel } from "@/components/import-panel";
 import { NotificationsPanel } from "@/components/notifications-panel";
-import { useIsMobile } from "@/hooks/use-mobile";
+import { useIsMobile } from "@openoak/shared/chrome/use-mobile";
 import { useSession, signOut } from "@/lib/auth-client";
 import { downloadTodoExport } from "@/lib/download-export";
 import { useAppStore } from "@/store/app-store";

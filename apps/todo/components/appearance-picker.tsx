@@ -13,7 +13,7 @@ import { parseBackground, encodeBackground, getBackgroundWithStaticBlur } from "
 import type { SmartListType } from "@/lib/types";
 import { Sheet, SheetContent, SheetTitle } from "@openoak/shared/ui/sheet";
 import { SheetHandle, SheetMenuScrollArea, bottomSheetContentClass } from "@/components/sheet-menu";
-import { useIsMobile } from "@/hooks/use-mobile";
+import { useIsMobile } from "@openoak/shared/chrome/use-mobile";
 import { useAppStore } from "@/store/app-store";
 import { AppearancePickerBody } from "../../../shared/appearance/picker-body";
 import type { WallpaperId } from "../../../shared/appearance/catalogue";
