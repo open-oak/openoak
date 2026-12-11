@@ -35,7 +35,7 @@ export default function ForgotPasswordPage() {
     <AuthPageShell
       footer={
         <AuthFooter>
-          <AuthLink href="/login">Back to login</AuthLink>
+          <AuthLink href="/login">Back to sign in</AuthLink>
         </AuthFooter>
       }
     >
@@ -43,14 +43,14 @@ export default function ForgotPasswordPage() {
         {sent ? (
           <div className="flex flex-col items-center gap-3 py-2 text-center">
             <div className="flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">@</div>
-            <h2 className="text-xl font-semibold">Check your email</h2>
+            <h1 className="text-xl font-semibold">Check your email</h1>
             <p className="text-sm leading-relaxed text-muted-foreground">
               If an OpenOak account exists for <span className="font-medium text-foreground">{email}</span>, a password reset link is on its way.
             </p>
           </div>
         ) : (
           <>
-            <h2 className="mb-2 text-xl font-semibold">Forgot password?</h2>
+            <h1 className="mb-2 text-xl font-semibold">Forgot password?</h1>
             <p className="mb-6 text-sm text-muted-foreground">If your email is associated with an account, we will send you a reset link.</p>
             {error && <AuthMessage>{error}</AuthMessage>}
             <form onSubmit={handleSubmit} className="flex flex-col gap-4">

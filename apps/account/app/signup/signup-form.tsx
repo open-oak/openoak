@@ -88,7 +88,7 @@ function SignupFormInner() {
     <AuthPageShell
       footer={
         <AuthFooter>
-          Already have an account? <AuthLink href={loginHref}>Log in</AuthLink>
+          Already have an account? <AuthLink href={loginHref}>Sign in</AuthLink>
         </AuthFooter>
       }
     >

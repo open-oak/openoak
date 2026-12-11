@@ -63,6 +63,7 @@ export function AuthMessage({
 }) {
   return (
     <div
+      role={tone === "error" ? "alert" : "status"}
       className={cn(
         "mb-4 rounded-lg px-4 py-3 text-sm",
         tone === "error" && "bg-red-500/10 text-destructive",
@@ -118,7 +119,7 @@ export function AuthSubmitButton({
       className={cn("w-full gap-2 rounded-full", className)}
       {...props}
     >
-      {loading && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
+      {loading && <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />}
       {loading ? (loadingLabel ?? children) : children}
     </Button>
   );
@@ -139,7 +140,7 @@ export function AuthLink({ href, children }: { href: string; children: React.Rea
 export function AuthLoadingCard() {
   return (
     <AuthCard className="flex h-72 items-center justify-center">
-      <div className="size-8 animate-spin rounded-full border-2 border-primary border-b-transparent" />
+      <div className="size-8 animate-spin rounded-full border-2 border-primary border-b-transparent motion-reduce:animate-none" />
     </AuthCard>
   );
 }
