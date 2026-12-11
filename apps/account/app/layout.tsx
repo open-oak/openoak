@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
-import { AccountColorMode } from "@/components/account-color-mode";
 import { ACCOUNT_MODE_KEY } from "@/lib/color-mode";
 import { ColorModeScript } from "../../../shared/theme/color-mode-script";
 import { ThemeColorSync } from "../../../shared/theme/theme-color-sync";
@@ -36,7 +35,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body>
         <ThemeColorSync />
-        <AccountColorMode>{children}</AccountColorMode>
+        {children}
         <PwaControls app="account" />
       </body>
     </html>
