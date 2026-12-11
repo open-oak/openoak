@@ -201,7 +201,7 @@ try {
   await body(loser).fill("x".repeat(80_001));
   await visibleTitle(loser).click();
   await loser.getByText("A note body has an 80,000 character limit.", { exact: true }).waitFor();
-  await loser.getByText("80,000 character limit", { exact: true }).waitFor();
+  await loser.getByText(/of 80,000 characters used/).waitFor();
   assert.equal(await body(loser).innerText(), "x".repeat(80_001));
   assert.equal((await read()).revision, mcp.revision);
   const oversized = await callTool(ownerId, "outline_update_note", { id: note.id, revision: mcp.revision, body: "x".repeat(80_001) });
