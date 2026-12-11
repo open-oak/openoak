@@ -7,7 +7,7 @@ import type { KanbanList, TaskColorId } from "@/lib/kanban-data";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ConfirmDialog } from "./confirm-dialog";
+import { ConfirmDialog } from "@openoak/shared/chrome/confirm-dialog";
 import { TaskDetailDialog } from "./task-detail-dialog";
 
 type Entry = { id: string; title: string; listId: string; deletionId: string; archivedAt: string; color?: TaskColorId | null };
@@ -181,6 +181,6 @@ export function CardArchiveDialog({ accountId, boardKey, boardName, lists, open,
       </DialogContent>
     </Dialog>
     <TaskDetailDialog task={detail} lists={lists} position={null} onClose={closeDetail} onUpdate={() => {}} onDelete={() => {}} onMoveWithinList={() => {}} archived={detailEntry ? { at: detailEntry.archivedAt, busy: working !== null, returnFocus: focusCard, onRestore: () => restore(detailEntry), ...(canPurge ? { onDelete: () => setConfirm({ kind: "card", card: detailEntry }) } : {}) } : undefined} />
-    <ConfirmDialog open={confirm !== null} title={confirm?.kind === "all" ? "Delete all archived cards?" : "Delete card permanently?"} message={confirm?.kind === "all" ? `Permanently delete all ${confirm.count} archived cards in “${boardName}”, including cards hidden by search. Active cards stay on the board. This cannot be undone.` : `Permanently delete “${confirm?.card.title || "Untitled card"}”? This cannot be undone.`} confirmLabel={confirm?.kind === "all" ? `Delete ${confirm.count} archived cards` : "Delete permanently"} onCancel={() => setConfirm(null)} onConfirm={() => { if (confirm?.kind === "all") void deleteAll(confirm.revision); else if (confirm) void recover(confirm.card, true); setConfirm(null); }} />
+    <ConfirmDialog open={confirm !== null} title={confirm?.kind === "all" ? "Delete all archived cards?" : "Delete card permanently?"} description={confirm?.kind === "all" ? `Permanently delete all ${confirm.count} archived cards in “${boardName}”, including cards hidden by search. Active cards stay on the board. This cannot be undone.` : `Permanently delete “${confirm?.card.title || "Untitled card"}”? This cannot be undone.`} confirmLabel={confirm?.kind === "all" ? `Delete ${confirm.count} archived cards` : "Delete permanently"} onCancel={() => setConfirm(null)} onConfirm={() => { if (confirm?.kind === "all") void deleteAll(confirm.revision); else if (confirm) void recover(confirm.card, true); setConfirm(null); }} />
   </>;
 }
