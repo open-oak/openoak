@@ -14,6 +14,9 @@ async function eventually(check, message) {
 }
 
 export async function testRecoveryUi({ schemas, databaseUrl, account, todo, outline }) {
+  const manifest = JSON.parse(await readFile(new URL("../../apps/todo/.next/server/server-reference-manifest.json", import.meta.url), "utf8"));
+  const taskRecoveryAction = Object.entries(manifest.node).find(([, action]) => action.exportedName === "loadDeletedTasks")?.[0];
+  assert.ok(taskRecoveryAction, "The Todo build must include the deleted-task load action");
   const servers = [], logs = [];
   let browser, page;
   const password = "test-password-only", secret = "openoak-ui-suite-secret-with-at-least-32-characters";
@@ -61,9 +64,23 @@ export async function testRecoveryUi({ schemas, databaseUrl, account, todo, outl
       await eventually(async () => Boolean(await todo.taskTrash.findUnique({ where: { taskId: task.id } })), "Task was not placed in recovery");
       if (mode === "mobile") await page.getByRole("button", { name: "Toggle Sidebar", exact: true }).filter({ visible: true }).first().click();
       await page.getByRole("button", { name: "Settings", exact: true }).filter({ visible: true }).click();
+      const recoveryRoute = (url) => url.origin === urls.todo;
+      const failLoad = async (route) => {
+        if (route.request().headers()["next-action"] !== taskRecoveryAction) {
+          await route.fallback();
+          return;
+        }
+        await route.fulfill({ status: 503, contentType: "text/plain", body: "Recovery unavailable" });
+      };
+      await page.route(recoveryRoute, failLoad);
       await page.getByRole("button", { name: /^Deleted tasks/ }).click();
+      await page.getByRole("alert").filter({ hasText: "Could not load deleted items." }).waitFor();
+      assert.equal(await page.getByText("No deleted items.", { exact: true }).count(), 0);
+      await page.unroute(recoveryRoute, failLoad);
+      await page.getByRole("button", { name: "Retry", exact: true }).click();
       await page.getByRole("button", { name: "Restore", exact: true }).click();
       await eventually(async () => Boolean(await todo.task.findUnique({ where: { id: task.id } })), "Task was not restored");
+      await page.getByText("No deleted items.", { exact: true }).waitFor();
       await page.keyboard.press("Escape");
       await page.getByRole("button", { name: `Open ${title}`, exact: true }).waitFor();
       assert.equal(await todo.subtask.count({ where: { taskId: task.id } }), 1);

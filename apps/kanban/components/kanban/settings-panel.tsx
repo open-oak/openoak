@@ -1,7 +1,7 @@
 "use client";
 
 import { buildVersion } from "../../../../shared/build-version";
-import { ChevronLeft, Download, LogOut, Upload } from "lucide-react";
+import { Download, LogOut, Upload } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -38,8 +38,8 @@ export function SettingsPanel({
         className="kanban-mobile-viewport-dialog inset-0 flex h-dvh w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 bg-[var(--solid-card)] p-0 sm:inset-auto sm:left-1/2 sm:top-1/2 sm:h-auto sm:max-h-[85dvh] sm:max-w-[520px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:border"
       >
         <DialogHeader className="kanban-mobile-dialog-header flex-row items-center gap-2 border-b px-3 py-3 text-left">
-          <Button variant="ghost" size="icon" className="kanban-mobile-icon-target" onClick={view === "licenses" ? () => setView("main") : close} aria-label={view === "licenses" ? "Back to settings" : "Close settings"}>
-            <ChevronLeft className="size-5" aria-hidden="true" />
+          <Button variant="ghost" className="px-2 text-muted-foreground hover:text-foreground max-[900px]:h-11" onClick={view === "licenses" ? () => setView("main") : close}>
+            {view === "licenses" ? "Back" : "Close"}
           </Button>
           <div>
             <DialogTitle>{view === "licenses" ? "Software licenses" : "Settings"}</DialogTitle>
@@ -73,9 +73,9 @@ export function SettingsPanel({
               {canDeleteBoard && <ActionRow label={boardCount > 1 ? "Delete board" : "Reset board"} sublabel={boardCount > 1 ? "Remove the active board" : "Clear the only board"} destructive onClick={onDeleteBoard} />}
             </SettingsSection>
 
-            <SettingsSection title="Local data">
-              <ActionRow icon={<Download className="size-4" />} label="Export boards" sublabel="Download a local JSON backup" onClick={onExportBoards} />
-              <ActionRow icon={<Upload className="size-4" />} label="Import boards" sublabel="Open an OpenKanban backup" onClick={onImportBoards} />
+            <SettingsSection title="Data">
+              <ActionRow icon={<Download className="size-4" />} label="Export boards" sublabel="Download a JSON backup" onClick={onExportBoards} />
+              <ActionRow icon={<Upload className="size-4" />} label="Import boards" sublabel="Open an OpenKanban JSON backup" onClick={onImportBoards} />
             </SettingsSection>
 
             <SettingsSection title="Account">
@@ -85,8 +85,8 @@ export function SettingsPanel({
 
             <SettingsSection title="About">
               <ActionRow label="Version" trailing={<span className="version-pill">{buildVersion(process.env.NEXT_PUBLIC_APP_VERSION, process.env.NEXT_PUBLIC_BUILD_REVISION)}</span>} />
-              {legalUrl && <ActionRow label="Terms & Privacy" sublabel="Legal information" chevron onClick={() => window.open(legalUrl, "_blank")} />}
-              <ActionRow label="Software licenses" sublabel="Open source acknowledgements" chevron onClick={() => setView("licenses")} />
+              {legalUrl && <ActionRow label="Terms & privacy" sublabel="Legal information" onClick={() => window.open(legalUrl, "_blank")} />}
+              <ActionRow label="Software licenses" sublabel="Open source acknowledgements" onClick={() => setView("licenses")} />
             </SettingsSection>
           </div>
         )}

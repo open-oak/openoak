@@ -303,7 +303,7 @@ export default function HeaderActionsMenu({
                   <SheetSectionLabel>Appearance</SheetSectionLabel>
                   <SheetMenuItem
                     icon={<Paintbrush className="w-5 h-5" />}
-                    label="Theme"
+                    label="Theme & background"
                     onClick={() => { setSheetOpen(false); openAppearancePicker(); }}
                   />
                   </>}
