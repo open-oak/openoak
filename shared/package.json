@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     "./chrome/*": "./chrome/*.tsx",
+    "./chrome/auth/*": "./chrome/auth/*.tsx",
     "./ui/*": "./ui/*.tsx",
     "./hooks/*": "./hooks/*.ts",
     "./lib/*": "./lib/*.ts",
