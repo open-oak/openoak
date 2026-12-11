@@ -23,7 +23,6 @@ import {
   serializeSettings,
 } from "@/lib/notes-data";
 import { cleanFolderName, folderNameKey } from "@/lib/folder-validation";
-import { NOTE_METADATA_SELECT, NOTE_PAGE_SIZE } from "@/lib/note-pagination";
 import { cleanNoteTitle, isNoteRevision, NoteBodyLimitError } from "@/lib/note-validation";
 import { createOwnedNote } from "@/lib/note-create";
 import { prepareNoteBody, writeNote, type NoteChanges } from "@/lib/note-write";
