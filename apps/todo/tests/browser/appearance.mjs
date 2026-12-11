@@ -20,7 +20,7 @@ async function openPicker(page, mobile) {
     if (error.name !== "TimeoutError") throw error;
     await trigger.click({ timeout: 5_000 });
   }
-  if (mobile) await page.getByRole("button", { name: "Theme", exact: true }).click();
+  if (mobile) await page.getByRole("button", { name: "Theme & background", exact: true }).click();
   else await page.getByRole("menuitem", { name: "Theme & background" }).click();
 }
 
