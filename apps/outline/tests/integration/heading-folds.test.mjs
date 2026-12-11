@@ -117,6 +117,11 @@ try {
 
   await heading.click({ position: { x: 25, y: 10 } });
   await page.keyboard.press("End");
+  await page.waitForFunction(() => {
+    const selection = window.getSelection();
+    const text = selection?.anchorNode?.textContent;
+    return text === "Field notes" && selection.anchorOffset === text.length;
+  });
   await page.keyboard.press("ArrowRight");
   await paragraph.waitFor();
   assert.equal(await fold.getAttribute("aria-expanded"), "true");
