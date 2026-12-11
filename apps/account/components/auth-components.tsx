@@ -95,7 +95,7 @@ export function AuthField({
         </label>
         {action}
       </div>
-      <Input id={id} {...props} />
+      <Input size="form" id={id} {...props} />
     </div>
   );
 }
@@ -114,9 +114,10 @@ export function AuthSubmitButton({
   return (
     <Button
       type="submit"
+      size="form"
       aria-busy={loading || undefined}
       disabled={disabled || loading}
-      className={cn("w-full gap-2 rounded-full", className)}
+      className={cn("w-full gap-2 rounded-full hover:opacity-90", className)}
       {...props}
     >
       {loading && <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />}

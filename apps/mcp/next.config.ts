@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  transpilePackages: ["@openoak/outline", "@openoak/kanban", "@openoak/todo"],
+  transpilePackages: ["@openoak/shared", "@openoak/outline", "@openoak/kanban", "@openoak/todo"],
   serverExternalPackages: ["pg"],
   experimental: {
     // Keep production type-checking deterministic across local and CI process wrappers.
