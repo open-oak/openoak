@@ -20,7 +20,7 @@ export function SettingsPanel({
   boardCount, onClose, canDeleteBoard = true,
   onDeleteBoard,
   doneList,
-  onExportBoards, onImportBoards,
+  onExportBoards, onImportBoards, onOpenArchive,
 }: {
   open: boolean;
   name?: string | null;
@@ -31,6 +31,7 @@ export function SettingsPanel({
   doneList?: { id?: string; lists: KanbanList[]; onChange: (listId: string | null) => void };
   onExportBoards: () => void;
   onImportBoards: () => void;
+  onOpenArchive?: () => void;
 }) {
   const [showLicenses, setShowLicenses] = useState(false);
   const accountUrl = useContext(AccountUrlContext);
@@ -56,7 +57,7 @@ export function SettingsPanel({
       description={showLicenses ? "Open source acknowledgements" : undefined}
       onBack={showLicenses ? () => setShowLicenses(false) : undefined}
       returnFocus={(opener) => {
-        const label = opener?.closest(".app-sidebar") ? "Open menu" : "Board actions";
+        const label = opener?.closest(".sidebar-expanded") ? "Open menu" : "Board actions";
         const triggers = document.querySelectorAll<HTMLButtonElement>(`button[aria-label="${label}"]`);
         Array.from(triggers).find((trigger) => trigger.getClientRects().length > 0)?.focus();
       }}
@@ -70,7 +71,7 @@ export function SettingsPanel({
                 label="Done list"
                 htmlFor={doneListId}
                 trailing={
-                  <select id={doneListId} className="field max-w-48" value={doneList.id ?? ""} onChange={(event) => doneList.onChange(event.target.value || null)}>
+                  <select id={doneListId} className="h-10 max-w-48 rounded-lg border border-input bg-card px-2.5 text-base md:text-sm" value={doneList.id ?? ""} onChange={(event) => doneList.onChange(event.target.value || null)}>
                     <option value="">None</option>
                     {doneList.lists.map((list) => <option key={list.id} value={list.id}>{list.name}</option>)}
                   </select>
@@ -89,6 +90,7 @@ export function SettingsPanel({
         )}
 
         <DataSection
+          recovery={onOpenArchive ? { label: "Archive", sublabel: "View and restore archived cards", onClick: onOpenArchive } : undefined}
           importAction={{ label: "Import boards", onClick: onImportBoards }}
           exportAction={{ label: "Export boards", onClick: onExportBoards }}
         />

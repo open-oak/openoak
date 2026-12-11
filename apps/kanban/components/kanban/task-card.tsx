@@ -1,6 +1,7 @@
 "use client";
 
 import { Calendar, Check, StickyNote } from "lucide-react";
+import type { useTouchHold } from "@openoak/shared/hooks/use-touch-hold";
 import type { DropPosition } from "@/lib/kanban-board";
 import type { Task } from "@/lib/kanban-data";
 import { dropPositionFromRect } from "@/lib/kanban-drag";
@@ -35,10 +36,7 @@ export type TaskDragHandlers = {
   onDragEnd: () => void;
   onDragOverCard: (event: React.DragEvent<HTMLElement>, taskId: string) => void;
   onDropOnCard: (event: React.DragEvent<HTMLElement>, taskId: string) => void;
-  onPointerDown: (event: React.PointerEvent<HTMLElement>, taskId: string) => void;
-  onPointerMove: (event: React.PointerEvent<HTMLElement>) => void;
-  onPointerUp: (event: React.PointerEvent<HTMLElement>) => void;
-  onPointerCancel: () => void;
+  bindTouchHold: ReturnType<typeof useTouchHold<string>>;
 };
 
 /** Drop position of a drag event over the card it is currently on. */
@@ -56,7 +54,8 @@ export function TaskCard({
   dropIndicator,
   drag,
   onOpen,
-  onMove,
+  onReorder,
+  onMoveAcrossLists,
 }: {
   task: Task;
   done: boolean;
@@ -67,8 +66,8 @@ export function TaskCard({
   dropIndicator: DropPosition | null;
   drag: TaskDragHandlers;
   onOpen: (taskId: string) => void;
-  /** axis "vertical" reorders inside the list, "horizontal" moves between lists. */
-  onMove: (taskId: string, axis: "vertical" | "horizontal", offset: number) => void;
+  onReorder: (event: React.KeyboardEvent, taskId: string) => void;
+  onMoveAcrossLists: (taskId: string, offset: number) => void;
 }) {
   const displayTitle = task.title.trim() || "Untitled task";
   const due = task.dueDate ? dueDateMeta(task.dueDate) : null;
@@ -81,15 +80,14 @@ export function TaskCard({
       return;
     }
 
-    // Alt keeps plain arrows free for scrolling and browser shortcuts.
-    if (!event.altKey) return;
-    const vertical = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
-    const horizontal = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
-    if (!vertical && !horizontal) return;
+    onReorder(event, task.id);
+    if (event.defaultPrevented || event.nativeEvent.isComposing || !event.altKey ||
+        event.ctrlKey || event.metaKey || event.shiftKey) return;
 
+    const horizontal = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
+    if (!horizontal) return;
     event.preventDefault();
-    event.stopPropagation();
-    onMove(task.id, vertical ? "vertical" : "horizontal", vertical || horizontal);
+    onMoveAcrossLists(task.id, horizontal);
   }
 
   return (
@@ -99,21 +97,16 @@ export function TaskCard({
       role="listitem"
       tabIndex={0}
       aria-label={`${displayTitle}. ${done ? "Done. " : ""}${index + 1} of ${total} in ${listName}. Alt with arrow keys moves this task.`}
-      className={cn(
-        "task-card",
-        dragging && "task-card-dragging",
-        dropIndicator === "before" && "task-card-drop-before",
-        dropIndicator === "after" && "task-card-drop-after"
-      )}
+      aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight"
+      className="task-card openoak-drag-item openoak-drop-anchor"
+      data-dragging={dragging || undefined}
+      data-drop-edge={dropIndicator ?? undefined}
       draggable
       onDragStart={(event) => drag.onDragStart(event, task.id)}
       onDragEnd={drag.onDragEnd}
       onDragOver={(event) => drag.onDragOverCard(event, task.id)}
       onDrop={(event) => drag.onDropOnCard(event, task.id)}
-      onPointerDown={(event) => drag.onPointerDown(event, task.id)}
-      onPointerMove={drag.onPointerMove}
-      onPointerUp={drag.onPointerUp}
-      onPointerCancel={drag.onPointerCancel}
+      {...drag.bindTouchHold(task.id)}
       onKeyDown={onKeyDown}
       onClick={() => onOpen(task.id)}
     >

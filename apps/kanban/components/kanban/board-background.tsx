@@ -9,7 +9,7 @@ export function BoardBackground({ theme, wallpaper, wallpaperBlur }: BoardAppear
   const image = wallpaperBlur ? option?.blurred : option?.image;
 
   return (
-    <div className="persistent-background" data-theme={theme === "default" ? undefined : theme}>
+    <div className={theme === "default" ? "app-wallpaper-backdrop persistent-background" : "app-wallpaper-backdrop persistent-background dark:theme-backdrop-dark"} data-theme={theme === "default" ? undefined : theme}>
       <WallpaperLayers
         background={image ? wallpaperBackground(image) : null}
         className="absolute inset-0 z-[1]"

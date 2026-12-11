@@ -1,3 +1,37 @@
+/* Board and card colors are independent of the shared accent palette. */
+:root {
+  --shadow-color: 0 0% 20%;
+  --theme-color-default: var(--background);
+  --theme-color-blue: #bfdbfe;
+  --theme-color-purple: #ddd6fe;
+  --theme-color-coral: #fecaca;
+  --theme-color-green: #bbf7d0;
+  --theme-color-gold: #fde68a;
+  --task-color-green: oklch(0.58 0.17 145);
+  --task-color-yellow: oklch(0.72 0.16 85);
+  --task-color-red: oklch(0.6 0.21 25);
+  --shell-gap: 1rem;
+}
+
+:root.dark {
+  --shadow-color: 0 0% 4%;
+  --theme-color-blue: #1e3a5f;
+  --theme-color-purple: #2d2450;
+  --theme-color-coral: #452828;
+  --theme-color-green: #1e3525;
+  --theme-color-gold: #3d301a;
+  --task-color-green: oklch(0.72 0.17 145);
+  --task-color-yellow: oklch(0.8 0.16 85);
+  --task-color-red: oklch(0.7 0.2 25);
+}
+
+/* The board owns the viewport. Its columns and lists scroll independently. */
+html,
+body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 .kanban-shell {
   position: relative;
   top: var(--kanban-viewport-offset-top, 0px);
@@ -17,31 +51,17 @@
 }
 
 .persistent-background {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100dvh;
   z-index: -2;
-  background-color: var(--background);
-  transition: background 220ms ease;
+  transition: background var(--duration-base) var(--standard-easing);
 }
 
-.persistent-background[data-theme] {
+:root:not(.dark) .persistent-background[data-theme] {
   background-color: var(--theme-base);
   background-image:
     radial-gradient(128% 98% at 4% 2%, color-mix(in oklab, var(--theme-glow-a) 72%, white), transparent 55%),
     radial-gradient(108% 88% at 98% 6%, color-mix(in oklab, var(--theme-glow-b) 62%, white), transparent 57%),
     radial-gradient(118% 94% at 52% 106%, color-mix(in oklab, var(--theme-glow-c) 46%, white), transparent 60%),
     linear-gradient(146deg, var(--theme-ribbon-1), var(--theme-ribbon-2) 50%, var(--theme-ribbon-3));
-}
-
-:root.dark .persistent-background[data-theme] {
-  background-image:
-    radial-gradient(130% 96% at 6% 4%, color-mix(in oklab, var(--theme-glow-a) 52%, var(--theme-base)), transparent 56%),
-    radial-gradient(112% 88% at 96% 6%, color-mix(in oklab, var(--theme-glow-b) 46%, var(--theme-base)), transparent 58%),
-    radial-gradient(120% 92% at 52% 110%, color-mix(in oklab, var(--theme-glow-c) 44%, var(--theme-base)), transparent 62%),
-    linear-gradient(146deg, var(--theme-ribbon-1), var(--theme-ribbon-2) 52%, var(--theme-ribbon-3));
 }
 
 .persistent-background[data-theme="blue"] {
@@ -55,13 +75,13 @@
 }
 
 :root.dark .persistent-background[data-theme="blue"] {
-  --theme-base: #27405f;
-  --theme-glow-a: #4d94f0;
-  --theme-glow-b: #2f6fcd;
-  --theme-glow-c: #72b8ff;
-  --theme-ribbon-1: #2e4a70;
-  --theme-ribbon-2: #27405f;
-  --theme-ribbon-3: #213751;
+  --theme-dark-base: #27405f;
+  --theme-dark-glow-a: #4d94f0;
+  --theme-dark-glow-b: #2f6fcd;
+  --theme-dark-glow-c: #72b8ff;
+  --theme-dark-ribbon-1: #2e4a70;
+  --theme-dark-ribbon-2: #27405f;
+  --theme-dark-ribbon-3: #213751;
 }
 
 .persistent-background[data-theme="purple"] {
@@ -75,13 +95,13 @@
 }
 
 :root.dark .persistent-background[data-theme="purple"] {
-  --theme-base: #403265;
-  --theme-glow-a: #8d6be3;
-  --theme-glow-b: #6f4fc4;
-  --theme-glow-c: #b78cff;
-  --theme-ribbon-1: #47376f;
-  --theme-ribbon-2: #3e3162;
-  --theme-ribbon-3: #352955;
+  --theme-dark-base: #403265;
+  --theme-dark-glow-a: #8d6be3;
+  --theme-dark-glow-b: #6f4fc4;
+  --theme-dark-glow-c: #b78cff;
+  --theme-dark-ribbon-1: #47376f;
+  --theme-dark-ribbon-2: #3e3162;
+  --theme-dark-ribbon-3: #352955;
 }
 
 .persistent-background[data-theme="green"] {
@@ -95,13 +115,13 @@
 }
 
 :root.dark .persistent-background[data-theme="green"] {
-  --theme-base: #2f4b3a;
-  --theme-glow-a: #56bd83;
-  --theme-glow-b: #3a9562;
-  --theme-glow-c: #86d9a8;
-  --theme-ribbon-1: #355541;
-  --theme-ribbon-2: #2d4838;
-  --theme-ribbon-3: #284233;
+  --theme-dark-base: #2f4b3a;
+  --theme-dark-glow-a: #56bd83;
+  --theme-dark-glow-b: #3a9562;
+  --theme-dark-glow-c: #86d9a8;
+  --theme-dark-ribbon-1: #355541;
+  --theme-dark-ribbon-2: #2d4838;
+  --theme-dark-ribbon-3: #284233;
 }
 
 .persistent-background[data-theme="coral"] {
@@ -115,13 +135,13 @@
 }
 
 :root.dark .persistent-background[data-theme="coral"] {
-  --theme-base: #55373c;
-  --theme-glow-a: #d86f62;
-  --theme-glow-b: #b45449;
-  --theme-glow-c: #ff9c86;
-  --theme-ribbon-1: #5f3d43;
-  --theme-ribbon-2: #53353a;
-  --theme-ribbon-3: #492f34;
+  --theme-dark-base: #55373c;
+  --theme-dark-glow-a: #d86f62;
+  --theme-dark-glow-b: #b45449;
+  --theme-dark-glow-c: #ff9c86;
+  --theme-dark-ribbon-1: #5f3d43;
+  --theme-dark-ribbon-2: #53353a;
+  --theme-dark-ribbon-3: #492f34;
 }
 
 .persistent-background[data-theme="gold"] {
@@ -135,55 +155,11 @@
 }
 
 :root.dark .persistent-background[data-theme="gold"] {
-  --theme-base: #52422a;
-  --theme-glow-a: #d6ab49;
-  --theme-glow-b: #ad812d;
-  --theme-glow-c: #f0c567;
-  --theme-ribbon-1: #5c4a2d;
-  --theme-ribbon-2: #503f29;
-  --theme-ribbon-3: #473924;
-}
-
-.sidebar-surface,
-.mobile-topbar,
-.board-title,
-.column-panel,
-.add-list-panel,
-.settings-panel,
-.task-detail-panel {
-  border: 1px solid var(--border);
-  background: var(--card);
-  box-shadow: 0 20px 55px hsl(var(--shadow-color) / 0.16);
-}
-
-.sidebar-surface {
-  display: flex;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  flex-direction: column;
-  overflow: hidden;
-  border: 0;
-  border-radius: inherit;
-  background: var(--sidebar-surface);
-  box-shadow:
-    0 1px 3px 0 rgb(0 0 0 / 0.1),
-    0 1px 2px -1px rgb(0 0 0 / 0.1),
-    0 0 0 1px var(--sidebar-border);
-}
-
-.no-glass .sidebar-surface,
-.no-glass .mobile-topbar,
-.no-glass .board-title,
-.no-glass .column-panel,
-.no-glass .add-list-panel,
-.no-glass .settings-panel,
-.no-glass .task-detail-panel,
-.solid-surface {
-  background: var(--solid-card);
-}
-
-.no-glass .sidebar-surface,
-.app-sidebar.solid-surface .sidebar-surface {
-  background: var(--sidebar-solid);
+  --theme-dark-base: #52422a;
+  --theme-dark-glow-a: #d6ab49;
+  --theme-dark-glow-b: #ad812d;
+  --theme-dark-glow-c: #f0c567;
+  --theme-dark-ribbon-1: #5c4a2d;
+  --theme-dark-ribbon-2: #503f29;
+  --theme-dark-ribbon-3: #473924;
 }

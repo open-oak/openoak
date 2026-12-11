@@ -15,7 +15,8 @@
   margin: 1rem 0 1rem 1rem;
   padding: 0;
   border-radius: var(--radius-xl);
-  transition: width 180ms ease, transform 180ms ease;
+  overflow: hidden;
+  transition: width var(--duration-fast) var(--standard-easing);
 }
 
 .sidebar-expanded {
@@ -141,19 +142,13 @@
 .app-sidebar-collapsed .rail-button-active {
   color: var(--sidebar-accent-foreground);
   background: var(--sidebar-accent);
-  box-shadow:
-    0 1px 3px 0 rgb(0 0 0 / 0.1),
-    0 1px 2px -1px rgb(0 0 0 / 0.1),
-    0 0 0 1px color-mix(in oklab, var(--sidebar-border) 70%, transparent);
+  box-shadow: var(--panel-shadow);
 }
 
 .sidebar-header,
-.settings-header,
 .column-header,
 .board-header,
 .board-actions,
-.card-actions,
-.list-controls,
 .task-meta {
   display: flex;
   align-items: center;
@@ -166,18 +161,6 @@
   justify-content: center;
   gap: 0.75rem;
   padding: 1rem 1rem 0.5rem;
-}
-
-.column-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: 0.85rem;
-  color: var(--accent-foreground);
-  background: var(--accent);
 }
 
 .brand-text {
@@ -236,8 +219,7 @@
   text-transform: uppercase;
 }
 
-.nav-row,
-.action-row {
+.nav-row {
   display: flex;
   width: 100%;
   min-width: 0;
@@ -255,19 +237,10 @@
   padding: 0 0.75rem;
 }
 
-.action-row:hover,
-.toolbar-button:hover,
-.icon-button:hover {
-  background: color-mix(in oklab, var(--muted) 64%, transparent);
-}
-
 .nav-row-active {
   color: var(--sidebar-accent-foreground);
   background: var(--sidebar-accent);
-  box-shadow:
-    0 1px 3px 0 rgb(0 0 0 / 0.1),
-    0 1px 2px -1px rgb(0 0 0 / 0.1),
-    0 0 0 1px color-mix(in oklab, var(--sidebar-border) 70%, transparent);
+  box-shadow: var(--panel-shadow);
   font-weight: 700;
 }
 
@@ -336,8 +309,4 @@
   gap: 0.5rem;
   margin-top: auto;
   padding: 1rem;
-}
-
-.sidebar-sync-status {
-  display: none;
 }

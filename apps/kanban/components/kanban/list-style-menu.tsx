@@ -3,6 +3,7 @@
 import { Check, Trash2 } from "lucide-react";
 import type { KanbanList } from "@/lib/kanban-data";
 import { cn } from "@/lib/utils";
+import { Button } from "@openoak/shared/ui/button";
 import { PopoverContent } from "@openoak/shared/ui/popover";
 import { listColors, listIcons } from "./constants";
 import { ListIcon } from "./primitives";
@@ -61,15 +62,15 @@ export function ListStyleMenu({
         </div>
       </div>
 
-      {onToggleDone && <button type="button" className="menu-action" onClick={onToggleDone}>
+      {onToggleDone && <Button type="button" variant="ghost" className="w-full justify-start" onClick={onToggleDone}>
         <Check className="size-4" aria-hidden="true" />
-        <span>{done ? "Unmark as Done list" : "Mark as Done list"}</span>
-      </button>}
+        <span>{done ? "Unmark as done list" : "Mark as done list"}</span>
+      </Button>}
 
-      <button type="button" className="list-style-delete" onClick={onDelete} disabled={!canDelete}>
+      <Button type="button" variant="destructive" className="w-full justify-start" onClick={onDelete} disabled={!canDelete}>
         <Trash2 className="size-4" aria-hidden="true" />
         <span>{canDelete ? "Delete list" : "One list required"}</span>
-      </button>
+      </Button>
     </PopoverContent>
   );
 }

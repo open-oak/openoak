@@ -8,19 +8,3 @@
     transform: translateY(0);
   }
 }
-
-@keyframes surface-fade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes sync-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
