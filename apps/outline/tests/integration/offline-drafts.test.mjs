@@ -171,7 +171,7 @@ try {
   const landing = await outlineCreateNote(alice.id, { title: "Another note", body: "Another note body" });
   const restored = await makePage(context, `${origin}/?note=${landing.id}`);
   await editor(restored).getByText("Another note body", { exact: true }).waitFor();
-  await restored.getByRole("button", { name: /Offline drafts/ }).click();
+  await restored.getByRole("button", { name: /^Offline drafts\b/ }).click();
   await restored.waitForURL(url);
   await restored.getByRole("button", { name: "Keep my version" }).waitFor();
   await editor(restored).getByText(staleText, { exact: true }).waitFor();
