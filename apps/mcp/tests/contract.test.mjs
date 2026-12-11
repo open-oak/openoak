@@ -68,7 +68,7 @@ const expectedTools = [
 ];
 
 test("the public output schemas cover the legacy and modular tools", () => {
-  assert.deepEqual(Object.keys(OPENOAK_OUTPUT_SCHEMAS), expectedTools);
+  assert.deepEqual(Object.keys(OPENOAK_OUTPUT_SCHEMAS).toSorted(), expectedTools.toSorted());
 });
 
 function modernBody(id, method, params = {}) {
