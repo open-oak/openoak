@@ -82,9 +82,20 @@ for (const pair of pairs) {
 
   const standaloneHtml = read(pair.standalone, "index.html");
   const embeddedHtml = read(pair.embedded, "index.html");
+  for (const [directory, scope] of [[pair.standalone, "/"], [pair.embedded, `/${pair.route}/`]]) {
+    const css = read(directory, "style.css");
+    assert.match(css, /^@import "\/assets\/landing-product\.css";/, `${directory} must use the shared product stylesheet`);
+    const wallpaper = css.match(/--hero-image:\s*url\("([^"]+)"\)/)?.[1];
+    assert.ok(wallpaper?.startsWith(`${scope}public/`), `${directory} wallpaper must use the product base path`);
+    assert.ok(fs.existsSync(path.join(root, directory, wallpaper.slice(scope.length))), `${directory} wallpaper must exist`);
+
+    const manifest = JSON.parse(read(directory, "site.webmanifest"));
+    assert.equal(manifest.scope, scope, `${directory} manifest scope must stay within its landing site`);
+    assert.equal(manifest.background_color, "#0f3d39", `${directory} must use the shared manifest background`);
+  }
+
   for (const html of [standaloneHtml, embeddedHtml]) {
     assert.doesNotMatch(html, />View source</, `${pair.name} still exposes a View source footer button`);
-    assert.equal((html.match(/class="footer-action"/g) || []).length, 2, `${pair.name} must have two footer buttons`);
 
     if (pair.name === "OpenOutline") {
       assert.doesNotMatch(
@@ -92,26 +103,30 @@ for (const pair of pairs) {
         /class="[^"]*feature-summary[^"]*\breveal\b[^"]*"/,
         "OpenOutline feature summary must not animate into view",
       );
-    }
-  }
-  for (const css of [read(pair.standalone, "style.css"), read(pair.embedded, "style.css")]) {
-    assert.match(css, /\.footer-action\s*\{[^}]*color:\s*#fff;/s, `${pair.name} footer button text must be white`);
-    assert.match(css, /\.footer-action:focus-visible\s*\{[^}]*color:\s*#fff;/s, `${pair.name} footer focus text must stay white`);
-    assert.match(
-      css,
-      /@media \(max-width: 860px\)[\s\S]*?\.footer-actions\s*\{[^}]*backdrop-filter:\s*none;/,
-      `${pair.name} mobile footer buttons must not use backdrop blur`,
-    );
-
-    if (pair.name === "OpenOutline") {
-      assert.doesNotMatch(
-        css,
-        /\.nav-brand span\s*\{[^}]*text-overflow:\s*ellipsis;/,
-        "OpenOutline must not truncate its mobile header brand",
-      );
+    } else {
+      for (const [target, label] of [["privacy", "Privacy"], ["terms", "Terms"]]) {
+        assert.ok(
+          html.includes(`class="footer-action" href="https://www.openoak.org/legal/#${target}">${label}</a>`),
+          `${pair.name} must link to the OpenOak ${label} page`,
+        );
+      }
     }
   }
 }
+
+const productCss = read("websites/openoak/assets", "landing-product.css");
+assert.match(productCss, /\.footer-action\s*\{[^}]*color:\s*#fff;/s, "Product footer button text must be white");
+assert.match(productCss, /\.footer-action:focus-visible\s*\{[^}]*color:\s*#fff;/s, "Product footer focus text must stay white");
+assert.match(
+  productCss,
+  /@media \(max-width: 860px\)[\s\S]*?\.footer-actions\s*\{[^}]*backdrop-filter:\s*none;/,
+  "Product mobile footer buttons must not use backdrop blur",
+);
+assert.doesNotMatch(
+  productCss,
+  /\.nav-brand span\s*\{[^}]*text-overflow:\s*ellipsis;/,
+  "Product headers must not truncate the mobile brand",
+);
 
 const openOakHtml = read("websites/openoak", "index.html");
 const openOakCss = read("websites/openoak", "styles.css");

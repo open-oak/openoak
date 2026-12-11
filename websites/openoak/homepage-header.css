@@ -24,9 +24,9 @@
 .homepage-brand {
   padding-inline-start: 8px;
   gap: 10px;
-  font-size: 1.4375rem;
-  font-weight: 680;
-  letter-spacing: -0.055em;
+  font-size: var(--wordmark-size);
+  font-weight: var(--wordmark-weight);
+  letter-spacing: var(--wordmark-tracking);
   line-height: 1;
 }
 
@@ -68,7 +68,6 @@
   .homepage-brand {
     padding-inline-start: 4px;
     gap: 6px;
-    font-size: 1.3125rem;
   }
 
   .homepage-brand img {
@@ -104,7 +103,6 @@
 
   .homepage-brand {
     padding-inline-start: 2px;
-    font-size: 1rem;
   }
 
   .homepage-actions {

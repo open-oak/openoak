@@ -237,7 +237,10 @@ document.addEventListener("DOMContentLoaded", () => {
   updateNav();
   window.addEventListener("scroll", updateNav, { passive: true });
 
-  document.querySelectorAll('a[href^="#"]').forEach((anchor) => {
+  // The skip link's native fragment navigation needs a focusable target.
+  document.getElementById("main-content")?.setAttribute("tabindex", "-1");
+
+  document.querySelectorAll('a[href^="#"]:not(.skip-link)').forEach((anchor) => {
     anchor.addEventListener("click", (event) => {
       const target = document.querySelector(anchor.getAttribute("href"));
       if (!target) {
