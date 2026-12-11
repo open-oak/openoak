@@ -145,7 +145,6 @@ export function NotesApp({
   const [deleteTarget, setDeleteTarget] = useState<NoteItem | null>(null);
   const [folderDeleteTarget, setFolderDeleteTarget] = useState<FolderItem | null>(null);
   const [reordering, setReordering] = useState(false);
-  const [draggingId, setDraggingId] = useState<string | null>(null);
   const [autoFocusTitleFor, setAutoFocusTitleFor] = useState<string | null>(null);
   const [desktopActionsInside, setDesktopActionsInside] = useState(false);
 
@@ -850,10 +849,7 @@ export function NotesApp({
     const local = activeNoteRef.current?.id === noteId
       ? activeNoteRef.current
       : notesRef.current.find((note) => note.id === noteId);
-    if (!local || local.folderId === folderId) {
-      setDraggingId(null);
-      return;
-    }
+    if (!local || local.folderId === folderId) return;
 
     const previousNotes = notesRef.current;
     const previousTotal = totalCount;
@@ -874,7 +870,6 @@ export function NotesApp({
     });
     if (!remainsVisible) setTotalCount((current) => Math.max(0, current - 1));
     setActiveNote((current) => current?.id === noteId ? { ...current, folderId, folderName } : current);
-    setDraggingId(null);
     setSaveState("saving");
 
     try {
@@ -1037,8 +1032,6 @@ export function NotesApp({
             onDeleteFolderRequest={(folder) => { rememberOverlayTrigger(); setFolderDeleteTarget(folder); }}
             onSelectFolder={handleSelectFolder}
             onMove={handleMove}
-            draggingId={draggingId}
-            onDragStart={setDraggingId}
             onDropOnNote={handleDropOnNote}
             onDropOnFolder={handleMoveNoteToFolder}
             onOpenSettings={() => { rememberOverlayTrigger(); setSettingsOpen(true); }}
@@ -1190,8 +1183,6 @@ export function NotesApp({
               }}
               onSelectFolder={handleSelectFolder}
               onMove={handleMove}
-              draggingId={draggingId}
-              onDragStart={setDraggingId}
               onDropOnNote={handleDropOnNote}
               onDropOnFolder={handleMoveNoteToFolder}
               onOpenSettings={() => {
