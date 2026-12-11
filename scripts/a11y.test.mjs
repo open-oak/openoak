@@ -70,7 +70,13 @@ async function checkPage(page, url, rules, { heading, productSite = false } = {}
     await page.waitForFunction(() => document.documentElement.style.getPropertyValue("--cta") !== "");
   }
   await page.evaluate(() => document.fonts.ready);
-  const { violations } = await new AxeBuilder({ page }).withRules(rules).analyze();
+  const axe = new AxeBuilder({ page }).withRules(rules);
+  if (!heading && !productSite) {
+    // The homepage marquee repeats decorative words. The real Privacy and
+    // Terms links are outside this aria-hidden backdrop and remain in scope.
+    axe.exclude(".footer-wordmark[aria-hidden='true']");
+  }
+  const { violations } = await axe.analyze();
   assert.deepEqual(violations.map(({ id, nodes }) => ({
     rule: id,
     elements: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })),
