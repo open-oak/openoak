@@ -21,6 +21,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useAppStore } from "@/store/app-store";
+import { notify } from "@openoak/shared/chrome/toaster";
 import { toast } from "sonner";
 
 export function ListSharingDialog({
@@ -73,7 +74,7 @@ export function ListSharingDialog({
   const copyInvite = async () => {
     if (!details?.ok || !details.invitePath) return;
     await navigator.clipboard.writeText(new URL(details.invitePath, window.location.origin).toString());
-    toast.success("Invite link copied");
+    notify.success("Invite link copied");
   };
 
   const leave = () => {
@@ -87,7 +88,7 @@ export function ListSharingDialog({
         setLists(previous);
         toast.error(result.error);
       } else {
-        toast.success("You left the shared list");
+        notify.success("You left the shared list");
       }
       router.refresh();
     });

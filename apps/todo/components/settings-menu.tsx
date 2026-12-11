@@ -6,6 +6,7 @@ import { buildVersion } from "../../../shared/build-version";
 
 import { Bell, Download, Keyboard, LogOut, Upload } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
+import { notify } from "@openoak/shared/chrome/toaster";
 import { toast } from "sonner";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { SheetHandle } from "@/components/sheet-menu";
@@ -184,7 +185,7 @@ function MainPanel({ isMobile, onShowLicenses, onShowTrash, onShowImport, onShow
 
     try {
       await downloadTodoExport("/api/export", "opentodo-export.json");
-      toast.success("OpenTodo data exported.");
+      notify.success("OpenTodo data exported.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not export your OpenTodo data.");
     } finally {

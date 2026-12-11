@@ -16,16 +16,15 @@ describe("Todo desktop header actions", () => {
 
   it("uses the same corner radius for the save indicator and menu button", () => {
     expect(pageHeader).toContain('const actionSurfaceClass = cn("rounded-xl');
-    expect(pageHeader).toContain("min-w-[5.625rem]");
-    expect(pageHeader).toContain("<SaveIndicator");
+    expect(pageHeader).toMatch(/<SaveStatus[\s\S]*className=\{cn\(actionSurfaceClass,/);
+    expect(pageHeader).toContain('variant={mobile ? "compact" : "full"}');
     expect(pageHeader).toContain("renderActions(buttonClass)");
   });
 
   it("places list sharing in its own desktop and mobile menu sections", () => {
-    expect(actionsMenu).toContain("<DropdownMenuLabel>Sharing</DropdownMenuLabel>");
-    expect(actionsMenu).toContain("<SheetSectionLabel>Sharing</SheetSectionLabel>");
-    expect(actionsMenu.indexOf("<DropdownMenuLabel>Appearance</DropdownMenuLabel>"))
-      .toBeLessThan(actionsMenu.indexOf("<DropdownMenuLabel>Sharing</DropdownMenuLabel>"));
+    expect(actionsMenu).toContain('label: "Sharing"');
+    expect(actionsMenu).toMatch(/const groups: ActionsMenuGroup\[\] = \[[\s\S]*?appearanceGroup[\s\S]*?\.\.\.listGroups,/);
+    expect(actionsMenu).toMatch(/<ActionsMenu[\s\S]*groups=\{groups\}/);
   });
 
   it("does not repeat the shared member count below an owned list title", () => {
