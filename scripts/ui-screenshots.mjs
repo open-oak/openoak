@@ -366,6 +366,23 @@ async function captureOutline(page, shot, mobile) {
   await shot("settings", page.getByRole("dialog", { name: "Settings" }));
 }
 
+async function captureViewport(browser, options, render) {
+  for (let attempt = 0; ; attempt++) {
+    const context = await browser.newContext(options);
+    try {
+      await render(context);
+      return;
+    } catch (error) {
+      // Next dev can reload the tab while it finishes compiling a route.
+      if (attempt || stop.signal.aborted || !/context was destroyed|frame was detached/i.test(error.message)) {
+        throw error;
+      }
+    } finally {
+      await context.close();
+    }
+  }
+}
+
 async function captureApp(browser, app, origin, server, pool, schema, out) {
   const directory = path.join(out, app);
   await mkdir(directory, { recursive: true });
@@ -376,12 +393,11 @@ async function captureApp(browser, app, origin, server, pool, schema, out) {
     for (const mode of modes) {
       for (const width of widths) {
         stop.signal.throwIfAborted();
-        const context = await browser.newContext({
+        await captureViewport(browser, {
           baseURL: origin, colorScheme: mode, reducedMotion: "reduce",
           viewport: { width, height: 900 }, deviceScaleFactor: 1,
           locale: "en-US", timezoneId: "UTC", serviceWorkers: "block", storageState,
-        });
-        try {
+        }, async (context) => {
           const page = await context.newPage();
           page.setDefaultTimeout(30_000);
           await page.clock.setFixedTime(testDate);
@@ -431,9 +447,7 @@ async function captureApp(browser, app, origin, server, pool, schema, out) {
             const capture = { todo: captureTodo, kanban: captureKanban, outline: captureOutline }[app];
             await capture(page, shot, width === 390);
           }
-        } finally {
-          await context.close();
-        }
+        });
       }
     }
   }
