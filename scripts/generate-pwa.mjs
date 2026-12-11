@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import themeColors from "../shared/theme/colors.json" with { type: "json" };
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const apps = JSON.parse(await readFile(path.join(root, "shared/pwa/apps.json"), "utf8"));
@@ -12,12 +13,18 @@ const check = process.argv.includes("--check");
 
 for (const [app, config] of Object.entries(apps)) {
   const directory = path.join(root, "apps", app, "public");
+  // Outline adopts the shared offline theme tags with its wave B assets.
+  const themeColor = app === "outline"
+    ? `<meta name="theme-color" content="${themeColors.light}">`
+    : Object.entries(themeColors).map(([mode, color]) =>
+      `<meta name="theme-color" media="(prefers-color-scheme: ${mode})" content="${color}">`,
+    ).join("\n    ");
   const html = `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#f5f5f5">
+    ${themeColor}
     <title>${config.name} offline</title>
     <link rel="stylesheet" href="/offline.css">
     <link rel="icon" href="/icon-192.png">
@@ -45,9 +52,13 @@ for (const [app, config] of Object.entries(apps)) {
   if (!check) await mkdir(directory, { recursive: true });
   for (const [name, content] of Object.entries(files)) {
     const file = path.join(directory, name);
-    if (check) {
-      if (await readFile(file, "utf8") !== content) throw new Error(`${file} is stale. Run npm run generate:pwa.`);
-    } else await writeFile(file, content);
+    const previous = await readFile(file, "utf8").catch((error) => {
+      if (error.code !== "ENOENT") throw error;
+      return null;
+    });
+    if (previous === content) continue;
+    if (check) throw new Error(`${file} is stale. Run npm run generate:pwa.`);
+    await writeFile(file, content);
   }
 }
 console.log(check ? "PWA workers and offline pages are current." : "Generated PWA workers and offline pages for all four apps.");

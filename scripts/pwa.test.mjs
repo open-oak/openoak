@@ -22,6 +22,8 @@ test("generated PWA resources are current and manifests reference correctly size
     assert.equal(manifest.scope, "/");
     assert.equal(manifest.start_url, "/");
     assert.equal(manifest.display, "standalone");
+    assert.equal(manifest.background_color, "#f5f5f5");
+    assert.equal(manifest.theme_color, "#f5f5f5");
     for (const icon of [...manifest.icons, { src: "/apple-touch-icon.png", sizes: "180x180" }]) {
       const bytes = await readFile(path.join(root, "apps", app, "public", icon.src));
       const [width, height] = icon.sizes.split("x").map(Number);
@@ -187,6 +189,15 @@ test("all app workers support installation, safe offline navigation and waiting 
         assert.equal(offline.fromServiceWorker(), true);
         assert.match(await page.locator("h1").innerText(), /is offline/);
         assert.equal(await page.locator("body").evaluate((element) => getComputedStyle(element).display), "grid");
+        if (app !== "outline") {
+          for (const [mode, color] of [["light", "#f5f5f5"], ["dark", "#1e1e1e"]]) {
+            await page.emulateMedia({ colorScheme: mode });
+            const themeColor = await page.locator('meta[name="theme-color"]').evaluateAll((tags) =>
+              tags.find((tag) => !tag.media || matchMedia(tag.media).matches)?.content,
+            );
+            assert.equal(themeColor, color, `Offline chrome in ${mode} mode`);
+          }
+        }
         if (app === "kanban") {
           await page.goto(server.origin + "/?board=saved");
           assert.equal(await page.locator("h1").innerText(), "Saved board shell");
