@@ -3,6 +3,7 @@
 @source "../../../shared";
 @import "tw-animate-css";
 @import "./shadcn-variants.css";
+@import "../../../shared/styles/drag.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -495,15 +496,6 @@
   color: var(--foreground);
 } 
 
-/* Fade out the add-task bar while a task drag is in progress */
-[data-add-task-bar] {
-  transition: opacity 0.15s ease;
-}
-body[data-task-dragging] [data-add-task-bar] {
-  opacity: 0;
-  pointer-events: none;
-}
-
 @media (prefers-reduced-motion: reduce) {
   html:focus-within {
     scroll-behavior: auto;
@@ -516,7 +508,6 @@ body[data-task-dragging] [data-add-task-bar] {
     scroll-behavior: auto !important;
   }
 
-  [data-add-task-bar],
   [data-content] {
     transition: none !important;
   }
