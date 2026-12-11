@@ -1,3 +1,6 @@
+@source "../../../../shared/chrome";
+@source "../../../../shared/ui";
+
 .settings-section {
   margin-bottom: 1.35rem;
 }

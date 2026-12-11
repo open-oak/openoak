@@ -34,8 +34,10 @@ export default function KeyboardShortcuts() {
       // Space — create new task (when no input is focused)
       if (e.key === " " && !e.metaKey && !e.ctrlKey && !e.altKey) {
         if (e.repeat) return;
-        const tag = (document.activeElement as HTMLElement)?.tagName;
-        const isEditable = tag === "INPUT" || tag === "TEXTAREA" || (document.activeElement as HTMLElement)?.isContentEditable;
+        const target = document.activeElement;
+        if (e.defaultPrevented || target?.closest('[role="dialog"], [role="alertdialog"]')) return;
+        const isEditable = target instanceof HTMLElement
+          && (target.matches("input, textarea") || target.isContentEditable);
         if (!isEditable) {
           e.preventDefault();
           window.dispatchEvent(new Event("create-new-task"));
