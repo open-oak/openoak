@@ -200,7 +200,7 @@ async function withApp(app, capture) {
 
     console.log(`Starting ${app} on ${origin}`);
     const server = runChild(process.execPath, [
-      require.resolve("next/dist/bin/next"), "dev", "--hostname", "127.0.0.1", "--port", String(port),
+      require.resolve("next/dist/bin/next"), "dev", "--webpack", "--hostname", "127.0.0.1", "--port", String(port),
     ], cwd, env);
     try {
       await waitForServer(server, origin);
@@ -288,18 +288,9 @@ async function seedProduct(app, page, pool, schema) {
   }
 }
 
-async function blockHotReload(context) {
-  // A dev build can finish compiling while a new context opens a route.
-  // The runner uses a fixed checkout and does not need live updates.
-  await context.routeWebSocket(/\/_next\/hmr(?:\?|$)/, () => {
-    // Leave the intercepted socket open without connecting it to Next.
-  });
-}
-
 async function signUp(browser, app, origin, server, pool, schema) {
   const context = await browser.newContext({ baseURL: origin, viewport: { width: 1280, height: 900 } });
   try {
-    await blockHotReload(context);
     await authRequest(context, origin, "sign-up", identity);
     if (app === "account") {
       const deadline = Date.now() + 5000;
@@ -380,12 +371,11 @@ async function captureViewport(browser, options, render) {
   for (let attempt = 0; ; attempt++) {
     const context = await browser.newContext(options);
     try {
-      await blockHotReload(context);
       await render(context);
       return;
     } catch (error) {
       // Next dev can reload the tab while it finishes compiling a route.
-      if (attempt || stop.signal.aborted || !/context was destroyed|frame was detached/i.test(error.message)) {
+      if (attempt >= 2 || stop.signal.aborted || !/context was destroyed|frame was detached/i.test(error.message)) {
         throw error;
       }
     } finally {
