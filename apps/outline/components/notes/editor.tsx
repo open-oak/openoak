@@ -272,7 +272,7 @@ export function Editor({
   useImperativeHandle(copyRef, () => copyNote, [copyNote]);
 
   if (!note && loading) {
-    return <div className="notes-editor-column w-full py-4 md:py-8"><p role="status" className="text-sm text-muted-foreground">Loading note</p></div>;
+    return <div className="notes-editor-column w-full py-4 md:py-8"><p role="status" className="openoak-delayed-status text-sm text-muted-foreground">Loading note</p></div>;
   }
 
   if (!note) {

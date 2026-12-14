@@ -7,7 +7,6 @@
 @import "./styles/workspace.css";
 @import "./styles/board.css";
 @import "./styles/tasks.css";
-@import "./styles/motion.css";
 @import "./styles/responsive.css";
 
 @source "../../../shared";

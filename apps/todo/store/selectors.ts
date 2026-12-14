@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useAppStore } from "./app-store";
-import type { Task, SidebarCounts, SortOption, SortDirection } from "@/lib/types";
+import type { Task, SortOption, SortDirection } from "@/lib/types";
 
 const EMPTY_TASKS: Task[] = [];
 const visibleTasksCache = new WeakMap<Map<string, Task>, Task[]>();
@@ -87,11 +87,6 @@ export function useDefaultListTasks() {
   const defaultListId = useAppStore((s) => s.defaultListId);
   const index = useMemo(() => getListIndex(tasks), [tasks]);
   return useMemo(() => index.get(defaultListId) ?? EMPTY_TASKS, [index, defaultListId]);
-}
-
-/** Uses authoritative server counts so unloaded pages never disappear from navigation. */
-export function useSidebarCounts(): SidebarCounts {
-  return useAppStore((s) => s.counts);
 }
 
 export function sortTasks<T extends { title: string; isImportant: boolean; dueDate?: Date | null; createdAt: Date }>(

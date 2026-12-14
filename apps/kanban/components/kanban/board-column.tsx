@@ -23,7 +23,6 @@ export function BoardColumn({
   tasks,
   done,
   onToggleDone,
-  index,
   glass,
   canDeleteList,
   styleMenuOpen,
@@ -52,7 +51,6 @@ export function BoardColumn({
   tasks: Task[];
   done: boolean;
   onToggleDone?: () => void;
-  index: number;
   glass: boolean;
   canDeleteList: boolean;
   styleMenuOpen: boolean;
@@ -86,7 +84,6 @@ export function BoardColumn({
       data-list-color={list.color}
       className={cn("column-panel openoak-drag-item", dragOver && "column-drag-over", glass ? "app-panel-glass" : "app-panel-solid")}
       data-dragging={listDragging || undefined}
-      style={{ animationDelay: `${index * 55}ms` }}
       aria-labelledby={`${list.id}-title`}
       draggable
       onDragStart={(event) => onListDragStart(event, list.id)}

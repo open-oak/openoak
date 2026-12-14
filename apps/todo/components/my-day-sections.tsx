@@ -74,7 +74,7 @@ function PlanSection({ kind, label, empty }: typeof sections[number]) {
       <summary className="cursor-pointer px-4 py-3 text-sm font-medium">{label}</summary>
       <div className="border-t px-3 py-2">
         {error ? <p role="alert" className="p-2 text-sm">Couldn’t load tasks. Close and reopen this section to try again.</p>
-          : !page ? <p role="status" className="p-2 text-sm">Loading tasks…</p>
+          : !page ? <p role="status" className="openoak-delayed-status p-2 text-sm">Loading tasks…</p>
             : page.items.length === 0 && <p className="p-2 text-sm text-muted-foreground">{empty}</p>}
         {page && (
           <ul className="divide-y">

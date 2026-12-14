@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
 import { useAppStore } from "@/store/app-store";
+import { useAppData } from "@/components/store-initializer";
 import {
   useAggregateTasks,
   useMyDayTasks,
@@ -28,9 +29,7 @@ export default function VirtualRouter() {
     setCurrentPath(urlPathname);
   }, [urlPathname, setCurrentPath]);
 
-  const userSettings = useAppStore((s) => s.userSettings);
-  const defaultListId = useAppStore((s) => s.defaultListId);
-  const lists = useAppStore((s) => s.lists);
+  const { userSettings, defaultListId, lists } = useAppData();
   const prefetched = useAppStore((s) => s.prefetched);
 
   useEffect(() => {

@@ -29,6 +29,19 @@
     overscroll-behavior: contain;
   }
 
+  /* Loading text shows only when loading takes longer than the delay, so a
+     fast first load goes straight to the content. Reduced motion keeps the
+     delay because nothing moves. */
+  .openoak-delayed-status {
+    animation: openoak-delayed-status 1ms var(--delay-loading-status) backwards;
+  }
+
+  @keyframes openoak-delayed-status {
+    from {
+      visibility: hidden;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     html:focus-within {
       scroll-behavior: auto;

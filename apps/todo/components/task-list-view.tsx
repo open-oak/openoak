@@ -154,7 +154,7 @@ export default function TaskListView({
 
   if (pagination.isInitialLoading) {
     return (
-      <div className="flex min-h-48 items-center justify-center text-sm font-medium text-muted-foreground" role="status">
+      <div className="openoak-delayed-status flex min-h-48 items-center justify-center text-sm font-medium text-muted-foreground" role="status">
         Loading tasks…
       </div>
     );

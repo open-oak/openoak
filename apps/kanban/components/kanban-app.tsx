@@ -22,6 +22,7 @@ import { getBrowserStorage, readJsonStorage, readStorageChoice, readStorageValue
 import { cn } from "@openoak/shared/lib/utils";
 import { useVisualViewport } from "@/hooks/use-visual-viewport";
 import { ActionsMenuRoot, ActionsMenuTrigger } from "@openoak/shared/chrome/actions-menu";
+import { AppLoadingScreen } from "@openoak/shared/chrome/app-loading";
 import { MobileHeader } from "@openoak/shared/chrome/mobile-header";
 import { MobileNav } from "@openoak/shared/chrome/mobile-nav";
 import { useIsMobile } from "@openoak/shared/chrome/use-mobile";
@@ -793,11 +794,19 @@ export function KanbanApp({
     : 0;
 
   if (modular && !sync.ready) return (
-    <main className="grid min-h-dvh place-content-center gap-4 p-8">
-      <h1 className="text-2xl font-semibold">OpenKanban</h1>
-      <p role="status">{modularSync.message ?? "Opening your boards…"}</p>
-      <button type="button" onClick={() => void modularSync.pullLatest()}>Retry</button>
-      {modularSync.message && <button type="button" onClick={modularSync.exportRecovery}>Download saved recovery data</button>}
+    <main>
+      <AppLoadingScreen
+        title={modularSync.message ?? "Opening your boards…"}
+        delayed={!modularSync.message}
+        busy={!modularSync.message}
+      >
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button type="button" variant="outline" size="form" onClick={() => void modularSync.pullLatest()}>Retry</Button>
+          {modularSync.message && (
+            <Button type="button" variant="outline" size="form" onClick={modularSync.exportRecovery}>Download saved recovery data</Button>
+          )}
+        </div>
+      </AppLoadingScreen>
     </main>
   );
 
@@ -997,7 +1006,7 @@ export function KanbanApp({
           </div>
 
           <div ref={boardGridRef} className="board-grid" onScroll={onBoardGridScroll}>
-            {activeBoard.lists.map((list, index) => (
+            {activeBoard.lists.map((list) => (
               <BoardColumn
                 key={list.id}
                 list={list}
@@ -1006,7 +1015,6 @@ export function KanbanApp({
                   if (setDoneList(doneListId === list.id ? null : list.id)) setOpenListStyleMenuId(null);
                 } : undefined}
                 tasks={listedTasks[list.id] || []}
-                index={index}
                 glass={glass}
                 canDeleteList={activeBoard.lists.length > 1}
                 styleMenuOpen={openListStyleMenuId === list.id}

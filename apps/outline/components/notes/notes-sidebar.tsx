@@ -111,7 +111,6 @@ export function NotesSidebar({
   const [folderEditError, setFolderEditError] = useState<string | null>(null);
   const [folderEditSaving, setFolderEditSaving] = useState(false);
   const [closedFolder, setClosedFolder] = useState<{ id: string | null; noteId: string | null } | null>(null);
-  const [showLoading, setShowLoading] = useState(false);
   const contentsId = useId();
   const searchInputId = useId();
   const sidebarRef = useRef<HTMLDivElement>(null);
@@ -121,15 +120,6 @@ export function NotesSidebar({
   const visibleNotes = filtering || selectedFolderId === undefined
     ? notes
     : notes.filter((note) => note.folderId === selectedFolderId);
-
-  useEffect(() => {
-    if (!loading) return;
-    const timer = window.setTimeout(() => setShowLoading(true), 250);
-    return () => {
-      window.clearTimeout(timer);
-      setShowLoading(false);
-    };
-  }, [loading]);
 
   function folderExpanded(folderId: string | null) {
     return !collapsed && !filtering && selectedFolderId === folderId && !(closedFolder?.id === folderId && closedFolder.noteId === selectedId);
@@ -147,7 +137,7 @@ export function NotesSidebar({
   function folderContents(folderId: string | null, name: string) {
     return (
       <div id={`${contentsId}-${folderId ?? "unfiled"}`} role="region" aria-label={`Notes in ${name}`}
-        hidden={!folderExpanded(folderId)} className="ml-5 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-(--duration-fast)">
+        hidden={!folderExpanded(folderId)} className="ml-5">
         {folderExpanded(folderId) && renderNotes(true)}
       </div>
     );
@@ -430,7 +420,7 @@ export function NotesSidebar({
   function renderNotes(nested = false) {
     return (
         <div className={nested ? "pb-1" : "py-1"}>
-          {loading ? <div className="min-h-[72px]" aria-busy="true">{showLoading && <p className="px-3 py-2 text-xs text-muted-foreground" role="status">Loading notes…</p>}</div> : visibleNotes.length === 0 ? (
+          {loading ? <div className="min-h-[72px]" aria-busy="true"><p className="openoak-delayed-status px-3 py-2 text-xs text-muted-foreground" role="status">Loading notes…</p></div> : visibleNotes.length === 0 ? (
             <div className={cn(collapsed ? "sr-only" : "m-2 rounded-2xl border border-dashed border-border p-5 text-center text-sm text-muted-foreground")}>
               {filtering ? <><p>No notes match &quot;{query.trim()}&quot;.</p><Button type="button" size="form" variant="outline" className="mt-3" onClick={() => onQueryChange("")}>Clear search</Button></> : <p>No notes here yet.</p>}
             </div>
