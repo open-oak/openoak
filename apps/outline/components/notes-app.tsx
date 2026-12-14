@@ -1043,7 +1043,7 @@ export function NotesApp({
           ref={editorPanelRef}
           inert={Boolean(deletingId && deletingId === selectedId)}
           className={cn(
-            "motion-safe:animate-in motion-safe:fade-in motion-safe:duration-(--duration-surface) flex min-h-0 w-full max-w-4xl justify-self-center flex-col overflow-hidden",
+            "flex min-h-0 w-full max-w-4xl justify-self-center flex-col overflow-hidden",
             !selectedFolderIsEmpty && "app-panel-solid notes-editor-panel",
           )}
         >

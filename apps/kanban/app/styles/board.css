@@ -41,7 +41,6 @@
   min-height: 0;
   border-radius: var(--radius-xl);
   padding: var(--shell-gap);
-  animation: surface-in var(--duration-surface) var(--emphasized-easing) backwards;
   transition: border-color var(--duration-fast) ease, box-shadow var(--duration-fast) ease, opacity var(--duration-fast) ease, transform var(--duration-fast) ease;
 }
 

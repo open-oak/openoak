@@ -5,7 +5,12 @@ import { useAppStore } from "@/store/app-store";
 import type { ListItem, SidebarCounts, UserSettings } from "@/lib/types";
 import { setTaskViewCacheUser } from "@/lib/task-view-cache";
 
-type InitialAppData = { lists: ListItem[]; userSettings: UserSettings };
+type InitialAppData = {
+  lists: ListItem[];
+  counts: SidebarCounts;
+  defaultListId: string;
+  userSettings: UserSettings;
+};
 
 // The server data of this request. Unlike the global store, it exists during
 // server rendering, so components can render it into the initial HTML.
@@ -13,6 +18,21 @@ const InitialAppDataContext = createContext<InitialAppData | null>(null);
 
 export function useInitialAppData() {
   return useContext(InitialAppDataContext);
+}
+
+/**
+ * The app data from the store, or from this request until the store hydrates.
+ * The server HTML then already contains the page, the lists and the counts, so
+ * they do not pop in after the first paint. Only `hydrate` sets `userSettings`.
+ */
+export function useAppData(): Omit<InitialAppData, "userSettings"> & { userSettings: UserSettings | null } {
+  const initial = useContext(InitialAppDataContext);
+  const lists = useAppStore((s) => s.lists);
+  const counts = useAppStore((s) => s.counts);
+  const defaultListId = useAppStore((s) => s.defaultListId);
+  const userSettings = useAppStore((s) => s.userSettings);
+  if (userSettings || !initial) return { lists, counts, defaultListId, userSettings };
+  return initial;
 }
 
 export function StoreInitializer({
@@ -36,6 +56,9 @@ export function StoreInitializer({
     useAppStore.getState().hydrate({ lists, counts, defaultListId, userSettings });
   }, [lists, counts, defaultListId, userSettings]);
 
-  const initialData = useMemo(() => ({ lists, userSettings }), [lists, userSettings]);
+  const initialData = useMemo(
+    () => ({ lists, counts, defaultListId, userSettings }),
+    [lists, counts, defaultListId, userSettings],
+  );
   return <InitialAppDataContext.Provider value={initialData}>{children}</InitialAppDataContext.Provider>;
 }

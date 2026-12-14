@@ -64,6 +64,7 @@
   --duration-fast: 150ms;
   --duration-base: 220ms;
   --duration-surface: 380ms;
+  --delay-loading-status: 500ms;
   --standard-easing: ease;
   --emphasized-easing: cubic-bezier(0.22, 1, 0.36, 1);
   --background: oklch(0.955 0 0);

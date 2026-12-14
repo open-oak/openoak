@@ -7,7 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useState, useTransition, useCallback, useEffect, useRef } from "react";
 import { createList, reorderLists, toggleMyDay, toggleImportant, moveTaskToList } from "@/app/actions";
 import { useAppStore } from "@/store/app-store";
-import { useSidebarCounts } from "@/store/selectors";
+import { useAppData } from "@/components/store-initializer";
 import {
   Sidebar,
   SidebarContent,
@@ -70,14 +70,11 @@ export function AppSidebar() {
   const [newListName, setNewListName] = useState("");
   const [dragOver, setDragOver] = useState<string | null>(null);
 
-  const lists = useAppStore((s) => s.lists);
+  const { lists, counts, userSettings, defaultListId } = useAppData();
   const setLists = useAppStore((s) => s.setLists);
   const updateTaskOptimistic = useAppStore((s) => s.updateTaskOptimistic);
   const finishTaskMutation = useAppStore((s) => s.finishTaskMutation);
-  const counts = useSidebarCounts();
-  const userSettings = useAppStore((s) => s.userSettings);
   const glassEnabled = useAppStore((s) => s.glassEnabled);
-  const defaultListId = useAppStore((s) => s.defaultListId);
 
   const ownedLists = lists.filter((list) => list.kind === "CUSTOM" && list.section === "owned");
   const joinedLists = lists.filter((list) => list.kind === "CUSTOM" && list.section === "joined");
