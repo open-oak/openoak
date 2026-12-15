@@ -9,12 +9,28 @@ interface InstallPrompt extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
+const INSTALL_DISMISSED = "openoak-install-dismissed";
+const INSTALL_FIRST_SEEN = "openoak-install-first-seen";
+
+/** Offers installation from the second day of use until the user dismisses it on this device. */
+function installOfferDue() {
+  try {
+    if (localStorage.getItem(INSTALL_DISMISSED) === "true") return false;
+    const today = new Date().toISOString().slice(0, 10);
+    const firstSeen = localStorage.getItem(INSTALL_FIRST_SEEN);
+    if (!firstSeen) localStorage.setItem(INSTALL_FIRST_SEEN, today);
+    return !!firstSeen && firstSeen < today;
+  } catch {
+    return false;
+  }
+}
+
 export function PwaControls({ app }: { app: PwaApp }) {
   const [prompt, setPrompt] = useState<InstallPrompt | null>(null);
   const [ios, setIos] = useState(false);
   const [instructions, setInstructions] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
-  const [updateReady, setUpdateReady] = useState(false);
+  // Hidden until local storage shows the offer is due, so it never flashes.
+  const [dismissed, setDismissed] = useState(true);
   const [offline, setOffline] = useState(false);
   const { name, worker } = apps[app];
   const offerInstall = app !== "account";
@@ -34,7 +50,7 @@ export function PwaControls({ app }: { app: PwaApp }) {
       onConnection();
       setIos(offerInstall && !standalone && (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
         (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)));
-      try { setDismissed(sessionStorage.getItem("openoak-install-dismissed") === "true"); } catch {}
+      setDismissed(!installOfferDue());
     });
     window.addEventListener("beforeinstallprompt", onInstallPrompt);
     window.addEventListener("appinstalled", onInstalled);
@@ -52,14 +68,18 @@ export function PwaControls({ app }: { app: PwaApp }) {
     if (process.env.NODE_ENV !== "production" || !window.isSecureContext || !("serviceWorker" in navigator)) return;
     let disposed = false;
     let registration: ServiceWorkerRegistration | undefined;
-    let installing: ServiceWorker | null = null;
-    const onStateChange = () => {
-      if (!disposed && registration?.waiting && navigator.serviceWorker.controller) setUpdateReady(true);
+    // The worker never serves cached app pages, so a waiting update can take
+    // over while online without a reload or a notice.
+    const activate = () => {
+      if (!disposed && navigator.onLine && navigator.serviceWorker.controller) {
+        registration?.waiting?.postMessage({ type: "SKIP_WAITING" });
+      }
     };
+    let installing: ServiceWorker | null = null;
     const onUpdateFound = () => {
-      installing?.removeEventListener("statechange", onStateChange);
+      installing?.removeEventListener("statechange", activate);
       installing = registration?.installing ?? null;
-      installing?.addEventListener("statechange", onStateChange);
+      installing?.addEventListener("statechange", activate);
     };
     const onVisible = () => {
       if (document.visibilityState === "visible" && navigator.onLine) void registration?.update().catch(() => {});
@@ -67,22 +87,24 @@ export function PwaControls({ app }: { app: PwaApp }) {
     void navigator.serviceWorker.register(worker, { scope: "/", updateViaCache: "none" }).then((value) => {
       if (disposed) return;
       registration = value;
-      onStateChange();
+      activate();
       onUpdateFound();
       registration.addEventListener("updatefound", onUpdateFound);
     }).catch((error) => { console.error(`${name} offline setup failed:`, error); });
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", activate);
     return () => {
       disposed = true;
       registration?.removeEventListener("updatefound", onUpdateFound);
-      installing?.removeEventListener("statechange", onStateChange);
+      installing?.removeEventListener("statechange", activate);
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", activate);
     };
   }, [name, worker]);
 
   const dismissInstall = () => {
     setDismissed(true);
-    try { sessionStorage.setItem("openoak-install-dismissed", "true"); } catch {}
+    try { localStorage.setItem(INSTALL_DISMISSED, "true"); } catch {}
   };
   const install = async () => {
     if (!prompt) { setInstructions(true); return; }
@@ -99,13 +121,9 @@ export function PwaControls({ app }: { app: PwaApp }) {
       {offline && <div className="pwa-notice pwa-offline-notice" role="status">
         <p>{app === "kanban" ? "You are offline. Saved boards and edits are available on this device." : "You are offline. Connect to view and save changes."}</p>
       </div>}
-      {updateReady && <div className="pwa-notice" role="status" data-pwa-update>
-        <p>An update is ready. Finish your changes, then close all {name} windows to apply it.</p>
-        <button type="button" onClick={() => setUpdateReady(false)}>Dismiss update notice</button>
-      </div>}
-      {offerInstall && !dismissed && (prompt || ios) && <div className="pwa-notice">
+      {offerInstall && !dismissed && (prompt || ios) && <div className="pwa-notice pwa-install-notice">
         {instructions ? <p>Open the Share menu and choose Add to Home Screen to install {name}.</p> :
-          <button type="button" onClick={() => { void install().catch(() => {}); }}>Install {name}</button>}
+          <button type="button" className="pwa-install" onClick={() => { void install().catch(() => {}); }}>Install {name}</button>}
         <button type="button" onClick={dismissInstall} aria-label="Dismiss app installation">Dismiss</button>
       </div>}
     </aside>

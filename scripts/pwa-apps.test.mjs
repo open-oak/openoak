@@ -44,7 +44,12 @@ test("built apps expose PWA metadata, register workers and offer accessible inst
         const manifest = await (await fetch(origin + "/manifest.webmanifest")).json();
         assert.equal(manifest.name, config.name);
 
+        // The install offer starts on the second day of use on a device.
+        const seenYesterday = () => {
+          if (!localStorage.getItem("openoak-install-first-seen")) localStorage.setItem("openoak-install-first-seen", "2000-01-01");
+        };
         const context = await browser.newContext();
+        await context.addInitScript(seenYesterday);
         try {
           const page = await context.newPage();
           const errors = [];
@@ -100,6 +105,10 @@ test("built apps expose PWA metadata, register workers and offer accessible inst
           const page = await ios.newPage();
           await page.goto(origin + entry);
           await page.waitForFunction(() => !!navigator.serviceWorker.controller, undefined, { timeout: 20000 });
+          await page.waitForFunction(() => !!localStorage.getItem("openoak-install-first-seen"));
+          assert.equal(await page.getByRole("button", { name: `Install ${config.name}`, exact: true }).count(), 0, "No install offer on the first day");
+          await page.evaluate(() => localStorage.setItem("openoak-install-first-seen", "2000-01-01"));
+          await page.reload();
           if (app !== "account") {
             await page.getByRole("button", { name: `Install ${config.name}`, exact: true }).click();
             await page.getByText(`Open the Share menu and choose Add to Home Screen to install ${config.name}.`, { exact: true }).waitFor();
