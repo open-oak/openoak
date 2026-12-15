@@ -31,8 +31,14 @@ self.addEventListener("install", (event) => {
     const cache = await caches.open(CACHE);
     await cache.addAll(PRECACHE);
     if (CONFIG.boardShell) await cacheBoardShell();
-    // Updates wait for existing app windows to close, preserving open editors.
+    // Updates wait until an online app window asks to activate them.
   })());
+});
+
+// Pages request activation only while online. Open pages keep running and
+// fetch any asset the new cache lacks from the network, so no reload is needed.
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "SKIP_WAITING") void self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {

@@ -41,8 +41,23 @@
   font: inherit;
   cursor: pointer;
 }
-.pwa-notice > button:first-child { flex: 1 1 auto; }
 .pwa-notice > p + button { margin-inline-start: auto; }
+/* The install offer is a compact chip: plain text buttons, no stretched layout. */
+.pwa-install-notice {
+  justify-self: end;
+  gap: .25rem;
+  padding: .25rem;
+  border-radius: 999px;
+  box-shadow: 0 2px 10px #0001;
+}
+.pwa-install-notice:has(p) { border-radius: .75rem; padding: .625rem .75rem; }
+.pwa-install-notice button { border-color: transparent; border-radius: 999px; padding-inline: .875rem; }
+.pwa-install-notice button:not(.pwa-install) { opacity: .75; }
+.pwa-install-notice .pwa-install { font-weight: 600; }
+.pwa-install-notice button:hover { background: #0000000d; }
+@media (prefers-color-scheme: dark) {
+  .pwa-install-notice button:hover { background: #ffffff14; }
+}
 .pwa-notice button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 @media (prefers-color-scheme: dark) {
   .pwa-notice { background: #1e1e1e; color: #f5f5f5; border-color: #53675b; }

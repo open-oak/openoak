@@ -22,8 +22,10 @@ URLs are updated too, for installed apps that retain older manifest metadata.
 
 Service workers register in production on public and authenticated app pages.
 Installation controls use the browser's install prompt where supported, with
-Share / Add to Home Screen instructions on iOS. Standalone windows hide these
-controls, and dismissals last for the browser session.
+Share / Add to Home Screen instructions on iOS. The offer is a small chip that
+appears from the second day an app is used on a device. Standalone windows
+hide it, and a dismissal lasts on that device. Users can still install from
+the browser menu.
 Account hides installation prompts, including the browser's automatic prompt.
 Users can still install Account from their browser menu.
 
@@ -42,9 +44,11 @@ to existing notes in IndexedDB. Reconnect and open the note with the same
 account to recover its draft after an offline reload. See
 [OpenOutline saving](../apps/outline/README.md#saving).
 
-Updates install in the background and wait for existing app windows to close.
-A notice asks users to finish their changes and close all windows for that app.
-Workers never force a reload or skip the waiting phase. Updates are also checked
+Updates install in the background. While online, an open app window asks the
+waiting worker to activate. The worker never serves cached app pages, so open
+pages keep running with their unsaved changes; no notice or reload is needed.
+Offline windows leave the update waiting until the connection returns, so a
+Kanban board in use offline keeps its cached shell. Updates are also checked
 when an app returns to the foreground with a connection.
 
 The marketing websites retain their separate landing-page manifests. MCP is a

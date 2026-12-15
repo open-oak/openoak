@@ -128,7 +128,7 @@ test("all app workers support installation, safe offline navigation and waiting 
       const server = await fixture(app);
       const context = await browser.newContext();
       try {
-        let page = await context.newPage();
+        const page = await context.newPage();
         const errors = [];
         page.on("pageerror", (error) => errors.push(error.message));
         await page.goto(server.origin);
@@ -213,17 +213,25 @@ test("all app workers support installation, safe offline navigation and waiting 
         });
         server.update();
         await page.evaluate(async () => { await (await navigator.serviceWorker.ready).update(); });
-        await page.waitForFunction(async () => !!(await navigator.serviceWorker.getRegistration()).waiting);
+        // waitForFunction treats a pending promise as truthy, so poll inside the page.
+        await page.evaluate(async () => {
+          const registration = await navigator.serviceWorker.getRegistration();
+          while (!registration.waiting) await new Promise((resolve) => setTimeout(resolve, 50));
+        });
         assert.equal(await page.getByRole("textbox", { name: "Draft" }).inputValue(), "Keep this unsaved draft");
         assert.ok((await page.evaluate(() => caches.keys())).some((key) => key.startsWith(`openoak-${app}-pwa-`) && !key.includes("test-update")));
-        await page.close();
-        page = await context.newPage();
-        await page.goto(server.origin);
-        await page.waitForFunction(async () => {
-          const keys = await caches.keys();
-          return keys.some((key) => key.endsWith("test-update")) && keys.filter((key) => key.startsWith("openoak-")).every((key) => key.includes("test-update"));
+        // An online page activates the update without a reload or losing its draft.
+        await page.evaluate(() => { window.beforeUpdate = true; });
+        await page.evaluate(async () => {
+          const registration = await navigator.serviceWorker.getRegistration();
+          registration.waiting.postMessage({ type: "SKIP_WAITING" });
+          while (registration.waiting || registration.active?.state !== "activated") await new Promise((resolve) => setTimeout(resolve, 50));
         });
+        assert.equal(await page.evaluate(() => window.beforeUpdate), true, "The page was not reloaded");
+        assert.equal(await page.getByRole("textbox", { name: "Draft" }).inputValue(), "Keep this unsaved draft");
         const keys = await page.evaluate(() => caches.keys());
+        assert.ok(keys.some((key) => key.endsWith("test-update")));
+        assert.ok(keys.filter((key) => key.startsWith("openoak-")).every((key) => key.includes("test-update")), "Old app caches are removed");
         assert.ok(keys.includes("unrelated-cache"), "Other caches remain intact");
         if (app === "todo") assert.ok(!keys.includes("open-todo-legacy-private-html"));
         assert.deepEqual(errors, []);
