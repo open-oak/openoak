@@ -32,6 +32,84 @@ body:has(.notes-root) .pwa-offline-notice {
     max(0.5rem, env(safe-area-inset-left));
 }
 
+/* The selected folder opens and closes by animating its rows' track. */
+.notes-folder-contents {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows 200ms ease, opacity 160ms ease;
+}
+
+.notes-folder-contents[data-open="false"] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+@starting-style {
+  .notes-folder-contents[data-open="true"] {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
+.notes-folder-contents > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notes-folder-contents {
+    transition: none;
+  }
+}
+
+/* One continuous stem joins the parent folder to the last rounded elbow.
+   The row height keeps the elbow aligned with each preview. */
+.notes-folder-list {
+  --notes-preview-height: 3.5rem;
+  --openoak-drop-inset: 16px 0;
+  --notes-connector-color: color-mix(in oklab, var(--muted-foreground) 75%, var(--card));
+  position: relative;
+}
+
+.notes-folder-list::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: calc(var(--notes-preview-height) / 2 + 6px);
+  left: 0;
+  width: 1px;
+  background: var(--notes-connector-color);
+  pointer-events: none;
+}
+
+.notes-folder-child {
+  position: relative;
+  padding-top: 4px;
+  padding-left: 16px;
+}
+
+.notes-folder-child > div {
+  height: var(--notes-preview-height);
+}
+
+.notes-folder-connector {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 16px;
+  color: var(--notes-connector-color);
+  pointer-events: none;
+}
+
+.notes-folder-connector svg {
+  position: absolute;
+  top: calc(50% - 6px);
+  left: 0;
+  width: 16px;
+  height: 8px;
+  overflow: visible;
+}
+
 .notes-rich-editor > div,
 .notes-editor-content {
   min-width: 0;
