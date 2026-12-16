@@ -1,13 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import {
   createFolder,
   createNote,
   deleteFolder,
   deleteNote,
   getNote,
-  openToday,
   loadNotesPage,
   moveNote,
   moveNoteToFolder,
@@ -40,8 +39,6 @@ import { ConfirmDeleteDialog } from "./notes/confirm-delete-dialog";
 import { ConfirmDeleteFolderDialog } from "./notes/confirm-delete-folder-dialog";
 import { COLOR_MODE_STORAGE_KEY, SIDEBAR_STORAGE_KEY } from "./notes/constants";
 import { getWallpaperImage } from "@/lib/appearance-options";
-import { AppearancePicker } from "./notes/appearance-picker";
-import { DesktopNoteActions } from "./notes/desktop-note-actions";
 import { Editor, type NoteDownload } from "./notes/editor";
 import { MobileOverlay } from "./notes/mobile-overlay";
 import { MobileTopBar } from "./notes/mobile-top-bar";
@@ -93,7 +90,6 @@ export function NotesApp({
   initialSelectedId?: string;
 }) {
   useVisualViewport();
-  const foldRef = useRef<(collapse: boolean) => void>(null);
   const copyRef = useRef<() => void>(null);
   const downloadRef = useRef<NoteDownload>(null);
   const downloadNote: NoteDownload = (format) => downloadRef.current?.(format);
@@ -138,15 +134,12 @@ export function NotesApp({
   const recentStorageKey = `open-outline:recent-notes:${email ?? ""}`;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [aiEditsNoteId, setAiEditsNoteId] = useState<string | null>(null);
-  const [appearanceOpen, setAppearanceOpen] = useState(false);
-  const [appearanceAnchor, setAppearanceAnchor] = useState<{ top: number; right: number } | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [message, setMessage] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<NoteItem | null>(null);
   const [folderDeleteTarget, setFolderDeleteTarget] = useState<FolderItem | null>(null);
   const [reordering, setReordering] = useState(false);
   const [autoFocusTitleFor, setAutoFocusTitleFor] = useState<string | null>(null);
-  const [desktopActionsInside, setDesktopActionsInside] = useState(false);
 
   const notesRef = useRef(notes);
   const foldersRef = useRef(folders);
@@ -162,7 +155,6 @@ export function NotesApp({
   const overlayReturnFocusRef = useRef<HTMLElement | null>(null);
   const mainShellRef = useRef<HTMLDivElement>(null);
   const editorPanelRef = useRef<HTMLElement>(null);
-  const floatingActionsRef = useRef<HTMLDivElement>(null);
   const draftsRef = useRef(new Map<string, NoteItem>());
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const deletingRef = useRef<string | null>(null);
@@ -211,42 +203,6 @@ export function NotesApp({
     window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(sidebarCollapsed));
   }, [sidebarCollapsed]);
 
-  useLayoutEffect(() => {
-    const shell = mainShellRef.current;
-    const panel = editorPanelRef.current;
-    const floating = floatingActionsRef.current;
-    if (!panel || !floating) return;
-
-    let frame = 0;
-    const measure = () => {
-      window.cancelAnimationFrame(frame);
-      frame = window.requestAnimationFrame(() => {
-        if (!window.matchMedia("(min-width: 768px)").matches) {
-          setDesktopActionsInside(false);
-          return;
-        }
-        const panelRect = panel.getBoundingClientRect();
-        const floatingRect = floating.getBoundingClientRect();
-        const shouldMoveInside = floatingRect.left < panelRect.right + 8;
-        setDesktopActionsInside((current) => current === shouldMoveInside ? current : shouldMoveInside);
-      });
-    };
-
-    const observer = new ResizeObserver(measure);
-    observer.observe(panel);
-    observer.observe(floating);
-    shell?.addEventListener("transitionend", measure);
-    window.addEventListener("resize", measure);
-    measure();
-
-    return () => {
-      window.cancelAnimationFrame(frame);
-      observer.disconnect();
-      shell?.removeEventListener("transitionend", measure);
-      window.removeEventListener("resize", measure);
-    };
-  }, []);
-
   const selectedFolderIsEmpty = folders.some((folder) => folder.id === selectedFolderId && folder.noteCount === 0);
   const selectedNote = selectedFolderIsEmpty
     ? null
@@ -280,13 +236,13 @@ export function NotesApp({
     const onShortcut = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey ||
           event.isComposing || event.key.toLowerCase() !== "p") return;
-      if (settingsOpen || appearanceOpen || deleteTarget || folderDeleteTarget) return;
+      if (settingsOpen || deleteTarget || folderDeleteTarget) return;
       event.preventDefault();
       if (!switcherOpen) openSwitcher(document.activeElement);
     };
     window.addEventListener("keydown", onShortcut, true);
     return () => window.removeEventListener("keydown", onShortcut, true);
-  }, [appearanceOpen, deleteTarget, folderDeleteTarget, openSwitcher, settingsOpen, switcherOpen]);
+  }, [deleteTarget, folderDeleteTarget, openSwitcher, settingsOpen, switcherOpen]);
 
   const rememberOverlayTrigger = useCallback(() => {
     if (document.activeElement instanceof HTMLElement) overlayReturnFocusRef.current = document.activeElement;
@@ -310,12 +266,6 @@ export function NotesApp({
       trigger?.focus();
     });
   }, []);
-
-  const handleOpenAppearance = useCallback((anchor: { top: number; right: number } | null) => {
-    rememberOverlayTrigger();
-    setAppearanceAnchor(anchor);
-    setAppearanceOpen(true);
-  }, [rememberOverlayTrigger]);
 
   const setError = useCallback((error: string) => {
     setSaveState("error");
@@ -673,31 +623,6 @@ export function NotesApp({
     setSaveState("saved");
     setMessage(null);
   }
-  const handleOpenToday = useCallback(async () => {
-    if (createInFlightRef.current) return;
-    createInFlightRef.current = true;
-    try {
-      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      const result = await pageCache.mutate(() => openToday(timeZone));
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
-      const note = result.data;
-      noteRequestRef.current++;
-      setNoteErrorId(null);
-      setMessage(null);
-      setSaveState("saved");
-      setActiveNote(draftsRef.current.get(note.id) ?? note);
-      setSelectedId(note.id);
-      handleSelectFolder(note.folderId);
-    } catch (error) {
-      console.error("openToday request failed:", error);
-      setError("Could not open today’s note. Check your connection and try again.");
-    } finally {
-      createInFlightRef.current = false;
-    }
-  }, [handleSelectFolder, pageCache, setError]);
 
   const handleCreateNote = useCallback(() => {
     if (!navigator.onLine) {
@@ -950,10 +875,7 @@ export function NotesApp({
     [setError, startTransition]
   );
 
-  const actionsInside = desktopActionsInside && Boolean(selectedNote);
-
   const noteMenuActions = {
-    onFoldAll: selectedNote && !noteLoading ? (collapse: boolean) => foldRef.current?.(collapse) : undefined,
     onCopy: selectedNote ? () => copyRef.current?.() : undefined,
     onDelete: (note: NoteItem) => {
       const options = Array.from(mainShellRef.current?.querySelectorAll<HTMLElement>('[aria-label="Note options"]') ?? []);
@@ -1021,11 +943,9 @@ export function NotesApp({
             glass={settings.glassEnabled}
             collapsed={sidebarCollapsed}
             onQueryChange={setQuery}
-            onOpenNote={openSwitcher}
             onSelect={handleSelectNote}
             onPreviousPage={showPreviousPage}
             onNextPage={showNextPage}
-            onOpenToday={() => void handleOpenToday()}
             onCreate={handleCreateNote}
             onCreateFolder={handleCreateFolder}
             onRenameFolder={handleRenameFolder}
@@ -1059,7 +979,6 @@ export function NotesApp({
               setFocusMobileSearch(false);
               setMobileSidebarOpen(true);
             }}
-            onOpenAppearance={handleOpenAppearance}
             onMoveToFolder={handleMoveNoteToFolder}
           />
           {(offline || draftStorageUnavailable) && (
@@ -1083,7 +1002,6 @@ export function NotesApp({
             downloadRef={downloadRef}
             copyRef={copyRef}
             key={`${selectedNote?.id ?? "empty"}-${editorLoad}`}
-            foldRef={foldRef}
             searchQuery={query}
             note={selectedNote}
             loading={noteLoading}
@@ -1100,32 +1018,12 @@ export function NotesApp({
               saveQueue.retry(selectedId);
             } : undefined}
             onTitleFocused={() => setAutoFocusTitleFor(null)}
-            onOpenAppearance={handleOpenAppearance}
             folders={folders}
             onMoveToFolder={handleMoveNoteToFolder}
-            desktopActionsInside={actionsInside}
             publicUrl={publicUrl}
             backlinksRefresh={backlinksRefresh}
           />
         </section>
-
-        <div
-          ref={floatingActionsRef}
-          aria-hidden={actionsInside ? true : undefined}
-          className={cn("absolute right-4 top-4 z-20 hidden md:block", actionsInside && "invisible")}
-        >
-          <DesktopNoteActions
-            {...noteMenuActions}
-            onOpenAiEdits={noteLoading ? undefined : handleOpenAiEdits}
-            saveState={displaySaveState}
-            showSaveStatus={Boolean(selectedNote)}
-            note={selectedNote}
-            onDownload={noteLoading ? undefined : downloadNote}
-            folders={folders}
-            onOpenAppearance={handleOpenAppearance}
-            onMoveToFolder={handleMoveNoteToFolder}
-          />
-        </div>
       </div>
 
       {mobileSidebarOpen && (
@@ -1159,17 +1057,12 @@ export function NotesApp({
               glass={settings.glassEnabled}
               collapsed={false}
               onQueryChange={setQuery}
-              onOpenNote={openSwitcher}
               onSelect={(id) => {
                 handleSelectNote(id);
                 requestClose();
               }}
               onPreviousPage={showPreviousPage}
               onNextPage={showNextPage}
-              onOpenToday={() => {
-                requestClose();
-                void handleOpenToday();
-              }}
               onCreate={() => {
                 handleCreateNote();
                 requestClose();
@@ -1222,8 +1115,8 @@ export function NotesApp({
           accountUrl={accountUrl}
           folders={folders}
           selectedFolderId={selectedFolderId ?? null}
-          dailyNoteTemplate={settings.dailyNoteTemplate}
-          onTemplateSaved={(dailyNoteTemplate) => setSettings((current) => ({ ...current, dailyNoteTemplate }))}
+          settings={settings}
+          onPatch={patchSettings}
           onRestore={() => {
             pageCache.invalidate();
             setBacklinksRefresh((current) => current + 1);
@@ -1239,14 +1132,6 @@ export function NotesApp({
           returnFocus={restoreOverlayTrigger}
         />
       )}
-
-      <AppearancePicker
-        settings={settings}
-        open={appearanceOpen}
-        onOpenChange={(open) => { setAppearanceOpen(open); if (!open) restoreOverlayTrigger(); }}
-        onPatch={patchSettings}
-        anchor={appearanceAnchor}
-      />
 
       {aiEditsNoteId && (
         <AiEditsDialog

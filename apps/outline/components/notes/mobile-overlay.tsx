@@ -52,7 +52,7 @@ export function MobileOverlay({
         className="notes-mobile-sheet !w-full !max-w-none border-0 bg-transparent shadow-none !duration-200 !ease-out data-[side=left]:data-open:slide-in-from-left-full data-[side=left]:data-closed:slide-out-to-left-full md:hidden"
       >
         <SheetTitle className="sr-only">OpenOutline navigation</SheetTitle>
-        <Button ref={closeRef} type="button" variant="ghost" size="form" className="absolute right-2 top-2 z-10" onClick={requestClose}>
+        <Button ref={closeRef} type="button" variant="ghost" size="form" className="absolute right-3.5 top-[calc(0.5rem+0.375rem)] z-10 h-11" onClick={requestClose}>
           Close
         </Button>
         <div className="min-h-0 flex-1 [&>*]:h-full">{children(requestClose)}</div>

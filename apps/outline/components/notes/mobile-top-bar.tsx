@@ -11,20 +11,17 @@ export function MobileTopBar({
   selectedNote,
   saveState,
   onOpenSidebar,
-  onOpenAppearance,
   onOpenAiEdits,
   folders,
   onMoveToFolder,
   onDownload,
   onCopy,
-  onFoldAll,
   onDelete,
 }: NoteMenuActions & {
   selectedNote: NoteItem | null;
   saveState: SaveState;
   onOpenAiEdits?: (noteId: string, trigger: HTMLButtonElement | null) => void;
   onOpenSidebar: (event: MouseEvent<HTMLButtonElement>) => void;
-  onOpenAppearance: (anchor: { top: number; right: number } | null) => void;
   folders: FolderItem[];
   onDownload?: (format: "md" | "opml") => void;
   onMoveToFolder: (noteId: string, folderId: string | null) => void | Promise<void>;
@@ -38,7 +35,7 @@ export function MobileTopBar({
         {!selectedNote && <p className="truncate text-sm font-semibold">OpenOutline</p>}
         {selectedNote && <SaveStatus state={saveState} variant="compact" />}
       </div>
-      <HeaderActionsMenu onOpenAiEdits={onOpenAiEdits} onOpenAppearance={onOpenAppearance} note={selectedNote} folders={folders} onMoveToFolder={onMoveToFolder} onDownload={onDownload} onCopy={onCopy} onFoldAll={onFoldAll} onDelete={onDelete} />
+      {selectedNote && <HeaderActionsMenu onOpenAiEdits={onOpenAiEdits} note={selectedNote} folders={folders} onMoveToFolder={onMoveToFolder} onDownload={onDownload} onCopy={onCopy} onDelete={onDelete} />}
     </header>
   );
 }

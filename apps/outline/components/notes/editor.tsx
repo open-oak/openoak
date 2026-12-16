@@ -13,6 +13,8 @@ import {
   Link,
   List,
   ListChecks,
+  ListIndentDecrease,
+  ListIndentIncrease,
   ListOrdered,
   ListTree,
   Redo2,
@@ -28,10 +30,9 @@ import {
   DropdownMenuTrigger,
 } from "@openoak/shared/ui/dropdown-menu";
 import { EmptyState } from "@openoak/shared/chrome/empty-state";
-import type { SaveState as ChromeSaveState } from "@openoak/shared/chrome/save-status";
 import { notify } from "@openoak/shared/chrome/toaster";
 import { Button } from "@openoak/shared/ui/button";
-import { HeadingFolds, revealHeadingSelection, searchHeadingFolds, setAllHeadingFolds } from "@/lib/heading-folds";
+import { HeadingFolds, revealHeadingSelection, searchHeadingFolds } from "@/lib/heading-folds";
 import { cn } from "@openoak/shared/lib/utils";
 import {
   displayTitle,
@@ -46,7 +47,8 @@ import { formatNoteMarkdown, noteDownloadFilename, noteToOpml } from "@/lib/note
 import { noteHref, noteLinkTarget } from "@/lib/note-link-url";
 import type { FolderItem, NoteItem } from "@/lib/types";
 import { MAX_NOTE_BODY_LENGTH } from "@/lib/note-validation";
-import { DesktopNoteActions } from "./desktop-note-actions";
+import { SaveStatus, type SaveState as ChromeSaveState } from "@openoak/shared/chrome/save-status";
+import { HeaderActionsMenu } from "./header-actions-menu";
 import { NoteBacklinks } from "./note-backlinks";
 import { NoteLinkPicker } from "./note-link-picker";
 
@@ -57,7 +59,6 @@ export type NoteDownload = (format: "md" | "opml") => void;
 export function Editor({
   downloadRef,
   copyRef,
-  foldRef,
   searchQuery,
   note,
   loading,
@@ -72,17 +73,14 @@ export function Editor({
   onDeleteRequest,
   onRetry,
   onTitleFocused,
-  onOpenAppearance,
   onOpenAiEdits,
   folders,
   onMoveToFolder,
-  desktopActionsInside,
   publicUrl,
   backlinksRefresh,
 }: {
   downloadRef: Ref<NoteDownload>;
   copyRef: Ref<() => void>;
-  foldRef: Ref<(collapse: boolean) => void>;
   searchQuery: string;
   note: NoteItem | null;
   loading: boolean;
@@ -99,15 +97,12 @@ export function Editor({
   onRetry?: () => void;
   onTitleFocused: () => void;
   onOpenAiEdits?: (noteId: string, trigger: HTMLButtonElement | null) => void;
-  onOpenAppearance: (anchor: { top: number; right: number } | null) => void;
   folders: FolderItem[];
   onMoveToFolder: (noteId: string, folderId: string | null) => void | Promise<void>;
-  desktopActionsInside: boolean;
   publicUrl: string;
   backlinksRefresh: number;
 }) {
-  const desktopTitleRef = useRef<HTMLInputElement>(null);
-  const mobileTitleRef = useRef<HTMLInputElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
   const activeNoteRef = useRef(note);
   const onChangeRef = useRef(onChange);
   const onFlushRef = useRef(onFlush);
@@ -200,9 +195,8 @@ export function Editor({
 
   useEffect(() => {
     if (loading || !noteId || autoFocusTitleFor !== noteId) return;
-    const target = [desktopTitleRef.current, mobileTitleRef.current].find((input) => input && input.offsetParent !== null);
-    target?.focus({ preventScroll: true });
-    target?.select();
+    titleRef.current?.focus({ preventScroll: true });
+    titleRef.current?.select();
     onTitleFocused();
   }, [autoFocusTitleFor, loading, noteId, onTitleFocused]);
 
@@ -231,11 +225,6 @@ export function Editor({
       if (secondFrame !== null) window.cancelAnimationFrame(secondFrame);
     };
   }, [richEditor]);
-
-  const foldAll = useCallback((collapse: boolean) => {
-    if (!loading && richEditor && !richEditor.isDestroyed) setAllHeadingFolds(richEditor, collapse);
-  }, [loading, richEditor]);
-  useImperativeHandle(foldRef, () => foldAll, [foldAll]);
 
   useEffect(() => {
     if (richEditor && !richEditor.isDestroyed) searchHeadingFolds(richEditor, searchQuery);
@@ -329,24 +318,11 @@ export function Editor({
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <header className="notes-editor-header hidden border-b border-border/35 md:block">
-        <div className="notes-editor-column flex items-center gap-3 pt-4">
-          <div className="min-w-0 flex-1">
-            <input
-              ref={desktopTitleRef}
-              value={note.title}
-              onChange={(event) => onChange(note.id, { title: event.target.value })}
-              onBlur={() => onFlush(note.id)}
-              onKeyDown={handleTitleKeyDown}
-              className="notes-editor-title w-full bg-transparent outline-none placeholder:text-muted-foreground"
-              placeholder="Untitled note"
-              aria-label="Note title"
-            />
-          </div>
-          {desktopActionsInside && (
-            <DesktopNoteActions saveState={displaySaveState} note={note} folders={folders} onOpenAppearance={onOpenAppearance} onMoveToFolder={onMoveToFolder} onDownload={downloadNote} onOpenAiEdits={onOpenAiEdits} onCopy={copyNote} onFoldAll={loading ? undefined : foldAll} onDelete={onDeleteRequest} />
-          )}
+        <div className="flex h-14 items-center gap-2 pl-4 pr-2">
+          <FormattingToolbar className="min-w-0 flex-1" editor={richEditor} publicUrl={publicUrl} onPickNote={setLinkSelection} />
+          <SaveStatus state={displaySaveState} variant="compact" />
+          <HeaderActionsMenu note={note} folders={folders} onMoveToFolder={onMoveToFolder} onDownload={loading ? undefined : downloadNote} onOpenAiEdits={onOpenAiEdits} onCopy={loading ? undefined : () => void copyNote()} onDelete={onDeleteRequest} />
         </div>
-        <FormattingToolbar className="notes-editor-column mt-3 pb-4" editor={richEditor} publicUrl={publicUrl} onPickNote={setLinkSelection} />
       </header>
 
       {saveState === "error" && onRetry && (
@@ -365,19 +341,17 @@ export function Editor({
 
       <div className="notes-editor-scroll app-scroll-region min-h-0 flex-1 overflow-y-auto scroll-pb-24 [overflow-anchor:none] md:scroll-pb-8">
         <div className="notes-editor-column flex min-h-full flex-col py-4 md:py-8">
-          <div className="mb-4 flex items-center gap-3 md:hidden">
-            <input
-              ref={mobileTitleRef}
-              value={note.title}
-              onChange={(event) => onChange(note.id, { title: event.target.value })}
-              onBlur={() => onFlush(note.id)}
-              onKeyDown={handleTitleKeyDown}
-              className="notes-editor-title min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
-              placeholder="Untitled note"
-              aria-label="Note title"
-              enterKeyHint="next"
-            />
-          </div>
+          <input
+            ref={titleRef}
+            value={note.title}
+            onChange={(event) => onChange(note.id, { title: event.target.value })}
+            onBlur={() => onFlush(note.id)}
+            onKeyDown={handleTitleKeyDown}
+            className="notes-editor-title mb-3 w-full min-w-0 bg-transparent outline-none placeholder:text-muted-foreground md:mb-4"
+            placeholder="Untitled note"
+            aria-label="Note title"
+            enterKeyHint="next"
+          />
           <div aria-live="polite">
             {noteBody.length >= MAX_NOTE_BODY_LENGTH * 0.9 && (
               <p className="mb-4 text-sm text-muted-foreground">
@@ -469,8 +443,8 @@ function FormattingToolbar({ className, editor, publicUrl, onPickNote, mobile = 
     { id: "bullet-list", label: "Bulleted list", icon: List, active: state?.bulletList, run: () => editor?.chain().focus().toggleBulletList().run() },
     { id: "numbered-list", label: "Numbered list", icon: ListOrdered, active: state?.orderedList, run: () => editor?.chain().focus().toggleOrderedList().run() },
     { id: "checklist", label: "Checklist", icon: ListChecks, active: state?.taskList, run: () => editor?.chain().focus().toggleTaskList().run() },
-    { id: "indent", label: "Indent", disabled: !state?.canIndent, run: () => editor?.chain().focus().sinkListItem(state?.itemType ?? "listItem").run() },
-    { id: "outdent", label: "Outdent", disabled: !state?.canOutdent, run: () => editor?.chain().focus().liftListItem(state?.itemType ?? "listItem").run() },
+    { id: "indent", label: "Indent", shortcut: "Tab", icon: ListIndentIncrease, disabled: !state?.canIndent, run: () => editor?.chain().focus().sinkListItem(state?.itemType ?? "listItem").run() },
+    { id: "outdent", label: "Outdent", shortcut: "Shift+Tab", icon: ListIndentDecrease, disabled: !state?.canOutdent, run: () => editor?.chain().focus().liftListItem(state?.itemType ?? "listItem").run() },
     { id: "undo", label: "Undo", shortcut: "Ctrl+Z", icon: Undo2, disabled: !state?.canUndo, divider: true, run: () => editor?.chain().focus().undo().run() },
     { id: "redo", label: "Redo", shortcut: "Ctrl+Shift+Z", icon: Redo2, disabled: !state?.canRedo, run: () => editor?.chain().focus().redo().run() },
   ];

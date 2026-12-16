@@ -47,9 +47,11 @@ test("mobile folder selection keeps the sidebar open", () => {
 
 test("the sidebar only shows Unsorted notes when it has notes and swaps the built-in icons", () => {
   assert.match(notesSidebar, /label: "All notes"[^\n]+icon: FileText/);
-  assert.match(notesSidebar, /unfiledCount > 0 && builtInFolderRow\(\{ label: "Unsorted notes"[^\n]+icon: Files/);
+  assert.match(notesSidebar, /unfiledCount > 0 && folderRow\(\{ key: "unfiled", label: "Unsorted notes"[^\n]+icon: Files/);
 });
 
-test("custom folder hover covers the full row", () => {
-  assert.match(notesSidebar, /"flex items-center rounded-2xl transition",\s*collapsed && "justify-center",\s*!active && "hover:bg-muted\/70"/);
+test("folder and note rows share one full-row hover and selected style", () => {
+  assert.match(notesSidebar, /const rowClass = \(active: boolean\) => cn\([^]*?active \? "bg-accent text-accent-foreground" : "hover:bg-\(--ghost-hover\)"/);
+  assert.match(notesSidebar, /className=\{cn\(rowClass\(active\), dropFolderKey === key/);
+  assert.match(notesSidebar, /<div className=\{cn\(rowClass\(active\), "items-stretch"\)\}>/);
 });

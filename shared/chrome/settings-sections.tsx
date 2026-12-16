@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, LogOut, Upload } from "lucide-react";
+import { ArchiveRestore, Download, LogOut, Trash2, Upload } from "lucide-react";
 import type { ReactNode } from "react";
 import { buildVersion } from "../build-version";
 import { cn } from "../lib/utils";
@@ -72,9 +72,9 @@ export function DataSection({ recovery, importAction, restoreAction, exportActio
 }) {
   return (
     <SettingsSection title="Data">
-      {recovery && <SettingsRow {...recovery} />}
+      {recovery && <SettingsRow {...recovery} icon={<Trash2 className="size-4" />} />}
       {importAction && <SettingsRow {...importAction} sublabel={importAction.sublabel ?? "Open a JSON backup"} icon={<Upload className="size-4" />} />}
-      {restoreAction && <SettingsRow {...restoreAction} />}
+      {restoreAction && <SettingsRow {...restoreAction} icon={<ArchiveRestore className="size-4" />} />}
       {exportAction && <SettingsRow {...exportAction} sublabel={exportAction.sublabel ?? "Download a JSON backup"} icon={<Download className="size-4" />} />}
     </SettingsSection>
   );
