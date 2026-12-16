@@ -4,25 +4,22 @@ import test from "node:test";
 
 const app = readFileSync(new URL("../components/notes-app.tsx", import.meta.url), "utf8");
 const editor = readFileSync(new URL("../components/notes/editor.tsx", import.meta.url), "utf8");
-const desktopActions = readFileSync(new URL("../components/notes/desktop-note-actions.tsx", import.meta.url), "utf8");
+const actionsMenu = readFileSync(new URL("../components/notes/header-actions-menu.tsx", import.meta.url), "utf8");
 
-test("desktop note actions hand off together when the floating controls reach the editor", () => {
-  assert.match(app, /floatingActionsRef/);
-  assert.match(app, /floatingRect\.left < panelRect\.right \+ 8/);
-  assert.match(app, /desktopActionsInside=\{actionsInside\}/);
-  assert.match(editor, /desktopActionsInside\s*&&\s*\(\s*<DesktopNoteActions/);
+test("the note menu sits in the editor header beside the save status", () => {
+  assert.match(editor, /<SaveStatus state=\{displaySaveState\} variant="compact" \/>\s*<HeaderActionsMenu note=\{note\}/);
+  assert.doesNotMatch(app, /floatingActionsRef|desktopActionsInside/);
 });
 
-test("desktop save status and note menu use the same corner radius", () => {
-  assert.match(desktopActions, /<SaveStatus [^\n]+h-11 rounded-xl/);
-  assert.match(desktopActions, /triggerClassName="rounded-xl/);
+test("the note menu holds note actions only", () => {
+  assert.doesNotMatch(actionsMenu, /Theme|Keyboard shortcuts|Collapse all/);
+  assert.match(actionsMenu, /label: "Move to",\s*groups:/);
+  assert.match(actionsMenu, /label: "Download",\s*groups:/);
 });
 
 test("Outline remembers the trigger before every menu, dialog, and mobile overlay", () => {
   assert.match(app, /overlayReturnFocusRef\.current = document\.activeElement/);
   assert.match(app, /onOpenSidebar=\{\(event\) => \{\s*overlayReturnFocusRef\.current = event\.currentTarget/);
-  assert.match(app, /const handleOpenAppearance = useCallback\(\(anchor[^]*?rememberOverlayTrigger\(\)/);
-  assert.match(app, /onOpenAppearance=\{handleOpenAppearance\}/);
   assert.match(app, /onOpenSettings=\{\(\) => \{ rememberOverlayTrigger\(\)/);
   assert.match(app, /onDelete: \(note: NoteItem\) => \{[^]*?\[aria-label="Note options"\][^]*?overlayReturnFocusRef\.current = options\.find[^]*?setDeleteTarget\(note\)/);
 });
@@ -31,7 +28,6 @@ test("Outline restores focus for every close path with a mobile-navigation fallb
   assert.match(app, /if \(target\?\.isConnected\) target\.focus\(\)/);
   assert.match(app, /\[aria-label="Open OpenOutline navigation"\]/);
   assert.match(app, /onClose=\{\(\) => setSettingsOpen\(false\)\}\s+returnFocus=\{restoreOverlayTrigger\}/);
-  assert.match(app, /if \(!open\) restoreOverlayTrigger\(\)/);
   assert.match(app, /onCancel=\{\(\) => \{ setDeleteTarget\(null\); restoreOverlayTrigger\(\); \}\}/);
   assert.match(app, /onConfirm=\{async \(\) => \{ await handleDelete\(deleteTarget\); restoreOverlayTrigger\(\); \}\}/);
 });

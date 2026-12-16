@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { getWallpaperImage, toStoredWallpaper, toWallpaperChoice } from "../lib/appearance-options.ts";
 
-const picker = readFileSync(new URL("../components/notes/appearance-picker.tsx", import.meta.url), "utf8");
+const picker = readFileSync(new URL("../components/notes/settings-menu.tsx", import.meta.url), "utf8");
 const notesApp = readFileSync(new URL("../components/notes-app.tsx", import.meta.url), "utf8");
 const actions = readFileSync(new URL("../app/actions.ts", import.meta.url), "utf8");
 

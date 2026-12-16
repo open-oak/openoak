@@ -32,53 +32,6 @@ body:has(.notes-root) .pwa-offline-notice {
     max(0.5rem, env(safe-area-inset-left));
 }
 
-/* One continuous stem joins the parent folder to the last rounded elbow.
-   The row height keeps the elbow aligned with each preview. */
-.notes-folder-list {
-  --notes-preview-height: 4.25rem;
-  --openoak-drop-inset: 16px 0;
-  --notes-connector-color: color-mix(in oklab, var(--muted-foreground) 75%, var(--card));
-  position: relative;
-}
-
-.notes-folder-list::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: calc(var(--notes-preview-height) / 2 + 6px);
-  left: 0;
-  width: 1px;
-  background: var(--notes-connector-color);
-  pointer-events: none;
-}
-
-.notes-folder-child {
-  position: relative;
-  padding-top: 4px;
-  padding-left: 16px;
-}
-
-.notes-folder-child > div {
-  height: var(--notes-preview-height);
-}
-
-.notes-folder-connector {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 16px;
-  color: var(--notes-connector-color);
-  pointer-events: none;
-}
-
-.notes-folder-connector svg {
-  position: absolute;
-  top: calc(50% - 6px);
-  left: 0;
-  width: 16px;
-  height: 8px;
-  overflow: visible;
-}
-
 .notes-rich-editor > div,
 .notes-editor-content {
   min-width: 0;
@@ -300,10 +253,6 @@ body:has(.notes-root) .pwa-offline-notice {
 }
 
 @media (max-width: 767px) {
-  .notes-folder-list {
-    --notes-preview-height: 5.5rem;
-  }
-
   .notes-mobile-sheet,
   .notes-mobile-dialog {
     top: var(--notes-viewport-offset-top, 0px) !important;

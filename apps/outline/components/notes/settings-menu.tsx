@@ -1,29 +1,32 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useState } from "react";
+import { Keyboard, Palette } from "lucide-react";
 import { SettingsDialog } from "@openoak/shared/chrome/settings-dialog";
-import { AboutSection, AccountSection, DataSection, SettingsSection, SoftwareLicenses } from "@openoak/shared/chrome/settings-sections";
+import { AboutSection, AccountSection, DataSection, SettingsRow, SettingsSection, SoftwareLicenses } from "@openoak/shared/chrome/settings-sections";
 import { RecoveryPanel } from "@openoak/shared/chrome/recovery-panel";
 import { notify } from "@openoak/shared/chrome/toaster";
-import { Textarea } from "@openoak/shared/ui/textarea";
-import { MAX_DAILY_NOTE_TEMPLATE_LENGTH } from "@/lib/daily-date";
-import { Button } from "@openoak/shared/ui/button";
+import { AppearancePickerBody } from "../../../../shared/appearance/picker-body";
+import { toStoredWallpaper, toWallpaperChoice } from "@/lib/appearance-options";
 import { authClient } from "@/lib/auth-client";
 import type { FolderItem, NotesSettings } from "@/lib/types";
 import { BackupRestorePanel } from "./backup-restore-panel";
 import { MarkdownImportPanel } from "./markdown-import-panel";
 import { LICENSES } from "./constants";
-import { loadDeletedNotes, restoreDeletedNote, purgeDeletedNote, updateSettings } from "@/app/actions";
+import { KEYBOARD_SHORTCUTS } from "./header-actions-menu";
+import { loadDeletedNotes, restoreDeletedNote, purgeDeletedNote } from "@/app/actions";
 
 const titles = {
   main: "Settings",
+  appearance: "Appearance",
+  shortcuts: "Keyboard shortcuts",
   licenses: "Software licenses",
   trash: "Deleted notes",
   import: "Import Markdown",
   backup: "Restore from backup",
 };
 
-export function SettingsMenu({ name, email, accountUrl, folders, selectedFolderId, onClose, onRestore, returnFocus, dailyNoteTemplate, onTemplateSaved, onBackupRestore }: {
+export function SettingsMenu({ name, email, accountUrl, folders, selectedFolderId, onClose, onRestore, returnFocus, settings, onPatch, onBackupRestore }: {
   name: string | null;
   email: string | null;
   accountUrl: string;
@@ -33,27 +36,10 @@ export function SettingsMenu({ name, email, accountUrl, folders, selectedFolderI
   onRestore: () => void;
   returnFocus: () => void;
   onBackupRestore: (settings: NotesSettings) => void;
-  dailyNoteTemplate: string;
-  onTemplateSaved: (template: string) => void;
+  settings: NotesSettings;
+  onPatch: (patch: Partial<NotesSettings>) => void;
 }) {
   const [view, setView] = useState<keyof typeof titles>("main");
-  const templateId = useId();
-  const [template, setTemplate] = useState(dailyNoteTemplate);
-  const [savingTemplate, setSavingTemplate] = useState(false);
-  const [templateError, setTemplateError] = useState("");
-  async function saveTemplate() {
-    setSavingTemplate(true);
-    setTemplateError("");
-    try {
-      const result = await updateSettings({ dailyNoteTemplate: template });
-      if (result.ok) onTemplateSaved(result.data.dailyNoteTemplate);
-      else setTemplateError(result.error);
-    } catch {
-      setTemplateError("Could not save the daily note template. Try again.");
-    } finally {
-      setSavingTemplate(false);
-    }
-  }
   const [exporting, setExporting] = useState(false);
   async function exportNotes() {
     setExporting(true);
@@ -86,7 +72,33 @@ export function SettingsMenu({ name, email, accountUrl, folders, selectedFolderI
       className="notes-mobile-dialog"
       returnFocus={returnFocus}
     >
-      {view === "licenses" ? (
+      {view === "appearance" ? (
+        <div className="px-1 pb-2">
+          <AppearancePickerBody
+            theme={settings.accentColor}
+            mode={settings.colorMode}
+            wallpaper={toWallpaperChoice(settings.wallpaper)}
+            wallpaperBlur={settings.wallpaperBlur}
+            glass={settings.glassEnabled}
+            onThemeChange={(accentColor) => onPatch({ accentColor })}
+            onModeChange={(colorMode) => onPatch({ colorMode })}
+            onWallpaperChange={(choice) => onPatch({ wallpaper: toStoredWallpaper(choice) })}
+            onWallpaperBlurChange={(wallpaperBlur) => onPatch({ wallpaperBlur })}
+            onGlassChange={(glassEnabled) => onPatch({ glassEnabled })}
+          />
+        </div>
+      ) : view === "shortcuts" ? (
+        <SettingsSection title="Shortcuts">
+          <dl>
+            {KEYBOARD_SHORTCUTS.map(([label, keys]) => (
+              <div key={label} className="flex items-baseline justify-between gap-4 px-4 py-3 text-sm">
+                <dt>{label}</dt>
+                <dd className="text-right text-muted-foreground">{keys}</dd>
+              </div>
+            ))}
+          </dl>
+        </SettingsSection>
+      ) : view === "licenses" ? (
         <SoftwareLicenses licenses={LICENSES} />
       ) : view === "import" ? (
         <MarkdownImportPanel folders={folders} selectedFolderId={selectedFolderId} onImport={onRestore} />
@@ -96,20 +108,9 @@ export function SettingsMenu({ name, email, accountUrl, folders, selectedFolderI
         <RecoveryPanel load={loadDeletedNotes} restore={restoreDeletedNote} purge={purgeDeletedNote} onRestore={onRestore} />
       ) : (
         <>
-          <SettingsSection title="Daily notes">
-            <form className="space-y-2 px-4 py-3" onSubmit={(event) => {
-              event.preventDefault();
-              void saveTemplate();
-            }}>
-              <label htmlFor={templateId} className="text-sm font-medium">Daily note template</label>
-              <Textarea id={templateId} rows={4} value={template} maxLength={MAX_DAILY_NOTE_TEMPLATE_LENGTH}
-                onChange={(event) => setTemplate(event.target.value)} aria-describedby={`${templateId}-hint`} />
-              <p id={`${templateId}-hint`} className="text-xs text-muted-foreground">Markdown for new daily notes.</p>
-              {templateError && <p role="alert" className="text-sm text-destructive">{templateError}</p>}
-              <Button type="submit" size="form" disabled={savingTemplate || template === dailyNoteTemplate}>
-                {savingTemplate ? "Saving…" : "Save template"}
-              </Button>
-            </form>
+          <SettingsSection title="General">
+            <SettingsRow icon={<Palette className="size-4" />} label={titles.appearance} sublabel="Color, theme and background" onClick={() => setView("appearance")} />
+            <SettingsRow icon={<Keyboard className="size-4" />} label={titles.shortcuts} onClick={() => setView("shortcuts")} />
           </SettingsSection>
           <DataSection
             recovery={{ label: titles.trash, sublabel: "Restore deleted notes", onClick: () => setView("trash") }}

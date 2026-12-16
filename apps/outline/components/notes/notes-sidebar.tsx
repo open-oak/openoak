@@ -2,10 +2,11 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import {
-  CalendarDays,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   FileText,
   Files,
   Folder,
@@ -53,7 +54,6 @@ export function NotesSidebar({
   glass,
   collapsed,
   onQueryChange,
-  onOpenNote,
   onSelect,
   onSelectFolder,
   onPreviousPage,
@@ -66,7 +66,6 @@ export function NotesSidebar({
   onDropOnNote,
   onDropOnFolder,
   onOpenSettings,
-  onOpenToday,
   onToggleCollapsed,
 }: {
   folders: FolderItem[];
@@ -88,7 +87,6 @@ export function NotesSidebar({
   glass: boolean;
   collapsed: boolean;
   onQueryChange: (value: string) => void;
-  onOpenNote: (trigger: HTMLElement) => void;
   onSelect: (id: string) => void;
   onSelectFolder: (folderId: string | null | undefined) => void;
   onPreviousPage: () => void;
@@ -101,7 +99,6 @@ export function NotesSidebar({
   onDropOnNote: (sourceId: string, targetId: string) => void;
   onDropOnFolder: (sourceId: string, folderId: string | null) => void;
   onOpenSettings: () => void;
-  onOpenToday: () => void;
   onToggleCollapsed?: () => void;
 }) {
   const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -110,8 +107,6 @@ export function NotesSidebar({
   const [folderEdit, setFolderEdit] = useState<FolderEdit | null>(null);
   const [folderEditError, setFolderEditError] = useState<string | null>(null);
   const [folderEditSaving, setFolderEditSaving] = useState(false);
-  const [closedFolder, setClosedFolder] = useState<{ id: string | null; noteId: string | null } | null>(null);
-  const contentsId = useId();
   const searchInputId = useId();
   const sidebarRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -120,28 +115,6 @@ export function NotesSidebar({
   const visibleNotes = filtering || selectedFolderId === undefined
     ? notes
     : notes.filter((note) => note.folderId === selectedFolderId);
-
-  function folderExpanded(folderId: string | null) {
-    return !collapsed && !filtering && selectedFolderId === folderId && !(closedFolder?.id === folderId && closedFolder.noteId === selectedId);
-  }
-
-  function selectFolder(folderId: string | null | undefined) {
-    if (folderId !== undefined && selectedFolderId === folderId && !filtering && !collapsed) {
-      setClosedFolder(folderExpanded(folderId) ? { id: folderId, noteId: selectedId } : null);
-      return;
-    }
-    setClosedFolder(null);
-    onSelectFolder(folderId);
-  }
-
-  function folderContents(folderId: string | null, name: string) {
-    return (
-      <div id={`${contentsId}-${folderId ?? "unfiled"}`} role="region" aria-label={`Notes in ${name}`}
-        hidden={!folderExpanded(folderId)} className="ml-5">
-        {folderExpanded(folderId) && renderNotes(true)}
-      </div>
-    );
-  }
 
   useEffect(() => {
     if (!folderEdit) return;
@@ -283,204 +256,190 @@ export function NotesSidebar({
     setFolderEdit({ mode: "create", value: "" });
   }
 
-  function sectionLabel(label: string) {
+  const selectedFolder = folders.find((folder) => folder.id === selectedFolderId);
+  const notesHeading = filtering ? "Search results"
+    : selectedFolderId === undefined ? "All notes"
+    : selectedFolderId === null ? "Unsorted notes"
+    : selectedFolder?.name ?? "Notes";
+
+  function sectionHeading(label: string, action?: React.ReactNode) {
+    if (collapsed) return <div className="mx-auto my-2 h-px w-8 bg-border" aria-hidden="true" />;
     return (
-      <div className="mb-2 flex h-8 items-center px-2">
-        {collapsed ? (
-          <div className="h-[3px] w-full rounded-full bg-foreground/35" aria-hidden="true" />
-        ) : (
-          <span className="text-[11px] font-bold uppercase tracking-[0.15em] text-foreground/60 dark:text-foreground/70">{label}</span>
-        )}
+      <div className="flex h-8 items-center justify-between gap-2 pl-3 pr-1">
+        <h2 className="truncate text-xs font-semibold text-muted-foreground">{label}</h2>
+        {action}
       </div>
     );
   }
 
-  function builtInFolderRow({ label, count, folderId, icon: Icon, acceptsDrop }: {
+  const rowClass = (active: boolean) => cn(
+    "group/row flex min-h-10 items-center rounded-lg transition-colors",
+    active ? "bg-accent text-accent-foreground" : "hover:bg-(--ghost-hover)",
+  );
+
+  function folderRow({ key, label, count, folderId, icon: Icon, acceptsDrop, folder }: {
+    key: string;
     label: string;
     count: number;
     folderId: string | null | undefined;
     icon: typeof Folder;
     acceptsDrop: boolean;
+    folder?: FolderItem;
   }) {
-    const active = selectedFolderId === folderId;
-    const key = folderId === undefined ? "all" : "unfiled";
-    const dropProps = acceptsDrop ? folderDropProps(key, null) : {};
-    return (
-      <div
-        key={key}
-        {...dropProps}
-        className={cn(
-          "rounded-2xl transition",
-          dropFolderKey === key && "bg-accent/20 ring-2 ring-inset ring-ring",
-        )}
-      >
-        <Button
-          type="button"
-          variant="ghost"
-          size={collapsed ? "icon-touch" : "form"}
-          className={cn(
-            !collapsed && "w-full justify-start gap-3 px-3 text-left font-semibold",
-            active && "bg-accent text-accent-foreground hover:bg-accent hover:text-accent-foreground ring-1 ring-border/70",
-          )}
-          onClick={() => selectFolder(folderId)}
-          aria-current={active ? "true" : undefined}
-          aria-expanded={folderId === undefined || collapsed || filtering ? undefined : folderExpanded(folderId)}
-          aria-controls={folderId === undefined ? undefined : `${contentsId}-unfiled`}
-          aria-label={label}
-          title={collapsed ? label : undefined}
-        >
-          {!collapsed && folderId !== undefined && <FolderChevron expanded={folderExpanded(folderId)} />}
-          <Icon className="size-4.5 shrink-0" />
-          {!collapsed && <><span className="min-w-0 flex-1 truncate">{label}</span><span className={cn("text-xs tabular-nums", active ? "text-current/75" : "text-muted-foreground")}>{count}</span></>}
-        </Button>
-        {folderId !== undefined && folderContents(folderId, label)}
-      </div>
-    );
-  }
-
-  function customFolderRow(folder: FolderItem) {
-    const active = selectedFolderId === folder.id;
-    const editing = folderEdit?.mode === "rename" && folderEdit.id === folder.id;
-    if (editing && !collapsed) {
+    const active = !filtering && selectedFolderId === folderId;
+    if (folder && folderEdit?.mode === "rename" && folderEdit.id === folder.id && !collapsed) {
       return (
-        <form key={folder.id} className="rounded-2xl bg-muted/60 p-2 ring-1 ring-border/70" onSubmit={(event) => { event.preventDefault(); void submitFolderEdit(); }}>
-          <div className="flex items-center gap-1.5">
-            <Folder className="ml-1 size-4 shrink-0 text-muted-foreground" />
+        <form key={key} className="rounded-lg bg-muted/60 p-1.5" onSubmit={(event) => { event.preventDefault(); void submitFolderEdit(); }}>
+          <div className="flex items-center gap-1">
             <Input
               ref={folderInputRef}
               value={folderEdit.value}
               maxLength={80}
               onChange={(event) => setFolderEdit({ ...folderEdit, value: event.target.value })}
               onKeyDown={(event) => { if (event.key === "Escape") { setFolderEdit(null); setFolderEditError(null); } }}
-              className="h-11 min-w-0 flex-1"
+              className="h-9 min-w-0 flex-1"
               aria-label="Folder name"
               disabled={folderEditSaving}
             />
-            <Button size="icon-touch" variant="ghost" type="submit" aria-label="Save folder name" disabled={folderEditSaving}><Check className="size-3.5" /></Button>
-            <Button size="icon-touch" variant="ghost" type="button" aria-label="Cancel rename" onClick={() => { setFolderEdit(null); setFolderEditError(null); }}><X className="size-3.5" /></Button>
+            <Button size="icon-touch" variant="ghost" type="submit" aria-label="Save folder name" disabled={folderEditSaving}><Check className="size-4" /></Button>
+            <Button size="icon-touch" variant="ghost" type="button" aria-label="Cancel rename" onClick={() => { setFolderEdit(null); setFolderEditError(null); }}><X className="size-4" /></Button>
           </div>
-          {folderEditError && <p className="mt-1.5 px-1 text-xs text-red-700 dark:text-red-200" role="alert">{folderEditError}</p>}
+          {folderEditError && <p className="mt-1.5 px-1 text-xs text-destructive" role="alert">{folderEditError}</p>}
         </form>
+      );
+    }
+
+    if (collapsed) {
+      return (
+        <div key={key} {...(acceptsDrop ? folderDropProps(key, folderId ?? null) : {})} className={cn("rounded-lg", dropFolderKey === key && "ring-2 ring-ring")}>
+          <Button
+            type="button" variant="ghost" size="icon-touch"
+            className={cn(active && "bg-accent text-accent-foreground hover:bg-accent hover:text-accent-foreground")}
+            onClick={() => onSelectFolder(folderId)}
+            aria-current={active ? "true" : undefined}
+            aria-label={label}
+            title={label}
+          >
+            <Icon className="size-4.5" />
+          </Button>
+        </div>
       );
     }
 
     return (
       <div
-        key={folder.id}
-        {...folderDropProps(folder.id, folder.id)}
-        className={cn(
-          "flex items-center rounded-2xl transition",
-          collapsed && "justify-center",
-          !active && "hover:bg-muted/70",
-          dropFolderKey === folder.id && "bg-accent/20 ring-2 ring-inset ring-ring",
-          active && !collapsed && "bg-accent text-accent-foreground ring-1 ring-border/70",
-        )}
+        key={key}
+        {...(acceptsDrop ? folderDropProps(key, folderId ?? null) : {})}
+        className={cn(rowClass(active), dropFolderKey === key && "ring-2 ring-inset ring-ring")}
       >
-        <Button
+        <button
           type="button"
-          variant="ghost"
-          size={collapsed ? "icon-touch" : "form"}
-          className={cn(
-            !collapsed && "min-w-0 flex-1 justify-start gap-3 pl-3 pr-1 text-left font-semibold hover:bg-transparent hover:text-current",
-            active && collapsed && "bg-accent text-accent-foreground ring-1 ring-border/70",
-          )}
-          onClick={() => selectFolder(folder.id)}
+          className="flex min-h-10 min-w-0 flex-1 items-center gap-2.5 rounded-lg pl-3 text-left text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={() => onSelectFolder(folderId)}
           aria-current={active ? "true" : undefined}
-          aria-expanded={collapsed || filtering ? undefined : folderExpanded(folder.id)}
-          aria-controls={`${contentsId}-${folder.id}`}
-          aria-label={folder.name}
-          title={collapsed ? folder.name : undefined}
         >
-          {!collapsed && <FolderChevron expanded={folderExpanded(folder.id)} />}
-          {active ? <FolderOpen className="size-4.5 shrink-0" /> : <Folder className="size-4.5 shrink-0" />}
-          {!collapsed && <span className="min-w-0 flex-1 truncate">{folder.name}</span>}
-        </Button>
-        {!collapsed && (
-          <ActionsMenu
-            label={`${folder.name} options`}
-            trigger={
-              <Button type="button" size="icon-touch" variant="ghost" aria-label={`${folder.name} options`}>
-                <MoreHorizontal className="size-4" />
-              </Button>
-            }
-            groups={[{ id: "folder", items: [
-              { label: "Rename", icon: <Pencil />, onSelect: () => {
-                setFolderEditError(null);
-                window.setTimeout(() => setFolderEdit({ mode: "rename", id: folder.id, value: folder.name }), 0);
-              } },
-              { label: "Delete folder", icon: <Trash2 />, destructive: true, onSelect: () => onDeleteFolderRequest(folder) },
-            ] }]}
-          />
+          <Icon className={cn("size-4 shrink-0", !active && "text-muted-foreground")} aria-hidden />
+          <span className="min-w-0 flex-1 truncate">{label}</span>
+        </button>
+        <span className={cn("w-8 shrink-0 pr-3 text-right text-xs tabular-nums", folder && "group-hover/row:hidden group-focus-within/row:hidden pointer-coarse:hidden", active ? "text-current/75" : "text-muted-foreground")}>{count}</span>
+        {folder && (
+          <div className="hidden pr-0.5 group-hover/row:block group-focus-within/row:block pointer-coarse:block">
+            <ActionsMenu
+              label={`${folder.name} options`}
+              trigger={
+                <Button type="button" size="icon-sm" variant="ghost" className="hover:bg-transparent hover:text-current" aria-label={`${folder.name} options`}>
+                  <MoreHorizontal className="size-4" />
+                </Button>
+              }
+              groups={[{ id: "folder", items: [
+                { label: "Rename", icon: <Pencil />, onSelect: () => {
+                  setFolderEditError(null);
+                  window.setTimeout(() => setFolderEdit({ mode: "rename", id: folder.id, value: folder.name }), 0);
+                } },
+                { label: "Delete folder", icon: <Trash2 />, destructive: true, onSelect: () => onDeleteFolderRequest(folder) },
+              ] }]}
+            />
+          </div>
         )}
-        {!collapsed && <span className={cn("w-8 shrink-0 pr-3 text-right text-xs tabular-nums", active ? "text-current/75" : "text-muted-foreground")}>{folder.noteCount}</span>}
       </div>
     );
   }
 
-  function renderNotes(nested = false) {
+  function selectButtonKeyDown(event: React.KeyboardEvent, note: NoteItem) {
+    if (reorderEnabled && !isTempNote(note.id)) keyboardReorder.onKeyDown(event, note.id);
+  }
+
+  function renderNotes() {
+    if (loading) {
+      return <div className="min-h-16" aria-busy="true"><p className="openoak-delayed-status px-3 py-2 text-xs text-muted-foreground" role="status">Loading notes…</p></div>;
+    }
+    if (visibleNotes.length === 0) {
+      return (
+        <div className={cn(collapsed ? "sr-only" : "px-3 py-4 text-sm text-muted-foreground")}>
+          {filtering ? <><p>No notes match &quot;{query.trim()}&quot;.</p><Button type="button" size="sm" variant="outline" className="mt-3" onClick={() => onQueryChange("")}>Clear search</Button></> : <p>No notes here yet.</p>}
+        </div>
+      );
+    }
     return (
-        <div className={nested ? "pb-1" : "py-1"}>
-          {loading ? <div className="min-h-[72px]" aria-busy="true"><p className="openoak-delayed-status px-3 py-2 text-xs text-muted-foreground" role="status">Loading notes…</p></div> : visibleNotes.length === 0 ? (
-            <div className={cn(collapsed ? "sr-only" : "m-2 rounded-2xl border border-dashed border-border p-5 text-center text-sm text-muted-foreground")}>
-              {filtering ? <><p>No notes match &quot;{query.trim()}&quot;.</p><Button type="button" size="form" variant="outline" className="mt-3" onClick={() => onQueryChange("")}>Clear search</Button></> : <p>No notes here yet.</p>}
-            </div>
-          ) : (
-            <div className={cn(collapsed ? "flex flex-col items-center gap-1" : nested ? "notes-folder-list" : "space-y-1")} role="list" aria-label="Notes">
-              {visibleNotes.map((note, index) => {
-                const active = note.id === selectedId;
-                const canMoveUp = index > 0 || hasPrevious;
-                const canMoveDown = index < visibleNotes.length - 1 || hasNext;
-                const edge = dropEdge(note.id);
-                const snippet = filtering ? note.snippet : undefined;
-                const text = snippet?.text || noteExcerpt(note);
-                const match = snippet?.match;
-                const excerpt = match ? (
-                  <>{text.slice(0, match.start)}<mark className="rounded-sm bg-amber-300 text-black">{text.slice(match.start, match.end)}</mark>{text.slice(match.end)}</>
-                ) : text;
-                return (
-                  <article
-                    key={note.id}
-                    role="listitem"
-                    {...(!isTempNote(note.id) && noteDragProps(note))}
-                    data-drop-note={note.id}
-                    data-dragging={draggingId === note.id || undefined}
-                    data-drop-edge={edge ?? undefined}
-                    className={cn("group/note openoak-drag-item openoak-drop-anchor", nested ? "notes-folder-child" : "rounded-2xl")}
-                  >
-                    {nested && <span className="notes-folder-connector" aria-hidden="true">
-                      <svg viewBox="0 0 16 8" fill="none" focusable="false">
-                        <path d="M0.5 0 V2 A6 6 0 0 0 6.5 8 H16" stroke="currentColor" strokeWidth="1" />
-                      </svg>
-                    </span>}
-                    {collapsed ? (
-                      <Button type="button" variant="ghost" onClick={() => onSelect(note.id)} data-note-select onKeyDown={(event) => { if (reorderEnabled && !isTempNote(note.id)) keyboardReorder.onKeyDown(event, note.id); }} size="icon-touch" className={cn(active && "bg-accent text-accent-foreground hover:bg-accent hover:text-accent-foreground")} aria-label={displayTitle(note)} aria-current={active ? "true" : undefined} title={displayTitle(note)}><FileText className="size-4.5" /></Button>
-                    ) : (
-                      <div className={cn("flex w-full items-stretch gap-1 rounded-2xl transition", nested && "ring-1 ring-inset ring-border/70", active ? "bg-accent text-accent-foreground ring-1 ring-border/70" : "hover:bg-muted/70")}>
-                        <Button type="button" variant="ghost" onClick={() => onSelect(note.id)} data-note-select onKeyDown={(event) => { if (reorderEnabled && !isTempNote(note.id)) keyboardReorder.onKeyDown(event, note.id); }} aria-current={active ? "true" : undefined} className="h-auto min-w-0 flex-1 items-start justify-start overflow-hidden rounded-2xl px-3 py-3 text-left hover:bg-transparent hover:text-current">
-                          <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{displayTitle(note)}</span><span className={cn("mt-1 block text-xs leading-5", filtering ? "line-clamp-2 break-words" : "truncate", active ? "text-current/76" : "text-muted-foreground")}>{filtering && note.folderName ? `${note.folderName} · ` : null}{excerpt}</span></span>
-                        </Button>
-                        {reorderEnabled && !isTempNote(note.id) && (
-                          <div className="pointer-events-none absolute right-0 flex shrink-0 flex-col justify-center pr-1 opacity-0 group-hover/note:pointer-events-auto group-hover/note:static group-hover/note:opacity-100 group-focus-within/note:pointer-events-auto group-focus-within/note:static group-focus-within/note:opacity-100">
-                            <Button type="button" size="sm" variant="ghost" className="aria-disabled:opacity-50 max-md:h-11 hover:text-current" aria-label={`Move up: ${displayTitle(note)}`} aria-disabled={reordering || !canMoveUp} onClick={() => canMoveUp && moveByStep(note.id, -1)}>Move up</Button>
-                            <Button type="button" size="sm" variant="ghost" className="aria-disabled:opacity-50 max-md:h-11 hover:text-current" aria-label={`Move down: ${displayTitle(note)}`} aria-disabled={reordering || !canMoveDown} onClick={() => canMoveDown && moveByStep(note.id, 1)}>Move down</Button>
-                          </div>
-                        )}
+      <>
+        <div className={cn(collapsed ? "flex flex-col items-center gap-1" : "space-y-0.5")} role="list" aria-label="Notes">
+          {visibleNotes.map((note, index) => {
+            const active = note.id === selectedId;
+            const canMoveUp = index > 0 || hasPrevious;
+            const canMoveDown = index < visibleNotes.length - 1 || hasNext;
+            const snippet = filtering ? note.snippet : undefined;
+            const text = snippet?.text || noteExcerpt(note);
+            const match = snippet?.match;
+            const excerpt = match ? (
+              <>{text.slice(0, match.start)}<mark className="rounded-sm bg-amber-300 text-black">{text.slice(match.start, match.end)}</mark>{text.slice(match.end)}</>
+            ) : text;
+            return (
+              <article
+                key={note.id}
+                role="listitem"
+                {...(!isTempNote(note.id) && noteDragProps(note))}
+                data-drop-note={note.id}
+                data-dragging={draggingId === note.id || undefined}
+                data-drop-edge={dropEdge(note.id) ?? undefined}
+                className="group/note openoak-drag-item openoak-drop-anchor rounded-lg"
+              >
+                {collapsed ? (
+                  <Button type="button" variant="ghost" size="icon-touch" onClick={() => onSelect(note.id)} data-note-select onKeyDown={(event) => selectButtonKeyDown(event, note)} className={cn(active && "bg-accent text-accent-foreground hover:bg-accent hover:text-accent-foreground")} aria-label={displayTitle(note)} aria-current={active ? "true" : undefined} title={displayTitle(note)}><FileText className="size-4.5" /></Button>
+                ) : (
+                  <div className={cn(rowClass(active), "items-stretch")}>
+                    <button
+                      type="button"
+                      onClick={() => onSelect(note.id)}
+                      data-note-select
+                      onKeyDown={(event) => selectButtonKeyDown(event, note)}
+                      aria-current={active ? "true" : undefined}
+                      className="min-w-0 flex-1 rounded-lg px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <span className="block truncate text-sm font-medium">{displayTitle(note)}</span>
+                      <span className={cn("mt-0.5 block text-xs leading-5", filtering ? "line-clamp-2 break-words" : "truncate", active ? "text-current/75" : "text-muted-foreground")}>
+                        {filtering && note.folderName ? `${note.folderName} · ` : null}{excerpt}
+                      </span>
+                    </button>
+                    {reorderEnabled && !isTempNote(note.id) && (
+                      <div className="hidden shrink-0 flex-col justify-center pr-0.5 group-hover/note:flex group-focus-within/note:flex">
+                        <Button type="button" size="icon-xs" variant="ghost" className="aria-disabled:opacity-40 hover:bg-transparent hover:text-current" aria-label={`Move up: ${displayTitle(note)}`} title="Move up" aria-disabled={reordering || !canMoveUp} onClick={() => canMoveUp && moveByStep(note.id, -1)}><ChevronUp /></Button>
+                        <Button type="button" size="icon-xs" variant="ghost" className="aria-disabled:opacity-40 hover:bg-transparent hover:text-current" aria-label={`Move down: ${displayTitle(note)}`} title="Move down" aria-disabled={reordering || !canMoveDown} onClick={() => canMoveDown && moveByStep(note.id, 1)}><ChevronDown /></Button>
                       </div>
                     )}
-                  </article>
-                );
-              })}
-            </div>
-          )}
-
-          {!collapsed && (hasPrevious || hasNext || totalCount > visibleNotes.length) && (
-            <div className="mt-3 flex items-center justify-between gap-2 border-t border-border/60 px-2 pt-3">
-              <Button type="button" size="icon-touch" variant="ghost" onClick={onPreviousPage} disabled={!hasPrevious || loading} aria-label="Previous notes page"><ChevronLeft className="size-3.5" /></Button>
-              <span className="text-center text-[11px] text-muted-foreground">Page {pageIndex + 1} · {visibleNotes.length} of {totalCount}</span>
-              <Button type="button" size="icon-touch" variant="ghost" onClick={onNextPage} disabled={!hasNext || loading} aria-label="Next notes page"><ChevronRight className="size-3.5" /></Button>
-            </div>
-          )}
+                  </div>
+                )}
+              </article>
+            );
+          })}
         </div>
+        {!collapsed && (hasPrevious || hasNext || totalCount > visibleNotes.length) && (
+          <div className="mt-2 flex items-center justify-between gap-2 px-1">
+            <Button type="button" size="icon-touch" variant="ghost" onClick={onPreviousPage} disabled={!hasPrevious || loading} aria-label="Previous notes page"><ChevronLeft className="size-4" /></Button>
+            <span className="text-center text-xs text-muted-foreground">Page {pageIndex + 1} · {visibleNotes.length} of {totalCount}</span>
+            <Button type="button" size="icon-touch" variant="ghost" onClick={onNextPage} disabled={!hasNext || loading} aria-label="Next notes page"><ChevronRight className="size-4" /></Button>
+          </div>
+        )}
+      </>
     );
   }
 
@@ -489,119 +448,86 @@ export function NotesSidebar({
       <div className="sr-only" {...reorderLiveRegionProps}>
         <span key={keyboardReorder.announcement.revision}>{keyboardReorder.announcement.text}</span>
       </div>
-      <div className="relative flex min-h-[54px] w-full shrink-0 items-start justify-center px-4 pt-4 pb-2">
-        {collapsed ? <span className="flex size-[30px] items-center justify-center text-xl leading-none" aria-hidden="true">📝</span> : <h1 className="flex h-[30px] items-center whitespace-nowrap text-[19px] font-bold text-foreground max-md:text-[22px]">OpenOutline</h1>}
-      </div>
 
-      <div className="app-scroll-region min-h-0 flex-1 overflow-y-auto px-2">
-        <div className="p-2 pb-3">
-          {collapsed ? (
-            <div className="flex justify-center">
-              <Button type="button" size="icon-touch" variant="ghost" onClick={openCollapsedSearch} aria-label="Search notes" title="Search notes"><Search className="size-4.5" /></Button>
-            </div>
-          ) : (
-            <div className="relative flex items-center">
-              <Search className="pointer-events-none absolute left-3 size-4 text-muted-foreground" aria-hidden />
-              <label className="sr-only" htmlFor={searchInputId}>Search notes</label>
-              <Input ref={searchInputRef} id={searchInputId} type="search" value={query} onChange={(event) => onQueryChange(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape" && query) { event.preventDefault(); event.stopPropagation(); onQueryChange(""); } }} placeholder="Search notes" className={cn("h-11 min-w-0 flex-1 bg-transparent pl-9 [&::-webkit-search-cancel-button]:hidden", filtering && "pr-11")} />
-              {filtering && <Button type="button" size="icon-touch" variant="ghost" className="absolute right-0 size-11" onClick={() => onQueryChange("")} aria-label="Clear search" title="Clear search"><X className="size-3.5" /></Button>}
-            </div>
-          )}
-          <Button
-            type="button"
-            variant="ghost"
-            size={collapsed ? "icon-touch" : "form"}
-            className={cn("mt-2", collapsed ? "mx-auto" : "w-full justify-start gap-3")}
-            onClick={onOpenToday}
-            aria-label="Today"
-            title={collapsed ? "Today" : undefined}
-          >
-            <CalendarDays className="size-4.5" aria-hidden="true" />
-            {!collapsed && <span>Today</span>}
+      <div className={cn("flex h-14 shrink-0 items-center gap-2 px-3", collapsed && "justify-center px-0")}>
+        {!collapsed && <h1 className="min-w-0 flex-1 truncate pl-2 text-base font-semibold">OpenOutline</h1>}
+        {onToggleCollapsed && (
+          <Button type="button" variant="ghost" size="icon-touch" className="hidden text-muted-foreground md:inline-flex" onClick={onToggleCollapsed} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
+            {collapsed ? <PanelLeftOpen className="size-4.5" /> : <PanelLeftClose className="size-4.5" />}
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size={collapsed ? "icon-touch" : "form"}
-            onClick={(event) => onOpenNote(event.currentTarget)}
-            className={cn("mt-2", collapsed ? "mx-auto" : "w-full")}
-            aria-label="Open note"
-            aria-keyshortcuts="Control+P Meta+P"
-            title={collapsed ? "Open note" : undefined}
-          >
-            {collapsed ? <FileText className="size-4.5" aria-hidden /> : "Open note"}
-          </Button>
-          <div className={cn("mt-3", collapsed ? "flex flex-col items-center gap-2" : "flex gap-2")}>
-            <Button
-              type="button"
-              variant="default"
-              size={collapsed ? "icon-touch" : "form"}
-              className={cn(collapsed ? "mx-auto" : "min-w-0 flex-1 gap-2")}
-              onClick={onCreate}
-              aria-label="New note"
-              title={collapsed ? "New note" : undefined}
-            >
-              <Plus className="size-4.5" />
-              {!collapsed && <span>New note</span>}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-touch"
-              className="size-11"
-              onClick={startFolderCreate}
-              aria-label="New folder"
-              title="New folder"
-            >
-              <FolderPlus className="size-4.5" />
-            </Button>
-          </div>
-          {!collapsed && folderEdit?.mode === "create" && (
-            <form className="mt-2 rounded-2xl bg-muted/60 p-2 ring-1 ring-border" onSubmit={(event) => { event.preventDefault(); void submitFolderEdit(); }}>
-              <div className="flex items-center gap-1.5">
-                <FolderPlus className="ml-1 size-4 shrink-0 text-muted-foreground" />
-                <Input ref={folderInputRef} value={folderEdit.value} maxLength={80} onChange={(event) => setFolderEdit({ mode: "create", value: event.target.value })} onKeyDown={(event) => { if (event.key === "Escape") { setFolderEdit(null); setFolderEditError(null); } }} placeholder="Folder name" className="h-11 min-w-0 flex-1" aria-label="New folder name" disabled={folderEditSaving} />
-                <Button size="icon-touch" variant="ghost" type="submit" aria-label="Create folder" disabled={folderEditSaving}><Check className="size-3.5" /></Button>
-                <Button size="icon-touch" variant="ghost" type="button" aria-label="Cancel new folder" onClick={() => { setFolderEdit(null); setFolderEditError(null); }}><X className="size-3.5" /></Button>
-              </div>
-              {folderEditError && <p className="mt-1.5 px-1 text-xs text-red-700 dark:text-red-200" role="alert">{folderEditError}</p>}
-            </form>
-          )}
-          {!collapsed && filtering && <p className="mt-2 text-xs text-muted-foreground" role="status" aria-live="polite">{totalCount} {totalCount === 1 ? "match" : "matches"} across all notes</p>}
-          {error && <p className={cn("mt-2 text-xs text-red-700 dark:text-red-200", collapsed && "sr-only")} role="alert">{error}</p>}
-        </div>
-
-        <div className="p-2 pt-1">
-          {sectionLabel("Folders")}
-          <div className={cn(collapsed ? "flex flex-col items-center gap-1" : "space-y-1")}>
-            {folders.length > 0 && builtInFolderRow({ label: "All notes", count: allNotesCount, folderId: undefined, icon: FileText, acceptsDrop: false })}
-            {unfiledCount > 0 && builtInFolderRow({ label: "Unsorted notes", count: unfiledCount, folderId: null, icon: Files, acceptsDrop: true })}
-            {folders.map((folder) => <div key={folder.id}>{customFolderRow(folder)}{folderContents(folder.id, folder.name)}</div>)}
-          </div>
-        </div>
-
-        {(filtering || selectedFolderId === undefined || collapsed) && (
-          <div className="p-2 pt-4">
-            {sectionLabel(filtering ? "Search results" : "All notes")}
-            {renderNotes()}
-          </div>
         )}
       </div>
 
-      <div className={cn("flex shrink-0 flex-col gap-2 px-4 pb-4", collapsed && "items-center")}>
-        {onToggleCollapsed && <Button type="button" variant="ghost" size={collapsed ? "icon-touch" : "form"} className="hidden gap-3 md:inline-flex md:justify-start" onClick={onToggleCollapsed} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>{collapsed ? <PanelLeftOpen className="size-4.5" /> : <PanelLeftClose className="size-4.5" />}{!collapsed && <span>Collapse sidebar</span>}</Button>}
-        <Button type="button" variant="ghost" size={collapsed ? "icon-touch" : "form"} className={cn(!collapsed && "justify-start gap-3")} onClick={onOpenSettings} aria-label="Settings" title={collapsed ? "Settings" : undefined}><Settings className="size-4.5" />{!collapsed && <span>Settings</span>}</Button>
+      <div className={cn("space-y-2 px-3 pb-3", collapsed && "flex flex-col items-center space-y-1 px-0")}>
+        {collapsed ? (
+          <Button type="button" size="icon-touch" variant="ghost" onClick={openCollapsedSearch} aria-label="Search notes" title="Search notes"><Search className="size-4.5" /></Button>
+        ) : (
+          <div className="relative flex items-center">
+            <Search className="pointer-events-none absolute left-3 size-4 text-muted-foreground" aria-hidden />
+            <label className="sr-only" htmlFor={searchInputId}>Search notes</label>
+            <Input ref={searchInputRef} id={searchInputId} type="search" value={query} onChange={(event) => onQueryChange(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape" && query) { event.preventDefault(); event.stopPropagation(); onQueryChange(""); } }} placeholder="Search notes" className={cn("h-10 min-w-0 flex-1 bg-transparent pl-9 [&::-webkit-search-cancel-button]:hidden", filtering && "pr-10")} />
+            {filtering && <Button type="button" size="icon-touch" variant="ghost" className="absolute right-0" onClick={() => onQueryChange("")} aria-label="Clear search" title="Clear search"><X className="size-4" /></Button>}
+          </div>
+        )}
+        <Button
+          type="button"
+          variant="outline"
+          size={collapsed ? "icon-touch" : "form"}
+          className={cn(!collapsed && "h-10 w-full gap-2")}
+          onClick={onCreate}
+          aria-label="New note"
+          title={collapsed ? "New note" : undefined}
+        >
+          <Plus className="size-4.5" />
+          {!collapsed && <span>New note</span>}
+        </Button>
+        {!collapsed && filtering && <p className="px-1 text-xs text-muted-foreground" role="status" aria-live="polite">{totalCount} {totalCount === 1 ? "match" : "matches"} across all notes</p>}
+        {error && <p className={cn("px-1 text-xs text-destructive", collapsed && "sr-only")} role="alert">{error}</p>}
+      </div>
+
+      <div className={cn("app-scroll-region min-h-0 flex-1 overflow-y-auto px-3 pb-3", collapsed && "px-0")}>
+        {!filtering && (
+          <section aria-label="Folders">
+            {sectionHeading("Folders", (
+              <Button type="button" variant="ghost" size="icon-sm" className="text-muted-foreground" onClick={startFolderCreate} aria-label="New folder" title="New folder">
+                <FolderPlus className="size-4" />
+              </Button>
+            ))}
+            {collapsed && (
+              <div className="flex justify-center">
+                <Button type="button" variant="ghost" size="icon-touch" onClick={startFolderCreate} aria-label="New folder" title="New folder"><FolderPlus className="size-4.5" /></Button>
+              </div>
+            )}
+            {!collapsed && folderEdit?.mode === "create" && (
+              <form className="mb-1 rounded-lg bg-muted/60 p-1.5" onSubmit={(event) => { event.preventDefault(); void submitFolderEdit(); }}>
+                <div className="flex items-center gap-1">
+                  <Input ref={folderInputRef} value={folderEdit.value} maxLength={80} onChange={(event) => setFolderEdit({ mode: "create", value: event.target.value })} onKeyDown={(event) => { if (event.key === "Escape") { setFolderEdit(null); setFolderEditError(null); } }} placeholder="Folder name" className="h-9 min-w-0 flex-1" aria-label="New folder name" disabled={folderEditSaving} />
+                  <Button size="icon-touch" variant="ghost" type="submit" aria-label="Create folder" disabled={folderEditSaving}><Check className="size-4" /></Button>
+                  <Button size="icon-touch" variant="ghost" type="button" aria-label="Cancel new folder" onClick={() => { setFolderEdit(null); setFolderEditError(null); }}><X className="size-4" /></Button>
+                </div>
+                {folderEditError && <p className="mt-1.5 px-1 text-xs text-destructive" role="alert">{folderEditError}</p>}
+              </form>
+            )}
+            <div className={cn(collapsed ? "flex flex-col items-center gap-1" : "space-y-0.5")}>
+              {folderRow({ key: "all", label: "All notes", count: allNotesCount, folderId: undefined, icon: FileText, acceptsDrop: false })}
+              {unfiledCount > 0 && folderRow({ key: "unfiled", label: "Unsorted notes", count: unfiledCount, folderId: null, icon: Files, acceptsDrop: true })}
+              {folders.map((folder) => folderRow({ key: folder.id, label: folder.name, count: folder.noteCount, folderId: folder.id, icon: selectedFolderId === folder.id ? FolderOpen : Folder, acceptsDrop: true, folder }))}
+            </div>
+          </section>
+        )}
+
+        <section aria-label={notesHeading} className={cn(!filtering && "mt-4")}>
+          {sectionHeading(notesHeading)}
+          {renderNotes()}
+        </section>
+      </div>
+
+      <div className={cn("shrink-0 border-t border-border/50 p-2", collapsed && "flex justify-center")}>
+        <Button type="button" variant="ghost" size={collapsed ? "icon-touch" : "form"} className={cn(!collapsed && "h-10 w-full justify-start gap-3 px-3")} onClick={onOpenSettings} aria-label="Settings" title={collapsed ? "Settings" : undefined}>
+          <Settings className="size-4.5" />
+          {!collapsed && <span>Settings</span>}
+        </Button>
       </div>
     </div>
-  );
-}
-
-
-function FolderChevron({ expanded }: { expanded: boolean }) {
-  return (
-    <ChevronRight
-      aria-hidden="true"
-      className={cn("size-3.5 shrink-0 motion-safe:transition-transform motion-safe:duration-200", expanded && "rotate-90")}
-    />
   );
 }
