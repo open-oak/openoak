@@ -121,7 +121,7 @@ async function scopeAwareTransport(request: Request, auth: AuthInfo, parsed?: Pa
   const message = parsed?.message;
   const toolName = message?.method === "tools/call" && typeof message.params?.name === "string"
     ? message.params.name : undefined;
-  const toolScope = toolName ? getOpenOakToolScope(toolName, message?.params?.arguments) : undefined;
+  const toolScope = toolName ? getOpenOakToolScope(toolName) : undefined;
   if (toolScope && !auth.scopes.includes(toolScope)) {
     return bearerAuthChallengeResponse(
       new OAuthError(OAuthErrorCode.InsufficientScope, `This tool requires ${toolScope}.`),

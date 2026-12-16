@@ -7,7 +7,7 @@ import { cleanNoteTitle } from "./note-validation";
 export async function createOwnedNote(
   db: Prisma.TransactionClient,
   ownerId: string,
-  input: { title: string; body: string; color: string; folderId: string | null; dailyDate?: Date },
+  input: { title: string; body: string; color: string; folderId: string | null },
 ) {
   const note = await db.note.create({
     data: {
