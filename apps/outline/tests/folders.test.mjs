@@ -47,11 +47,18 @@ test("mobile folder selection keeps the sidebar open", () => {
 
 test("the sidebar only shows Unsorted notes when it has notes and swaps the built-in icons", () => {
   assert.match(notesSidebar, /label: "All notes"[^\n]+icon: FileText/);
-  assert.match(notesSidebar, /unfiledCount > 0 && folderRow\(\{ key: "unfiled", label: "Unsorted notes"[^\n]+icon: Files/);
+  assert.match(notesSidebar, /unfiledCount > 0 && <div>\{folderRow\(\{ key: "unfiled", label: "Unsorted notes"[^\n]+icon: Files/);
 });
 
-test("folder and note rows share one full-row hover and selected style", () => {
+test("the open folder nests its notes under connector lines", () => {
+  assert.match(notesSidebar, /folderContents\(folder\.id, folder\.name\)/);
+  assert.match(notesSidebar, /nested \? "notes-folder-list"/);
+  assert.match(notesSidebar, /className="notes-folder-connector"/);
+});
+
+test("folder and note rows share one hover; only the selected note takes the accent", () => {
   assert.match(notesSidebar, /const rowClass = \(active: boolean\) => cn\([^]*?active \? "bg-accent text-accent-foreground" : "hover:bg-\(--ghost-hover\)"/);
-  assert.match(notesSidebar, /className=\{cn\(rowClass\(active\), dropFolderKey === key/);
+  assert.match(notesSidebar, /const folderRowClass = \(active: boolean\) => cn\([^]*?active \? "bg-muted font-semibold text-foreground" : "hover:bg-\(--ghost-hover\)"/);
+  assert.match(notesSidebar, /className=\{cn\(folderRowClass\(active\), dropFolderKey === key/);
   assert.match(notesSidebar, /<div className=\{cn\(rowClass\(active\), "items-stretch"\)\}>/);
 });

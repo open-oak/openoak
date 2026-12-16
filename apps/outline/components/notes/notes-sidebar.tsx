@@ -107,6 +107,11 @@ export function NotesSidebar({
   const [folderEdit, setFolderEdit] = useState<FolderEdit | null>(null);
   const [folderEditError, setFolderEditError] = useState<string | null>(null);
   const [folderEditSaving, setFolderEditSaving] = useState(false);
+  const [closedFolder, setClosedFolder] = useState<{ id: string | null; noteId: string | null } | null>(null);
+  // The folder that was open before another was selected keeps its rows until its close animation ends.
+  const [closingFolder, setClosingFolder] = useState<{ id: string | null; notes: NoteItem[] } | null>(null);
+  const [shownFolder, setShownFolder] = useState<{ id: string | null | undefined; notes: NoteItem[] }>({ id: selectedFolderId, notes });
+  const contentsId = useId();
   const searchInputId = useId();
   const sidebarRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -115,6 +120,50 @@ export function NotesSidebar({
   const visibleNotes = filtering || selectedFolderId === undefined
     ? notes
     : notes.filter((note) => note.folderId === selectedFolderId);
+
+  /** The selected folder opens with its notes nested beneath it; selecting it again closes it. */
+  function folderExpanded(folderId: string | null) {
+    return !collapsed && !filtering && selectedFolderId === folderId && !(closedFolder?.id === folderId && closedFolder.noteId === selectedId);
+  }
+
+  if (shownFolder.id !== selectedFolderId || shownFolder.notes !== notes) {
+    if (shownFolder.id !== selectedFolderId) {
+      const previous = shownFolder.id;
+      const wasOpen = previous !== undefined && !collapsed && !filtering && !(closedFolder?.id === previous && closedFolder.noteId === selectedId);
+      setClosingFolder(wasOpen && previous !== selectedFolderId
+        ? { id: previous, notes: shownFolder.notes.filter((note) => note.folderId === previous) }
+        : null);
+    }
+    setShownFolder({ id: selectedFolderId, notes });
+  }
+
+  function selectFolder(folderId: string | null | undefined) {
+    if (folderId !== undefined && selectedFolderId === folderId && !filtering && !collapsed) {
+      setClosedFolder(folderExpanded(folderId) ? { id: folderId, noteId: selectedId } : null);
+      return;
+    }
+    setClosedFolder(null);
+    onSelectFolder(folderId);
+  }
+
+  /** The selected folder keeps its notes mounted while closed so opening and closing can animate. */
+  function folderContents(folderId: string | null, name: string) {
+    const selected = !collapsed && !filtering && selectedFolderId === folderId;
+    // Wait for the notes so the opening animation runs on the real height.
+    const open = folderExpanded(folderId) && !loading;
+    const closing = !selected && closingFolder?.id === folderId ? closingFolder : null;
+    const mounted = open || selected || Boolean(closing);
+    return (
+      <div id={`${contentsId}-${folderId ?? "unfiled"}`} role="region" aria-label={`Notes in ${name}`}
+        hidden={!mounted} inert={!open} aria-hidden={open ? undefined : true}
+        className="notes-folder-contents" data-open={open}
+        onTransitionEnd={(event) => {
+          if (closing && event.target === event.currentTarget && event.propertyName === "grid-template-rows") setClosingFolder(null);
+        }}>
+        <div>{mounted && <div className="pl-5 pb-1">{closing ? renderNotes(true, closing.notes) : renderNotes(true)}</div>}</div>
+      </div>
+    );
+  }
 
   useEffect(() => {
     if (!folderEdit) return;
@@ -276,6 +325,11 @@ export function NotesSidebar({
     "group/row flex min-h-10 items-center rounded-lg transition-colors",
     active ? "bg-accent text-accent-foreground" : "hover:bg-(--ghost-hover)",
   );
+  // A selected folder is the context; the selected note keeps the accent.
+  const folderRowClass = (active: boolean) => cn(
+    "group/row flex min-h-10 items-center rounded-lg transition-colors",
+    active ? "bg-muted font-semibold text-foreground" : "hover:bg-(--ghost-hover)",
+  );
 
   function folderRow({ key, label, count, folderId, icon: Icon, acceptsDrop, folder }: {
     key: string;
@@ -314,8 +368,8 @@ export function NotesSidebar({
         <div key={key} {...(acceptsDrop ? folderDropProps(key, folderId ?? null) : {})} className={cn("rounded-lg", dropFolderKey === key && "ring-2 ring-ring")}>
           <Button
             type="button" variant="ghost" size="icon-touch"
-            className={cn(active && "bg-accent text-accent-foreground hover:bg-accent hover:text-accent-foreground")}
-            onClick={() => onSelectFolder(folderId)}
+            className={cn(active && "bg-muted text-foreground hover:bg-muted")}
+            onClick={() => selectFolder(folderId)}
             aria-current={active ? "true" : undefined}
             aria-label={label}
             title={label}
@@ -330,18 +384,27 @@ export function NotesSidebar({
       <div
         key={key}
         {...(acceptsDrop ? folderDropProps(key, folderId ?? null) : {})}
-        className={cn(rowClass(active), dropFolderKey === key && "ring-2 ring-inset ring-ring")}
+        className={cn(folderRowClass(active), dropFolderKey === key && "ring-2 ring-inset ring-ring")}
       >
         <button
           type="button"
-          className="flex min-h-10 min-w-0 flex-1 items-center gap-2.5 rounded-lg pl-3 text-left text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          onClick={() => onSelectFolder(folderId)}
+          className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-lg pl-2 text-left text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          onClick={() => selectFolder(folderId)}
           aria-current={active ? "true" : undefined}
+          aria-expanded={folderId === undefined || filtering ? undefined : folderExpanded(folderId)}
+          aria-controls={folderId === undefined ? undefined : `${contentsId}-${folderId ?? "unfiled"}`}
         >
+          {folderId === undefined
+            ? <span className="size-3.5 shrink-0" aria-hidden="true" />
+            : <ChevronRight aria-hidden="true" className={cn("size-3.5 shrink-0 text-muted-foreground motion-safe:transition-transform motion-safe:duration-200", folderExpanded(folderId) && "rotate-90", active && "text-foreground")} />}
           <Icon className={cn("size-4 shrink-0", !active && "text-muted-foreground")} aria-hidden />
           <span className="min-w-0 flex-1 truncate">{label}</span>
         </button>
-        <span className={cn("w-8 shrink-0 pr-3 text-right text-xs tabular-nums", folder && "group-hover/row:hidden group-focus-within/row:hidden pointer-coarse:hidden", active ? "text-current/75" : "text-muted-foreground")}>{count}</span>
+        <span className={cn("flex w-8 shrink-0 justify-end pr-3 text-xs tabular-nums text-muted-foreground", folder && "group-hover/row:hidden group-focus-within/row:hidden pointer-coarse:hidden")}>
+          {active && loading && folderId !== undefined
+            ? <span className="openoak-delayed-status size-3 animate-spin rounded-full border border-current border-t-transparent" role="status" aria-label="Loading notes" />
+            : count}
+        </span>
         {folder && (
           <div className="hidden pr-0.5 group-hover/row:block group-focus-within/row:block pointer-coarse:block">
             <ActionsMenu
@@ -369,24 +432,26 @@ export function NotesSidebar({
     if (reorderEnabled && !isTempNote(note.id)) keyboardReorder.onKeyDown(event, note.id);
   }
 
-  function renderNotes() {
-    if (loading) {
-      return <div className="min-h-16" aria-busy="true"><p className="openoak-delayed-status px-3 py-2 text-xs text-muted-foreground" role="status">Loading notes…</p></div>;
+  /** A snapshot list renders rows only, without the loading and empty states. */
+  function renderNotes(nested = false, snapshot?: NoteItem[]) {
+    const list = snapshot ?? visibleNotes;
+    if (!snapshot && loading) {
+      return <div className={cn(!nested && "min-h-16")} aria-busy="true"><p className="openoak-delayed-status px-3 py-2 text-xs text-muted-foreground" role="status">Loading notes…</p></div>;
     }
-    if (visibleNotes.length === 0) {
+    if (!snapshot && list.length === 0) {
       return (
-        <div className={cn(collapsed ? "sr-only" : "px-3 py-4 text-sm text-muted-foreground")}>
+        <div className={cn(collapsed ? "sr-only" : nested ? "px-3 py-2 text-xs text-muted-foreground" : "px-3 py-4 text-sm text-muted-foreground")}>
           {filtering ? <><p>No notes match &quot;{query.trim()}&quot;.</p><Button type="button" size="sm" variant="outline" className="mt-3" onClick={() => onQueryChange("")}>Clear search</Button></> : <p>No notes here yet.</p>}
         </div>
       );
     }
     return (
       <>
-        <div className={cn(collapsed ? "flex flex-col items-center gap-1" : "space-y-0.5")} role="list" aria-label="Notes">
-          {visibleNotes.map((note, index) => {
+        <div className={cn(collapsed ? "flex flex-col items-center gap-1" : nested ? "notes-folder-list" : "space-y-0.5")} role="list" aria-label="Notes">
+          {list.map((note, index) => {
             const active = note.id === selectedId;
             const canMoveUp = index > 0 || hasPrevious;
-            const canMoveDown = index < visibleNotes.length - 1 || hasNext;
+            const canMoveDown = index < list.length - 1 || hasNext;
             const snippet = filtering ? note.snippet : undefined;
             const text = snippet?.text || noteExcerpt(note);
             const match = snippet?.match;
@@ -401,8 +466,13 @@ export function NotesSidebar({
                 data-drop-note={note.id}
                 data-dragging={draggingId === note.id || undefined}
                 data-drop-edge={dropEdge(note.id) ?? undefined}
-                className="group/note openoak-drag-item openoak-drop-anchor rounded-lg"
+                className={cn("group/note openoak-drag-item openoak-drop-anchor", nested ? "notes-folder-child" : "rounded-lg")}
               >
+                {nested && <span className="notes-folder-connector" aria-hidden="true">
+                  <svg viewBox="0 0 16 8" fill="none" focusable="false">
+                    <path d="M0.5 0 V2 A6 6 0 0 0 6.5 8 H16" stroke="currentColor" strokeWidth="1" />
+                  </svg>
+                </span>}
                 {collapsed ? (
                   <Button type="button" variant="ghost" size="icon-touch" onClick={() => onSelect(note.id)} data-note-select onKeyDown={(event) => selectButtonKeyDown(event, note)} className={cn(active && "bg-accent text-accent-foreground hover:bg-accent hover:text-accent-foreground")} aria-label={displayTitle(note)} aria-current={active ? "true" : undefined} title={displayTitle(note)}><FileText className="size-4.5" /></Button>
                 ) : (
@@ -413,7 +483,7 @@ export function NotesSidebar({
                       data-note-select
                       onKeyDown={(event) => selectButtonKeyDown(event, note)}
                       aria-current={active ? "true" : undefined}
-                      className="min-w-0 flex-1 rounded-lg px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="min-w-0 flex-1 rounded-lg px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                     >
                       <span className="block truncate text-sm font-medium">{displayTitle(note)}</span>
                       <span className={cn("mt-0.5 block text-xs leading-5", filtering ? "line-clamp-2 break-words" : "truncate", active ? "text-current/75" : "text-muted-foreground")}>
@@ -432,7 +502,7 @@ export function NotesSidebar({
             );
           })}
         </div>
-        {!collapsed && (hasPrevious || hasNext || totalCount > visibleNotes.length) && (
+        {!collapsed && !snapshot && (hasPrevious || hasNext || totalCount > visibleNotes.length) && (
           <div className="mt-2 flex items-center justify-between gap-2 px-1">
             <Button type="button" size="icon-touch" variant="ghost" onClick={onPreviousPage} disabled={!hasPrevious || loading} aria-label="Previous notes page"><ChevronLeft className="size-4" /></Button>
             <span className="text-center text-xs text-muted-foreground">Page {pageIndex + 1} · {visibleNotes.length} of {totalCount}</span>
@@ -510,16 +580,18 @@ export function NotesSidebar({
             )}
             <div className={cn(collapsed ? "flex flex-col items-center gap-1" : "space-y-0.5")}>
               {folderRow({ key: "all", label: "All notes", count: allNotesCount, folderId: undefined, icon: FileText, acceptsDrop: false })}
-              {unfiledCount > 0 && folderRow({ key: "unfiled", label: "Unsorted notes", count: unfiledCount, folderId: null, icon: Files, acceptsDrop: true })}
-              {folders.map((folder) => folderRow({ key: folder.id, label: folder.name, count: folder.noteCount, folderId: folder.id, icon: selectedFolderId === folder.id ? FolderOpen : Folder, acceptsDrop: true, folder }))}
+              {unfiledCount > 0 && <div>{folderRow({ key: "unfiled", label: "Unsorted notes", count: unfiledCount, folderId: null, icon: Files, acceptsDrop: true })}{folderContents(null, "Unsorted notes")}</div>}
+              {folders.map((folder) => <div key={folder.id}>{folderRow({ key: folder.id, label: folder.name, count: folder.noteCount, folderId: folder.id, icon: folderExpanded(folder.id) ? FolderOpen : Folder, acceptsDrop: true, folder })}{folderContents(folder.id, folder.name)}</div>)}
             </div>
           </section>
         )}
 
-        <section aria-label={notesHeading} className={cn(!filtering && "mt-4")}>
-          {sectionHeading(notesHeading)}
-          {renderNotes()}
-        </section>
+        {(filtering || selectedFolderId === undefined || collapsed) && (
+          <section aria-label={notesHeading} className={cn(!filtering && "mt-4")}>
+            {sectionHeading(notesHeading)}
+            {renderNotes()}
+          </section>
+        )}
       </div>
 
       <div className={cn("shrink-0 border-t border-border/50 p-2", collapsed && "flex justify-center")}>
