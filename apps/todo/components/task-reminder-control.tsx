@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { Button } from "@openoak/shared/ui/button";
 import { Input } from "@openoak/shared/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@openoak/shared/ui/popover";
+import { ReminderNotificationHint } from "@/components/reminder-notification-hint";
 import { getDeviceTimeZone } from "@/lib/todo-day";
 import { reminderLocalDay, type TaskReminder } from "@/lib/todo-reminder-time";
 
@@ -70,6 +71,7 @@ export function TaskReminderControl({ reminder, completed, pending, onSave }: {
         {reminderAt && (
           <Button size="sm" variant="outline" onClick={() => save(null)} disabled={pending || saving}>Clear reminder</Button>
         )}
+        {!completed && <ReminderNotificationHint />}
       </PopoverContent>
     </Popover>
   );
