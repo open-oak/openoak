@@ -38,11 +38,12 @@ let browser;
 
 async function expectTitle(page, title) {
   await page.waitForFunction(
-    ({ title }) => Array.from(document.querySelectorAll('input[aria-label="Note title"]'))
-      .some((input) => input.value === title && input.getClientRects().length),
-    { title },
+    (expected) => document.querySelector('input[aria-label="Note title"]')?.value === expected,
+    title,
   );
 }
+
+const switcherShortcut = "Control+p";
 
 try {
   for (let attempt = 0; ; attempt++) {
@@ -100,12 +101,11 @@ try {
   for (let count = 0; count < 13; count++) await create(owner.id, `Archive ${count}`, "");
 
   const { page } = owner;
-  const trigger = page.getByRole("button", { name: "Open note", exact: true });
+  const search = page.getByRole("searchbox", { name: "Search notes", exact: true });
   const switcher = page.getByRole("dialog", { name: "Open note", exact: true });
   const combo = switcher.getByRole("combobox");
   const options = switcher.getByRole("option");
-  await trigger.focus();
-  await page.keyboard.press("Control+p");
+  await search.press(switcherShortcut);
   await options.nth(11).waitFor();
   assert.equal(await options.count(), 12);
   await combo.fill("planning_");
@@ -113,7 +113,7 @@ try {
   assert.deepEqual(await options.allTextContents(), [title]);
   await combo.press("Escape");
   await switcher.waitFor({ state: "hidden" });
-  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Open note");
+  await page.waitForFunction(() => document.activeElement?.getAttribute("type") === "search");
 
   // A stale local recent ID from another owner cannot appear in the switcher.
   await page.evaluate((id) => {
@@ -121,7 +121,7 @@ try {
     if (!key) throw new Error("Recent notes were not recorded");
     localStorage.setItem(key, JSON.stringify([id]));
   }, otherTarget);
-  await trigger.click();
+  await page.keyboard.press(switcherShortcut);
   await options.nth(11).waitFor();
   assert.equal(await options.getByText(secret, { exact: true }).count(), 0);
   await combo.fill("planning");
@@ -132,24 +132,22 @@ try {
   await combo.press("Enter");
   await switcher.waitFor({ state: "hidden" });
   await expectTitle(page, pickedTitle);
-  await trigger.click();
+  await page.keyboard.press(switcherShortcut);
   await options.getByText(pickedTitle, { exact: true }).waitFor();
   assert.equal(await options.first().textContent(), pickedTitle);
   await combo.press("Escape");
 
   const mobile = other.page;
   const navigation = mobile.getByRole("button", { name: "Open OpenOutline navigation" });
-  await navigation.tap();
-  const mobileTrigger = mobile.getByRole("button", { name: "Open note", exact: true }).filter({ visible: true });
   const mobileSwitcher = mobile.getByRole("dialog", { name: "Open note", exact: true });
-  await mobileTrigger.tap();
+  await navigation.press(switcherShortcut);
   await mobileSwitcher.getByRole("combobox").fill("planning_");
   await mobileSwitcher.getByRole("option", { name: secret }).waitFor();
   assert.deepEqual(await mobileSwitcher.getByRole("option").allTextContents(), [secret]);
   await mobileSwitcher.getByRole("combobox").press("Escape");
   await mobileSwitcher.waitFor({ state: "hidden" });
-  await mobile.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Open note");
-  await mobileTrigger.tap();
+  await mobile.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Open OpenOutline navigation");
+  await mobile.keyboard.press(switcherShortcut);
   await mobileSwitcher.getByRole("combobox").fill(secret);
   await mobileSwitcher.getByRole("option", { name: secret }).tap();
   await expectTitle(mobile, secret);
@@ -161,14 +159,14 @@ try {
       await view.emulateMedia({ colorScheme });
       await view.goto(origin + "/?note=" + noteId);
       await view.locator(`html.${colorScheme}`).waitFor();
-      if (width === 390) await navigation.tap();
-      await view.getByRole("button", { name: "Open note", exact: true }).filter({ visible: true }).click();
+      await view.getByRole("textbox", { name: "Note title", exact: true }).press(switcherShortcut);
       const dialog = view.getByRole("dialog", { name: "Open note", exact: true });
       await dialog.getByRole("combobox").fill("Planning");
       await dialog.getByRole("option").first().waitFor();
       if (screenshotDir) await view.screenshot({ path: join(screenshotDir, `impl-2A-switcher-${width}-${colorScheme}.png`) });
       await dialog.getByRole("combobox").press("Escape");
       await dialog.waitFor({ state: "hidden" });
+      if (width === 390) await navigation.tap();
       await view.getByRole("searchbox", { name: "Search notes" }).filter({ visible: true }).fill("launch date");
       const highlight = view.locator("mark").filter({ hasText: "launch date", visible: true });
       await highlight.waitFor();

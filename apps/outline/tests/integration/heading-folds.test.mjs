@@ -8,6 +8,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { createOutlineTestDatabase } from "../helpers/database.mjs";
+import { openNoteOptions } from "../helpers/note-options.mjs";
 
 // Run from a production build with OUTLINE_TEST_DATABASE_URL set.
 const port = process.env.OUTLINE_BROWSER_PORT ?? "3910";
@@ -93,11 +94,6 @@ try {
   const heading = editor.locator("h2").filter({ hasText: "Field notes" });
   const paragraph = editor.getByText("The harbor was clear at sunrise.", { exact: true });
   const fold = heading.locator("button");
-  const options = async (view, name, mobile = false) => {
-    await view.getByRole("button", { name: "Note options", exact: true }).filter({ visible: true }).click();
-    await view.getByRole(mobile ? "dialog" : "menu")
-      .getByRole(mobile ? "button" : "menuitem", { name, exact: true }).click();
-  };
   await paragraph.waitFor();
   await heading.hover();
   await fold.click();
@@ -135,19 +131,20 @@ try {
   await heading.hover();
   await fold.click();
   await paragraph.waitFor({ state: "hidden" });
-  await options(page, "Copy note");
+  const noteOptions = await openNoteOptions(page);
+  await noteOptions.getByRole("menuitem", { name: "Copy as Markdown", exact: true }).click();
   await page.getByText("Note copied.").waitFor();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "Harbor log\n\n" + body);
-  const download = page.waitForEvent("download");
-  await options(page, "Download Markdown");
-  assert.match(await readFile(await (await download).path(), "utf8"), /Check the tide chart before departure\./);
+  const formats = await openNoteOptions(page, { submenu: "Download" });
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    formats.getByRole("menuitem", { name: "Download Markdown", exact: true }).click(),
+  ]);
+  assert.match(await readFile(await download.path(), "utf8"), /Check the tide chart before departure\./);
   assert.deepEqual(await readNote(), before);
 
-  await options(page, "Collapse all");
-  await editor.getByText("Review the weather report.").waitFor({ state: "hidden" });
-  await options(page, "Expand all");
+  await paragraph.waitFor({ state: "hidden" });
   await editor.getByText("Review the weather report.").waitFor();
-  await options(page, "Collapse all");
   await page.getByRole("searchbox").fill("tide chart");
   await editor.locator(".note-search-match").filter({ hasText: "tide chart" }).waitFor();
   assert.deepEqual(await readNote(), before);
@@ -169,18 +166,21 @@ try {
         const snapshot = await view.newPage();
         trackErrors(snapshot);
         await snapshot.goto(noteUrl);
-        const button = snapshot.getByRole("button", { name: "Collapse section" }).first();
+        const snapshotHeading = snapshot.getByLabel("Note text").locator("h2").filter({ hasText: "Field notes" });
+        const button = snapshotHeading.getByRole("button");
         await button.waitFor();
         await snapshot.waitForFunction((theme) => document.documentElement.classList.contains(theme), mode);
         if (mobile) {
           const box = await button.boundingBox();
           assert.ok(box.width >= 44 && box.height >= 44);
         } else {
-          await snapshot.locator("h2").filter({ hasText: "Field notes" }).hover();
+          await snapshotHeading.hover();
         }
         await snapshot.screenshot({ path: join(screenshots, `impl-2G-${width}-${mode}-unfolded.png`) });
-        await options(snapshot, "Collapse all", mobile);
-        await snapshot.getByText("Review the weather report.", { exact: true }).waitFor({ state: "hidden" });
+        if (mobile) await button.tap();
+        else await button.click();
+        await snapshot.getByText("The harbor was clear at sunrise.", { exact: true }).waitFor({ state: "hidden" });
+        await snapshot.getByText("Review the weather report.", { exact: true }).waitFor();
         await snapshot.screenshot({ path: join(screenshots, `impl-2G-${width}-${mode}-folded.png`) });
         await view.close();
       }

@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { createOutlineTestDatabase } from "../helpers/database.mjs";
+import { openNoteOptions } from "../helpers/note-options.mjs";
 
 const db = await createOutlineTestDatabase("impl_2c_browser");
 const port = process.env.OUTLINE_TEST_PORT ?? "3906";
@@ -158,10 +159,10 @@ try {
       await screenshot("rendered-link");
 
       if (!touch && colorScheme === "light") {
-        await page.getByRole("button", { name: "Note options" }).filter({ visible: true }).click();
+        const formats = await openNoteOptions(page, { submenu: "Download" });
         const [download] = await Promise.all([
           page.waitForEvent("download"),
-          page.getByRole("menuitem", { name: "Download Markdown" }).click(),
+          formats.getByRole("menuitem", { name: "Download Markdown", exact: true }).click(),
         ]);
         assert.ok((await readFile(await download.path(), "utf8")).includes(href));
       }

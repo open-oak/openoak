@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { chromium, devices, request } from "playwright";
 import { formatNoteMarkdown } from "../../lib/note-portability.ts";
 import { createOutlineTestDatabase } from "../helpers/database.mjs";
+import { openNoteOptions } from "../helpers/note-options.mjs";
 
 const listener = createServer().listen(Number(process.env.OUTLINE_TEST_PORT ?? 0));
 await once(listener, "listening");
@@ -207,11 +208,11 @@ try {
     const title = view.getByRole("textbox", { name: "Note title", exact: true }).filter({ visible: true });
     await title.fill("Edited plan");
     for (const [format, label] of [["md", "Download Markdown"], ["opml", "Download OPML"]]) {
-      await view.getByRole("button", { name: "Note options", exact: true }).filter({ visible: true }).click();
-      const scope = view.getByRole(mobile ? "dialog" : "menu");
+      const formats = await openNoteOptions(view, { mobile, submenu: "Download" });
+      const item = formats.getByRole(mobile ? "button" : "menuitem", { name: label, exact: true });
       const [download] = await Promise.all([
         view.waitForEvent("download"),
-        scope.getByRole(mobile ? "button" : "menuitem", { name: label }).click(),
+        mobile ? item.tap() : item.click(),
       ]);
       assert.equal(download.suggestedFilename(), "Edited plan." + format);
       const content = await readFile(await download.path(), "utf8");
