@@ -31,7 +31,6 @@ import {
   outlineListFolders,
   outlineListNotes,
   outlineReadNoteBlocks,
-  outlineOpenDailyNote,
   noteSearchSnippet,
   outlineUpdateFolder,
   outlineUpdateNote,
@@ -119,8 +118,6 @@ const noteDetail = noteSummary.omit({ excerpt: true }).extend({
   body: z.string(),
   backlinks: z.array(z.object({ id, title: z.string() }).strict()).max(20),
 }).strict();
-const dailyDate = z.iso.date().refine((date) => !date.startsWith("0000"));
-const dailyNoteInput = z.object({ date: dailyDate, create: z.boolean().optional() }).strict();
 const compactEntityWrite = z.object({ id, updatedAt: isoTimestamp, url }).strict();
 const outlineReceiptFields = z.object({
   receiptId: id,
@@ -299,11 +296,6 @@ export const OPENOAK_OUTPUT_SCHEMAS = {
   outline_set_checklist_item: outlineEditReceipt,
   outline_create_note: outlineCompactWrite.extend(outlineReceiptFields.partial().shape).strict(),
   outline_update_note: outlineCompactWrite,
-  outline_open_daily_note: z.object({
-    status: z.enum(["found", "not_found", "trashed"]),
-    date: dailyDate,
-    note: noteDetail.omit({ backlinks: true }).optional(),
-  }).strict(),
   outline_delete_note: deletion.extend({ revision: noteRevision.optional() }).strict(),
   kanban_v2_list_boards: kanbanV2ReadSchemas.boards.output,
   kanban_v2_list_lists: kanbanV2ReadSchemas.lists.output,
@@ -345,7 +337,7 @@ export const OPENOAK_OUTPUT_SCHEMAS = {
 
 export type OpenOakToolName = keyof typeof OPENOAK_OUTPUT_SCHEMAS;
 
-type ToolKind = "read" | "create" | "update" | "destructive" | "read-or-create";
+type ToolKind = "read" | "create" | "update" | "destructive";
 
 function defineTool<T extends z.ZodRawShape>(
   name: OpenOakToolName,
@@ -373,7 +365,7 @@ function defineTool<T extends z.ZodRawShape>(
         { title, description, inputSchema, outputSchema: OPENOAK_OUTPUT_SCHEMAS[name], annotations },
         async (input, context: ServerContext) => runTool(
           name,
-          kind === "read-or-create" ? getOpenOakToolScope(name, input)! : requiredScope,
+          requiredScope,
           context,
           (userId) => operation(userId, input, context),
         ),
@@ -625,14 +617,6 @@ const tools = [
     z.object({ ...outlineEditTarget, ...outlineEditProof, ...checklistEdit }).strict(),
     "update",
     (userId, input, context) => outlineEditNote(userId, context.http?.authInfo?.clientId ?? "", { tool: "outline_set_checklist_item", input }),
-  ),
-  defineTool(
-    "outline_open_daily_note",
-    "Open Outline daily note",
-    "Find your daily note for a local calendar date (YYYY-MM-DD), including its Markdown body and revision. Set create to true to create it with your template if absent. Reads require openoak:read and create requests require openoak:write. A note in Trash holds its date until permanent deletion.",
-    dailyNoteInput,
-    "read-or-create",
-    outlineOpenDailyNote,
   ),
   defineTool(
     "outline_create_note",
@@ -1047,11 +1031,7 @@ const tools = [
 
 const toolScopes = new Map<string, OpenOakScope>(tools.map(({ name, requiredScope }) => [name, requiredScope]));
 
-export function getOpenOakToolScope(name: string, args?: unknown): OpenOakScope | undefined {
-  if (name === "outline_open_daily_note") {
-    const input = dailyNoteInput.safeParse(args);
-    return input.success && input.data.create === true ? "openoak:write" : "openoak:read";
-  }
+export function getOpenOakToolScope(name: string): OpenOakScope | undefined {
   return toolScopes.get(name);
 }
 

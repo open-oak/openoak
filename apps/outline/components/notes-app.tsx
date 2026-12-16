@@ -866,7 +866,7 @@ export function NotesApp({
           return;
         }
         if (version === settingsSaveVersionRef.current) {
-          setSettings((current) => ({ ...current, ...result.data, dailyNoteTemplate: current.dailyNoteTemplate, ...patch }));
+          setSettings((current) => ({ ...current, ...result.data, ...patch }));
           setSaveState("saved");
           setMessage(null);
         }

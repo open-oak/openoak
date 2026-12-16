@@ -1,8 +1,10 @@
 import { MAX_FOLDER_NAME_LENGTH } from "@/lib/folder-validation";
 import { MAX_NOTE_BODY_LENGTH, MAX_NOTE_TITLE_LENGTH } from "@/lib/note-validation";
 import { MIN_RANK, MAX_RANK } from "@/lib/note-ranks";
-import { MAX_DAILY_NOTE_TEMPLATE_LENGTH } from "@/lib/daily-date";
 import { isAccentColor, isColorMode, isWallpaperId } from "@/lib/notes-data";
+
+/** Backups made before daily notes were removed may still carry this profile field. */
+const MAX_DAILY_NOTE_TEMPLATE_LENGTH = 10_000;
 
 export class BackupFormatError extends Error {}
 

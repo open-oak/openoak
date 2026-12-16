@@ -241,19 +241,6 @@ test("read-only tokens receive an HTTP insufficient_scope challenge for write to
   }
 });
 
-test("creating a daily note requires an HTTP write scope challenge", async () => {
-  const handler = createMcpRequestHandler(() => authInfo(["openoak:read"]));
-  const name = "outline_open_daily_note";
-  const create = await handler(modernRequest("tools/call", {
-    name, arguments: { date: "2026-12-08", create: true },
-  }));
-  assert.equal(create.status, 403);
-  assert.match(create.headers.get("www-authenticate") || "", /scope="openoak:write"/);
-  const invalid = await handler(modernRequest("tools/call", { name, arguments: { date: "invalid", create: true } }));
-  assert.equal(invalid.status, 200);
-  assert.equal((await invalid.json()).result.isError, true);
-});
-
 test("rejects JSON-RPC batches in both eras before calling any tool", async (t) => {
   const toolLog = t.mock.method(console, "info", () => {});
   const handler = createMcpRequestHandler(() => authInfo(["openoak:read", "openoak:write"]));
@@ -342,8 +329,7 @@ test("every advertised tool uses the rate budget for its required scope", async 
 
   for (const { name, annotations } of tools) {
     const scope = getOpenOakToolScope(name);
-    const readsByDefault = annotations.readOnlyHint || name === "outline_open_daily_note";
-    assert.equal(scope, readsByDefault ? "openoak:read" : "openoak:write", name);
+    assert.equal(scope, annotations.readOnlyHint ? "openoak:read" : "openoak:write", name);
     const response = await handler(modernRequest("tools/call", { name, arguments: {} }));
     assert.equal(response.status, 429, name);
     assert.equal(response.headers.get("RateLimit-Limit"), scope === "openoak:write" ? "2" : "1", name);

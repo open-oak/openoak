@@ -133,7 +133,6 @@ function serializeSettings(profile: {
   wallpaperBlur: boolean;
   glassEnabled: boolean;
   sidebarTransparent: boolean;
-  dailyNoteTemplate: string;
 }): NotesSettings {
   return {
     id: profile.id,
@@ -143,7 +142,6 @@ function serializeSettings(profile: {
     wallpaperBlur: profile.wallpaperBlur,
     glassEnabled: profile.glassEnabled,
     sidebarTransparent: profile.sidebarTransparent,
-    dailyNoteTemplate: profile.dailyNoteTemplate,
   };
 }
 
