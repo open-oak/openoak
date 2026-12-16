@@ -24,7 +24,7 @@ try {
     }
     browser = await chromium.launch({ headless: true });
     for (const device of ['desktop', 'mobile']) {
-        const context = await browser.newContext({ ...(device === 'mobile' ? devices['Pixel 7'] : { viewport: { width: 1440, height: 1000 } }), reducedMotion: 'reduce' });
+        const context = await browser.newContext(device === 'mobile' ? devices['Pixel 7'] : { viewport: { width: 1440, height: 1000 } });
         const email = randomUUID() + '@example.test';
         const signup = await context.request.post(origin + '/api/auth/sign-up/email', { data: { email, password: 'test-password-only', name: 'Folder verification' }, headers: { origin } });
         assert.equal(signup.status(), 200);
@@ -41,12 +41,13 @@ try {
         };
         const region = name => page.getByRole('region', { name, exact: true });
         const folders = region('Folders');
+        const research = folders.getByRole('region', { name: 'Notes in Research', exact: true });
+        const unsorted = folders.getByRole('region', { name: 'Notes in Unsorted notes', exact: true });
         await nav();
         await folders.getByRole('button', { name: 'New folder', exact: true }).click();
         await page.getByRole('textbox', { name: 'New folder name', exact: true }).fill('Research');
         await page.getByRole('button', { name: 'Create folder', exact: true }).click();
-        const research = region('Research');
-        await research.getByRole('heading', { name: 'Research', exact: true }).waitFor();
+        await research.waitFor();
         await page.getByRole('button', { name: 'New note', exact: true }).filter({ visible: true }).click();
         const title = page.getByRole('textbox', { name: 'Note title', exact: true });
         await title.fill('Folder workflow ' + device);
@@ -77,13 +78,31 @@ try {
         await nav();
         const researchButton = folders.getByRole('button', { name: 'Research', exact: true });
         const unsortedButton = folders.getByRole('button', { name: 'Unsorted notes', exact: true });
-        const unsorted = region('Unsorted notes');
         const researchNote = research.getByRole('button', { name: /^Folder workflow / });
         await researchNote.waitFor();
         assert.equal(await researchButton.getAttribute('aria-current'), 'true');
-        assert.equal(await researchButton.getAttribute('aria-expanded'), null);
-        assert.equal(await researchButton.getAttribute('aria-controls'), null);
-        assert.equal(await folders.getByRole('button', { name: /^Folder workflow / }).count(), 0);
+        assert.equal(await researchButton.getAttribute('aria-expanded'), 'true');
+        assert.equal(await researchButton.getAttribute('aria-controls'), await research.getAttribute('id'));
+        const parentBox = await researchButton.boundingBox();
+        const noteBox = await researchNote.boundingBox();
+        assert.ok(parentBox && noteBox && noteBox.x > parentBox.x && noteBox.y >= parentBox.y + parentBox.height,
+            'The note must appear indented below its folder');
+
+        // Use the DOM locator to wait for the region's height to collapse. The
+        // role locator stops matching as soon as the region becomes inert.
+        const researchContents = folders.locator('[role="region"][aria-label="Notes in Research"]');
+        if (mobile) await researchButton.tap();
+        else await researchButton.press('Enter');
+        assert.equal(await researchButton.getAttribute('aria-expanded'), 'false');
+        assert.equal(await researchButton.getAttribute('aria-current'), 'true');
+        await researchContents.waitFor({ state: 'hidden' });
+        assert.equal(await researchContents.getAttribute('aria-hidden'), 'true');
+        assert.equal(await researchContents.evaluate(element => element.inert), true);
+        if (mobile) await researchButton.tap();
+        else await researchButton.click();
+        await research.waitFor();
+        await researchNote.waitFor();
+        assert.equal(await researchButton.getAttribute('aria-expanded'), 'true');
 
         const folderOptions = folders.getByRole('button', { name: 'Research options', exact: true });
         if (mobile) {
@@ -102,10 +121,15 @@ try {
         }
         await unsorted.getByRole('button', { name: /^Welcome to Notes/ }).waitFor();
         assert.equal(await unsortedButton.getAttribute('aria-current'), 'true');
+        assert.equal(await unsortedButton.getAttribute('aria-expanded'), 'true');
+        assert.equal(await unsortedButton.getAttribute('aria-controls'), await unsorted.getAttribute('id'));
         assert.equal(await researchButton.getAttribute('aria-current'), null);
-        await research.waitFor({ state: 'hidden' });
+        assert.equal(await researchButton.getAttribute('aria-expanded'), 'false');
+        await researchContents.waitFor({ state: 'hidden' });
         if (mobile) await researchButton.tap();
         else await researchButton.press('Enter');
+        assert.equal(await researchButton.getAttribute('aria-expanded'), 'true');
+        assert.equal(await unsortedButton.getAttribute('aria-expanded'), 'false');
         await researchNote.click();
         // Hold only the move response while typing to reproduce the stale snapshot bug.
         let release, seen, finished;
@@ -146,7 +170,7 @@ try {
         assert.match(row.body, /newer draft during move/);
         await nav();
         await unsorted.getByRole('button').filter({ hasText: 'Typed during move ' + device }).waitFor();
-        await research.waitFor({ state: 'hidden' });
+        await researchContents.waitFor({ state: 'hidden' });
         await unsorted.getByRole('button').filter({ hasText: 'Typed during move ' + device }).click();
         // Move back through the note options menu, then find the same note after refresh.
         await selectNoteOption('Research', 'Move to');
@@ -161,6 +185,7 @@ try {
         await nav();
         await research.getByRole('button').filter({ hasText: 'Typed during move ' + device }).waitFor();
         assert.equal(await researchButton.getAttribute('aria-current'), 'true');
+        assert.equal(await researchButton.getAttribute('aria-expanded'), 'true');
         const search = page.getByRole('searchbox', { name: 'Search notes', exact: true }).filter({ visible: true });
         // Hold the first uncached request until the delayed loading status appears.
         let pageRequests = 0;
@@ -177,7 +202,11 @@ try {
         };
         await page.route(origin + '/**', delayedPage);
         const allNotes = folders.getByRole('button', { name: 'All notes', exact: true });
-        const loadingStatus = region('All notes').getByText('Loading notes…', { exact: true });
+        assert.equal(await allNotes.getAttribute('aria-expanded'), null);
+        assert.equal(await allNotes.getAttribute('aria-controls'), null);
+        const allNotesSection = region('All notes');
+        const loadingStatus = allNotesSection.getByText('Loading notes…', { exact: true });
+        const welcomeNote = allNotesSection.getByRole('button', { name: /^Welcome to Notes/ });
         try {
             await allNotes.click();
             assert.equal(await loadingStatus.isVisible(), false, 'No immediate loading flash');
@@ -185,22 +214,50 @@ try {
         } finally {
             pendingPage.resolve();
         }
-        await page.getByRole('button').filter({ hasText: 'Welcome to Notes', visible: true }).waitFor();
+        await allNotesSection.getByRole('heading', { name: 'All notes', exact: true }).waitFor();
+        await welcomeNote.waitFor();
+        await researchContents.waitFor({ state: 'hidden' });
         await researchButton.click();
         await research.getByRole('button').filter({ hasText: 'Typed during move ' + device }).waitFor();
         await allNotes.click();
-        await page.getByRole('button').filter({ hasText: 'Welcome to Notes', visible: true }).waitFor();
+        await welcomeNote.waitFor();
         await researchButton.click();
         await research.getByRole('button').filter({ hasText: 'Typed during move ' + device }).waitFor();
         assert.equal(pageRequests, 1, 'Cached folder and All notes views must not request their summaries again');
         assert.equal(await loadingStatus.isVisible(), false);
         await page.unroute(origin + '/**', delayedPage);
+        const connector = research.locator('.notes-folder-connector').first();
+        for (const theme of ['light', 'dark']) {
+            await page.evaluate(theme => {
+                document.documentElement.classList.toggle('dark', theme === 'dark');
+                document.documentElement.classList.toggle('light', theme === 'light');
+            }, theme);
+            const ratio = await connector.evaluate(element => {
+                const canvas = document.createElement('canvas');
+                canvas.width = canvas.height = 1;
+                const ctx = canvas.getContext('2d');
+                function luminance(color) {
+                    ctx.clearRect(0, 0, 1, 1);
+                    ctx.fillStyle = color;
+                    ctx.fillRect(0, 0, 1, 1);
+                    const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data).slice(0, 3)
+                        .map(value => value / 255)
+                        .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+                    return r * 0.2126 + g * 0.7152 + b * 0.0722;
+                }
+                const style = getComputedStyle(element);
+                const line = luminance(style.color);
+                const panel = luminance(style.getPropertyValue('--card'));
+                return (Math.max(line, panel) + 0.05) / (Math.min(line, panel) + 0.05);
+            });
+            assert.ok(ratio >= 3, `${device} ${theme}: folder connector contrast ${ratio} must reach 3:1`);
+        }
         await search.fill('Welcome');
         await region('Search results').getByRole('button', { name: /^Welcome to Notes/ }).waitFor();
-        await research.waitFor({ state: 'hidden' });
+        await folders.waitFor({ state: 'hidden' });
         await search.fill('');
         await research.getByRole('button').filter({ hasText: 'Typed during move ' + device }).waitFor();
-        await page.screenshot({ path: '/tmp/openoak-note-filter-' + device + '.png', fullPage: true });
+        await page.screenshot({ path: '/tmp/openoak-note-tree-' + device + '.png', fullPage: true });
         await research.getByRole('button').filter({ hasText: 'Typed during move ' + device }).click();
         assert.match(await page.locator('[contenteditable="true"]').innerText(), /newer draft during move/);
         await page.getByRole('dialog', { name: 'OpenOutline navigation' }).waitFor({ state: 'hidden' });
@@ -254,7 +311,7 @@ try {
             return ids.indexOf(secondId) >= 0 && ids.indexOf(firstId) > ids.indexOf(secondId);
         }, { firstId, secondId });
         assert.deepEqual(errors, []);
-        console.log(device + ': clipboard Markdown, folder filters and options, create/move, in-flight text, deep-link refresh, global search and note reordering PASS');
+        console.log(device + ': clipboard Markdown, nested folders and options, expand/collapse, connector contrast, create/move, in-flight text, deep-link refresh, global search and note reordering PASS');
         await context.close();
     }
 }
