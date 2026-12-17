@@ -17,6 +17,9 @@ const iconExceptions = new Map([
   ["apps/todo/components/header-actions-menu.tsx:menu option:ArrowUpDown", "Identifies the sort submenu."],
   ["apps/kanban/components/kanban/task-detail-dialog.tsx:Button:ChevronUp", "Icon-only control moves a checklist step up."],
   ["apps/kanban/components/kanban/task-detail-dialog.tsx:Button:ChevronDown", "Icon-only control moves a checklist step down."],
+  ["apps/outline/components/notes/notes-sidebar.tsx:button:ChevronRight", "Rotates to show whether the folder is expanded."],
+  ["apps/outline/components/notes/notes-sidebar.tsx:Button:ChevronUp", "Icon-only control moves a note up."],
+  ["apps/outline/components/notes/notes-sidebar.tsx:Button:ChevronDown", "Icon-only control moves a note down."],
   ["apps/outline/components/notes/notes-sidebar.tsx:Button:ChevronLeft", "Icon-only control opens the previous notes page."],
   ["apps/outline/components/notes/notes-sidebar.tsx:Button:ChevronRight", "Icon-only control opens the next notes page."],
 ]);
